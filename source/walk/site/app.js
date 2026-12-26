@@ -4,6 +4,18 @@
 const $ = (id) => document.getElementById(id);
 const V = `#version 300 es
 precision highp float; precision highp sampler2D;`;
+/* the second look, 'firelit': the same drawings under a dark room's light. The coals are the only strong lamp, low and warm; the doorway gives a little cold light back */
+const LIT = `
+vec3 firelit(vec3 c, vec3 w, vec3 n, float skin, float flick){
+  vec3 L = vec3(.95, 4.84, .92) - w; float d = length(L); float k = smoothstep(mix(-.40, -.50, skin), .95, dot(n, L / d)) * mix(2.9, 2.3, skin) / (1. + d * d * mix(.32, .16, skin)) * flick;
+  vec3 B = vec3(2.86, 4.70, .98) - w; float b = length(B); k += smoothstep(-.2, .9, dot(n, B / b)) * .50 / (1. + b * b * 5.) * flick;          /* the hot bar on the anvil */
+  vec3 D = vec3(2.7, -.6, 1.9) - w; float e = length(D); float r = smoothstep(-.1, 1., dot(n, D / e)) * 1.3 / (1. + e * e * .10);
+  float g = dot(c, vec3(.30, .59, .11)); c = mix(vec3(g), c, .82);
+  vec3 low = mix(vec3(.235, .235, .255), vec3(.33, .305, .30), skin) + vec3(.13, .075, .035) * skin * clamp(.5 - n.z * .6, 0., 1.);          /* people get a little warm light back off the floor, or the face is lost */
+  return c * (low + vec3(1.14, .68, .39) * k + vec3(.30, .34, .40) * r);
+}
+float speck(vec2 p){ return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 finish(vec3 c, vec2 q){ vec2 g = q - .5; c *= 1. - dot(g, g) * .95; c = c / (1. + max(c - .75, 0.) * .6); c = mix(c, c * c * (3. - 2. * c), .28); return c + (speck(gl_FragCoord.xy * .7) - .5) * .022; }`;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SHADERS = {
@@ -18,24 +30,24 @@ void main(){ vec3 g = normalize(cross(dFdx(w), dFdy(w))); o = vec4(plain > .5 ? 
   /* a jointed body: every point follows up to four bones, and its picture was peeled off the drawings */
   body: [`${V}
 layout(location=0) in vec4 p; layout(location=1) in vec2 t; layout(location=2) in vec3 n; layout(location=3) in vec4 b; layout(location=4) in vec4 k;
-uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; uniform float ppm, floor_, rig, unit, push; uniform vec3 nod; uniform vec3 eye; out vec2 uv; out vec3 nn, rest; flat out float id;
+uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; uniform float ppm, floor_, rig, unit, push; uniform vec3 nod; uniform vec3 eye; out vec2 uv; out vec3 nn, rest, ww; flat out float id;
 void main(){ vec3 q = p.xyz * unit; vec4 v = vec4(q, 1.); if (nod.z > 0.) v.y += max(0., 14. - (q.x * nod.x + (q.z + 8.) * nod.y)) * nod.z * smoothstep(150., 60., q.y);          /* a bowed head keeps its drawn outline: the far side of the crown sinks */ vec3 m = n, q0 = p.xyz * unit;
   if (rig > .5) { vec4 x = vec4(0), y = vec4(0), z = vec4(0); for (int i = 0; i < 4; i++){ int j = int(b[i] + .5) * 3; float w = k[i]; x += J[j] * w; y += J[j + 1] * w; z += J[j + 2] * w; } q = vec3(dot(x, v), dot(y, v), dot(z, v)); m = vec3(dot(x.xyz, n), dot(y.xyz, n), dot(z.xyz, n)); }
-  vec2 l = vec2(-dir.y, dir.x); vec3 w = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * m.x + dir * m.z, -m.y); rest = q0; uv = t; id = p.w; w += normalize(eye - w) * push; gl_Position = vp * vec4(w, 1.); }`,
+  vec2 l = vec2(-dir.y, dir.x); vec3 w = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * m.x + dir * m.z, -m.y); rest = q0; ww = w; uv = t; id = p.w; w += normalize(eye - w) * push; gl_Position = vp * vec4(w, 1.); }`,
   `${V}
-in vec2 uv; in vec3 nn, rest; flat in float id; uniform sampler2D tex; uniform vec3 amb, fire, fdir; uniform float t;
+in vec2 uv; in vec3 nn, rest, ww; flat in float id; uniform sampler2D tex; uniform vec3 amb, fire, fdir; uniform float t, dusk; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;
-void main(){ vec4 c = texture(tex, uv); if (c.a < .5) discard;          /* burned through */ float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(min(c.rgb * (amb + fire * l * fl), 1.), 1.); n = vec4(.5, .5, 1., id / 255.); }`],
+void main(){ vec4 c = texture(tex, uv); if (c.a < .5) discard;          /* burned through */ float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(dusk > .5 ? min(firelit(c.rgb, ww, normalize(nn), 1., fl), 1.) : min(c.rgb * (amb + fire * l * fl), 1.), 1.); n = vec4(.5, .5, 1., id / 255.); }`],
   /* his head wears the drawing made from the side you see it from, mixed into the next one as you move */
   head: [`VERT`, `${V}
-in vec2 uv; in vec3 nn, rest; flat in float id; out vec4 o; uniform sampler2D tex, lids, moods; uniform highp sampler2D dt; uniform vec2 px, lens, cell, sheet, band; uniform vec3 mrow; uniform vec2 mood; uniform float shut; uniform vec3 amb, fire, fdir; uniform vec4 one, two; uniform float t, mixed, sway, tilt; uniform vec3 look;
+in vec2 uv; in vec3 nn, rest, ww; flat in float id; out vec4 o; uniform float dusk; ${LIT} uniform sampler2D tex, lids, moods; uniform highp sampler2D dt; uniform vec2 px, lens, cell, sheet, band; uniform vec3 mrow; uniform vec2 mood; uniform float shut; uniform vec3 amb, fire, fdir; uniform vec4 one, two; uniform float t, mixed, sway, tilt; uniform vec3 look;
 vec4 see(vec4 d){ float hair = smoothstep(105., 200., rest.y) * (1. - .55 * smoothstep(-10., 40., rest.z)); float top = tilt * smoothstep(104., 62., rest.y); vec3 rest = vec3((rest.x - sway * hair) * (1. - .34 * top), mix(rest.y, max(rest.y, 60.), tilt), rest.z * (1. - .34 * top)); float dp = rest.x * d.y + rest.z * d.x, kk = 1. + dp / lens.x; vec2 u = vec2(d.z + (rest.x * d.x - rest.z * d.y) * kk, lens.y + (rest.y - lens.y) * kk); if (u.x < .5 || u.y < .5 || u.x > cell.x - .5 || u.y > cell.y - .5) return vec4(0); vec2 c = vec2(mod(d.w, 10.), floor(d.w / 10. + .01)) * cell; vec4 q = texture(tex, (c + u + .5) / sheet); /* an expression: his own drawing, bent, laid over the plain one. Only the 35 drawings that show his face have one */ if (mood.y > 0. && (d.w < 17.5 || d.w > 42.5) && u.y > mrow.x + .5 && u.y < mrow.x + mrow.y - .5) { float s = d.w < 17.5 ? d.w : d.w - 25.; vec4 e = texture(moods, vec2(mod(s, 10.) * cell.x + u.x + .5, (mood.x * 4. + floor(s / 10. + .01)) * mrow.y + u.y - mrow.x + .5) / vec2(sheet.x, mrow.y * 4. * mrow.z)); q.rgb = mix(q.rgb, e.rgb, e.a * mood.y); } if (shut > .5 && u.y > band.x + .5 && u.y < band.x + band.y - .5) { vec4 e = texture(lids, vec2(c.x + u.x + .5, (floor(d.w / 10. + .01) + (shut - 1.) * 6.) * band.y + u.y - band.x + .5) / vec2(sheet.x, band.y * 12.)); q.rgb = mix(q.rgb, e.rgb, e.a); } return vec4(q.rgb * q.a, q.a); }
 void main(){ if (gl_FragCoord.z > texture(dt, gl_FragCoord.xy * px).r + 2e-5) discard; vec4 c = mix(see(one), see(two), mixed); { float rim = 1. - dot(normalize(nn), look); c.rgb = mix(c.rgb, vec3(.045, .032, .030) * c.a, tilt * smoothstep(96., 70., rest.y) * smoothstep(.80, .90, rim)); } if (c.a < .02) discard;
-  float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(min(c.rgb * (amb + fire * l * fl), vec3(c.a)), c.a); }`],
+  float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(min(c.rgb * (amb + fire * l * fl), vec3(c.a)), c.a); if (dusk > .5) o.rgb = clamp(finish(firelit(c.rgb / c.a, ww, normalize(nn), 1., fl), gl_FragCoord.xy * px), 0., 1.) * c.a; }`],
   quad: [`${V}
 out vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(q * 2. - 1., 0., 1.); }`,
   `${V}
-in vec2 q; out vec4 o; uniform sampler2D ct, nt; uniform highp sampler2D dt; uniform vec2 px; uniform mat4 ivp; uniform vec4 who[3]; uniform vec3 eye; uniform float t, ink;
+in vec2 q; out vec4 o; uniform sampler2D ct, nt; uniform highp sampler2D dt; uniform vec2 px; uniform mat4 ivp; uniform vec4 who[3]; uniform vec3 eye; uniform float t, ink, dusk; ${LIT}
 float inv(vec2 u){ return 1. - texture(dt, u).r * .9995; }
 float deep(vec2 u){ return 9.6 / (160. - texture(dt, u).r * 159.94); }
 /* where one part of a body passes in front of another: 200 trunk 201 apron 202-3 legs 204-5 boots 206-7 arms 210-19 fingers */
@@ -54,8 +66,9 @@ void main(){
     vec3 r = normalize(w - eye); float k = (.0 - eye.y) / r.y; vec3 a = eye + r * k; bool out_ = eye.y < .0 ? r.y < .2 || w.z > 5. : (k > 0. && a.x > 1.6 && a.x < 3.8 && a.z < 2.45); c = !out_ ? vec3(.05, .036, .032) : mix(vec3(.62, .66, .70), vec3(.40, .46, .54), clamp(r.z * 2.2, 0., 1.)); }
   if (w.z < .06 && w.z > -.12) for (int i = 0; i < 3; i++){ float r = length((w.xy - who[i].xy) / who[i].zw); c *= mix(.42, 1., smoothstep(.55, 1.1, r)); }
   float fd = distance(w, vec3(.95, 4.84, 1.05)); float warm = exp(-fd * .42); float fl = .5 + .5 * sin(t * 9.1) * sin(t * 5.3 + 1.) + .3 * sin(t * 17.);
-  c *= 1. + warm * vec3(.34, .20, .06) * (fl - .25);
+  float mine = floor(texture(nt, q).a * 255. + .5); if (dusk > .5) { if (d0 > .99999) c *= vec3(.62, .68, .80); else if (mine < 199.5) c = firelit(c, w, normalize(texture(nt, q).xyz * 2. - 1.), 0., .94 + .12 * (fl - .5)); } else c *= 1. + warm * vec3(.34, .20, .06) * (fl - .25);
   float fade = 1. - smoothstep(5., 14., far); float k = max(e * (.55 + .35 * fade), f * .62 * fade); if (d0 > .99999) k = 0.;
+  if (dusk > .5) { k *= mine > 199.5 ? .62 : .42; vec3 v = normalize(w - eye), F = vec3(.95, 4.84, 1.12); float s = clamp(dot(F - eye, v), 0., min(far, 20.)); float near_ = distance(eye + v * s, F); c = mix(c, vec3(.030, .024, .024), k); c += vec3(.42, .19, .06) * exp(-near_ * 2.3) * .55 * (.9 + .2 * (fl - .5)); o = vec4(clamp(finish(c, q), 0., 1.), 1.); return; }
   c = mix(c, vec3(.045, .032, .030), k);
   vec2 g = q - .5; c *= 1. - dot(g, g) * .55; o = vec4(c, 1.);
 }`],
@@ -256,7 +269,7 @@ function pose(G, dt = 0, drag = [0, 0]) {          // joints and cloth, eased be
   G.fresh = true;
 }
 function dress(P, p, vp, eye, t) {
-  const G = p.g, n = Math.hypot(...p.face), fx = FIRE[0] - p.at[0], fy = FIRE[1] - p.at[1], f = Math.hypot(fx, fy, .3); gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.vp, false, vp); gl.uniform4fv(P.u.J, G.J); gl.uniform3f(P.u.at, p.at[0], p.at[1], 0); gl.uniform2f(P.u.dir, p.face[0] / n, p.face[1] / n); gl.uniform1f(P.u.floor_, G.m.floor); gl.uniform1f(P.u.ppm, G.m.ppm); gl.uniform1f(P.u.rig, 1); gl.uniform1f(P.u.unit, 1 / 16); gl.uniform1f(P.u.push, 0); if (P.u.nod) gl.uniform3f(P.u.nod, 0, 0, 0); gl.uniform3fv(P.u.eye, eye); gl.uniform3fv(P.u.amb, p.amb); gl.uniform3fv(P.u.fire, p.fire); gl.uniform3f(P.u.fdir, fx / f, fy / f, .3 / f); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform1i(P.u.tex, 0);
+  const G = p.g, n = Math.hypot(...p.face), fx = FIRE[0] - p.at[0], fy = FIRE[1] - p.at[1], f = Math.hypot(fx, fy, .3); gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.vp, false, vp); gl.uniform4fv(P.u.J, G.J); gl.uniform3f(P.u.at, p.at[0], p.at[1], 0); gl.uniform2f(P.u.dir, p.face[0] / n, p.face[1] / n); gl.uniform1f(P.u.floor_, G.m.floor); gl.uniform1f(P.u.ppm, G.m.ppm); gl.uniform1f(P.u.rig, 1); gl.uniform1f(P.u.unit, 1 / 16); gl.uniform1f(P.u.push, 0); if (P.u.nod) gl.uniform3f(P.u.nod, 0, 0, 0); gl.uniform3fv(P.u.eye, eye); gl.uniform3fv(P.u.amb, p.amb); gl.uniform3fv(P.u.fire, p.fire); gl.uniform3f(P.u.fdir, fx / f, fy / f, .3 / f); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform1f(P.u.dusk, dusk ? 1 : 0); gl.uniform1i(P.u.tex, 0);
 }
 function drawBody(p, vp, eye, t) {
   const G = p.g, R = G.m.range, P = prog.body; if (G.fresh) { gl.bindBuffer(gl.ARRAY_BUFFER, G.cb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, G.cloth); G.fresh = false; }
@@ -279,7 +292,7 @@ function draw(now) {
   for (const p of PEOPLE) if (p.body) drawBody(p, vp, eye, t);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(geo.empty);
   P = prog.quad; gl.useProgram(P.p); [[fbo.c, 'ct'], [fbo.n, 'nt'], [fbo.d, 'dt']].forEach(([x, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(P.u[n], i); });
-  gl.uniform2f(P.u.px, 1 / W, 1 / H); gl.uniform1f(P.u.ink, Math.max(.75, H / 1500)); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform3fv(P.u.eye, eye); gl.uniformMatrix4fv(P.u.ivp, false, ivp); gl.uniform4fv(P.u.who, PEOPLE.flatMap((p) => [...p.at, ...p.foot])); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.uniform2f(P.u.px, 1 / W, 1 / H); gl.uniform1f(P.u.ink, Math.max(.75, H / 1500)); gl.uniform1f(P.u.dusk, dusk ? 1 : 0); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform3fv(P.u.eye, eye); gl.uniformMatrix4fv(P.u.ivp, false, ivp); gl.uniform4fv(P.u.who, PEOPLE.flatMap((p) => [...p.at, ...p.foot])); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbo.d);
   const R = (x, y) => { const dx = cam.x - x, dy = cam.y - y, n = Math.hypot(dx, dy) || 1; return [-dy / n, dx / n, 0]; };
   let blur = false; clock++; const list = [...PEOPLE.map((p) => ({ p, d: Math.hypot(cam.x - p.at[0], cam.y - p.at[1]) })), { d: Math.hypot(cam.x - FIRE[0], cam.y - FIRE[1]) }].sort((a, b) => b.d - a.d);
@@ -314,6 +327,8 @@ function frame(now) {
   if (gaps.length < 24) { if (last) gaps.push(now - last); last = now; if (gaps.length === 24) { gaps.sort((a, b) => a - b); beat = clamp(gaps[8], 6, 34); stride = beat < 9.5 ? 2 : 1; } return; }          // how fast this screen refreshes; the very fast ones get a steady half
   if (stride > 1 && ++tick % stride) return; const raw = now - last; last = now; ease += (clamp(raw / 1000, 0, .05) - ease) * .25; pace(raw); size(); walk(ease); PEOPLE.forEach((p) => p.body && live_(p, ease)); draw(now); meter(raw);
 }
+let dusk = false;
+function wear(v) { dusk = v; $('look').textContent = v ? 'Look: firelit' : 'Look: drawn'; $('look').setAttribute('aria-pressed', v); }
 let on = false, sum = 0, n = 0, worst = 0;
 function meter(raw) { sum += raw; n++; worst = Math.max(worst, raw); if (sum < 700) return; if (on) $('rate').textContent = `${Math.round(1000 * n / sum)} fps, slowest ${Math.round(worst)} ms, ${W} × ${H}${soft ? `, ${soft} late` : ''}`; sum = n = worst = soft = 0; }
 
@@ -329,6 +344,7 @@ function controls() {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => c.addEventListener(n, up));
   const used = ['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
   addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey || e.altKey) return; key.add(k); if (used.includes(k)) e.preventDefault(); }); addEventListener('keyup', (e) => key.delete(e.key.toLowerCase())); addEventListener('blur', () => key.clear());
+  $('look').addEventListener('click', () => { wear(!dusk); c.focus(); });
   $('rate').addEventListener('click', () => { on = !on; $('rate').classList.toggle('on', on); $('rate').setAttribute('aria-pressed', on); $('rate').textContent = on ? 'measuring' : 'fps'; });
   c.addEventListener('contextmenu', (e) => e.preventDefault()); document.querySelectorAll('[data-lap]').forEach((b) => b.addEventListener('click', () => { startTour(PEOPLE.find((p) => p.id === b.dataset.lap)); c.focus(); }));
 }
@@ -341,6 +357,6 @@ async function main() {
   controls(); running = true; size(); draw(performance.now()); requestAnimationFrame(frame); $('load').hidden = true; $('go').hidden = false; $('go').focus({ preventScroll: true });
   $('go').addEventListener('click', () => { $('intro').hidden = true; $('hud').hidden = false; c.focus({ preventScroll: true }); setTimeout(() => $('tip').classList.add('gone'), 9000); });
 }
-window.forge = { cam, alive: live_, PEOPLE, startTour, pick, walkOnly: walk, touring: () => !!tour, step(dt, now) { size(); walk(dt); PEOPLE.forEach((p) => p.body && live_(p, dt)); draw(now); }, open, pace, get budget() { return budget; }, get soft() { return soft; }, get live() { return live.length; }, get blocks() { return bits.length; } };
+window.forge = { cam, wear, alive: live_, PEOPLE, startTour, pick, walkOnly: walk, touring: () => !!tour, step(dt, now) { size(); walk(dt); PEOPLE.forEach((p) => p.body && live_(p, dt)); draw(now); }, open, pace, get budget() { return budget; }, get soft() { return soft; }, get live() { return live.length; }, get blocks() { return bits.length; } };
 main();
 })();
