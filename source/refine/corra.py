@@ -3,6 +3,7 @@ import numpy as np
 
 from eyes import gray_eyes
 from ink import INK, lay, line, shape
+import corra_collar
 import their_hands
 
 # top of her left ear in the drawings that show it: x, y
@@ -44,12 +45,11 @@ def shoulders(skin):
     x, y, w, h = 1, 1406, 869, 62
     img = skin[y:y + h, x:x + w]
     cols, rows = np.arange(w)[None], np.arange(h)[:, None]
-    slope = rows * .28                                                # the open neck widens upward in the drawing
-    beside = np.clip((94 + slope - cols) / 5, 0, 1) + np.clip((cols - 338 + slope) / 5, 0, 1)
+    slope = rows * .28                                                # past the dark smudges the peeling left there
+    beside = np.clip((136 - slope - cols) / 3, 0, 1) + np.clip((cols - 299 - slope) / 3, 0, 1)
     m = beside.clip(0, 1) * np.clip((h - 2 - rows) / 5, 0, 1)
     cloth = np.ones_like(img) * np.float32([99, 97, 93])
-    cloth *= np.where(rows < 34 + 5 * np.sin(cols / 23), .62, 1.)[..., None]            # hard-edged shadow
-    lay(cloth, line((h, w), [(c, 46 + 4 * np.sin(c / 31)) for c in range(0, w, 6)], 1.6), INK, .8)
+    cloth *= (.55 + .45 * np.clip((rows - 36) / 24, 0, 1))[..., None]                 # deep inside her collar
     img[...] = img * (1 - m[..., None]) + cloth * m[..., None]
 
 
@@ -58,5 +58,9 @@ def refine(body, skin, heads):
     shoulders(skin)
     their_hands.move(body, skin, 'corra', their_hands.corra(body, skin))
     heads = gray_eyes(heads, cell)
+    corra_collar.undress(heads, cell)
+    corra_collar.fit(body, heads, cell)
+    corra_collar.collar(body, skin)
+    corra_collar.tuck(body, heads, cell)
     pen(heads, cell)
     return None, heads
