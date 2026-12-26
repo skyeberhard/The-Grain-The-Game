@@ -5,7 +5,7 @@ window.outside = (() => {
   'use strict';
   /* what a face is made of. app.js reads this back out of the face's number: number = kind * 20 + a shade from 0 to 19 */
   const KIND = { plain: 0, cobble: 1, stone: 2, plaster: 3, wood: 4, shingle: 5, mud: 6, leaf: 7, glow: 8 };
-  const TINT = { plain: [.30, .30, .32], cobble: [.50, .49, .48], stone: [.56, .54, .51], plaster: [.74, .69, .60], wood: [.35, .27, .21], shingle: [.38, .37, .39], mud: [.40, .36, .29], leaf: [.27, .29, .25], glow: [1, .72, .34] };
+  const TINT = { plain: [.30, .30, .32], cobble: [.51, .485, .45], stone: [.56, .54, .51], plaster: [.74, .69, .60], wood: [.35, .27, .21], shingle: [.38, .37, .39], mud: [.40, .36, .29], leaf: [.27, .29, .25], glow: [1, .72, .34] };
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, between = (a, b) => a + (b - a) * rnd();
   let out;
   function quad(a, b, c, d, kind, tint = 1, n = Math.floor(rnd() * 20)) {
@@ -30,7 +30,7 @@ window.outside = (() => {
     if (!o.stone) bars(.55, up + .3, 0); if (T > up + 1) { bars(up + .35, T, -jut); for (let u = .2; u < wide - .1; u += .55) block([-jut - .07, u, up + .12], [.1, u + .14, up + .3], 'wood', put, .8); }
     const door = o.door ?? wide * .5; block([-.06, door - .55, .1], [.05, door + .55, 2.32], 'wood', put, .72); for (let i = 0; i < 5; i++) block([-.09, door - .44 + i * .176, .18], [.05, door - .44 + i * .176 + .165, 2.18], 'wood', put, between(1.05, 1.35)); block([-.4, door - .6, 0], [0, door + .6, .4], 'stone', put, 1.05);
     /* no glass in poor windows: a shutter each side of a dark hole */
-    const hole = (u, z, w, h, x, lit) => { block([x - .07, u - w / 2 - .08, z - .09], [x + .02, u + w / 2 + .08, z + h + .09], 'wood', put, .85); block([x - .075, u - w / 2, z], [x + .02, u + w / 2, z + h], lit ? 'glow' : 'plain', put, lit ? 1 : .32); block([x - .10, u - .025, z], [x, u + .025, z + h], 'wood', put, .8); for (const s of [-1, 1]) block([x - .12, u + s * (w * .76 + .07) - w * .24, z - .03], [x - .02, u + s * (w * .76 + .07) + w * .24, z + h + .03], 'wood', put, between(1, 1.25)); if (lit) out.lamp = put([x - .3, u, z + h / 2]); };
+    const hole = (u, z, w, h, x, lit) => { block([x - .07, u - w / 2 - .08, z - .09], [x + .02, u + w / 2 + .08, z + h + .09], 'wood', put, .85); block([x - .075, u - w / 2, z], [x + .02, u + w / 2, z + h], lit ? 'glow' : 'plain', put, lit ? 1 : .32); block([x - .10, u - .025, z], [x, u + .025, z + h], 'wood', put, .8); for (const s of [-1, 1]) block([x - .12, u + s * (w * .76 + .07) - w * .24, z - .03], [x - .02, u + s * (w * .76 + .07) + w * .24, z + h + .03], 'wood', put, between(1, 1.25)); if (lit === 'near') out.lamp = put([x - .3, u, z + h / 2]); };
     const beside = door > wide / 2 ? door - 1.45 : door + 1.45; hole(beside, 1.12, .62, .7, 0, o.candle); if (T > up + 1) { hole(wide * .3, up + .85, .55, .72, -jut); if (wide > 3.2) hole(wide * .72, up + .85, .55, .72, -jut); }
     /* roof, its ridge along the street, in rows of split shingles */
     const eave = -jut - .42, ridge = 2.1, high = T + (ridge - eave) * between(.85, 1.05), rows = 9; for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows, x0 = eave + (ridge - eave) * a, x1 = eave + (ridge - eave) * b, z0 = T - .15 + (high - T) * a, z1 = T - .15 + (high - T) * b, k = between(.88, 1.1); quad(...[[x0, -.2, z0 + .05], [x0, wide + .2, z0 + .05], [x1, wide + .2, z1 + .03], [x1, -.2, z1 + .03]].map(put), 'shingle', k, i % 2 * 9 + 3); quad(...[[x0, -.2, z0 - .03], [x0, wide + .2, z0 - .03], [x0, wide + .2, z0 + .05], [x0, -.2, z0 + .05]].map(put), 'shingle', .55, i % 2 * 9 + 6); }
@@ -43,8 +43,8 @@ window.outside = (() => {
   function row() {
     ground(-3.6, -.22, -34, 26, 'cobble'); ground(.22, 3.6, -34, 26, 'cobble'); ground(-.22, .22, -34, 26, 'cobble', (y) => slope(y) - .07, .62);
     for (let y = -20; y < 20; y += .62) for (const s of [-1, 1]) block([s * .22 - .07, y, -.1], [s * .22 + .07, y + .58, .035], 'stone', ([a, b, c]) => [a, b, c + slope(b)], between(.85, 1.1));
-    let y = -30; const L = [3.6, 4.4, 3.2, 4.8, 3.9, 4.2, 3.4, 4.6, 3.8, 4.1, 3.6, 4.4, 4, 4]; L.forEach((w, i) => { if (y > 24) return; house(1, y, w - .06, i % 3 === 1 ? 3.1 : between(4.5, 5.1), { stone: i % 4 === 2, candle: i === 7, door: i === 7 ? 3.05 : undefined }); y += w; });
-    y = -31; [4.2, 3.7, 4.6, 3.3, 4.1, 3.8, 4.5, 3.5, 4.3, 3.6, 4.4, 4, 4, 4].forEach((w, i) => { if (y > 24) return; house(-1, y, w - .06, i % 3 === 0 ? 3.2 : between(4.5, 5.2), { stone: i % 5 === 3 }); y += w; });
+    let y = -30; const L = [3.6, 4.4, 3.2, 4.8, 3.9, 4.2, 3.4, 4.6, 3.8, 4.1, 3.6, 4.4, 4, 4]; L.forEach((w, i) => { if (y > 24) return; house(1, y, w - .06, i % 3 === 1 ? 3.1 : between(4.5, 5.1), { stone: i % 4 === 2, candle: i === 7 ? 'near' : i === 4, door: i === 7 ? 3.05 : undefined }); y += w; });
+    y = -31; [4.2, 3.7, 4.6, 3.3, 4.1, 3.8, 4.5, 3.5, 4.3, 3.6, 4.4, 4, 4, 4].forEach((w, i) => { if (y > 24) return; house(-1, y, w - .06, i % 3 === 0 ? 3.2 : between(4.5, 5.2), { stone: i % 5 === 3, candle: i === 4 || i === 8 }); y += w; });
     block([-3.1, 2.6, 0], [-2.55, 3.15, .72], 'wood', undefined, 1.2); block([-3.02, 2.68, .72], [-2.63, 3.07, .74], 'plain', undefined, .5);          /* a water butt */
     wood(-46, -6.5, 7, -34, 34, 1); wood(-58, -5.5, 9, -42, 42, 1.25); wood(46, 3.2, 4, -40, 40, 1.2);
   }
