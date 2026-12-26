@@ -1,0 +1,6 @@
+"""solid.py who: a person's solid shape from all the outlines of their turning clip, with every drawing's angle found on the way."""
+import sys, os; who = sys.argv[1]; K_ = dict(herrin=8, thomas=10, corra=6)[who]
+sys.path.insert(0, '/home/user/forge/walk'); import numpy as np, cv2, cards as K, glob; os.makedirs(who, exist_ok=True)
+N = len(glob.glob(f'/home/user/forge/walk/fq/{K_}_*.png')); F = np.arange(1, N + 1, 3); src = open('hull2.py').read(); src = src[:src.index("if __name__")]; src = src.replace("d = np.load('hull.npz'); F = d['F']; TH = d['TH']; AX = d['AX']", "").replace('fq/8_', f'fq/{K_}_'); TH = np.array([K.angle(who, f) for f in F], float); AX = np.array([K.I(f, *K.WHO[who]['ax']) for f in F], float); TH = np.unwrap(np.radians(TH)) * 180 / np.pi; TH -= TH[0]
+im = cv2.imread(f'/home/user/forge/walk/fq/{K_}_0001.png', -1); ih, iw = im.shape[:2]; src = src.replace('768', str(iw)).replace('1152', str(ih)).replace('1151', str(ih - 1)); exec(src)
+s3 = open('hull3.py').read().split('\n', 1)[1].replace("np.savez('h3.npz'", "np.savez(who + '/h3.npz'").replace('768', str(iw)).replace('1152', str(ih)).replace('1151', str(ih - 1)); print(who, N, iw, ih, np.round(TH[::16]), flush=True); exec(s3)
