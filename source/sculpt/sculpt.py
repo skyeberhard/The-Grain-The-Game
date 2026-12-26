@@ -6,7 +6,7 @@ measured.npz holds 478 points of his face solved from the drawings (see measure.
 import numpy as np, scipy.sparse as sp
 from scipy.spatial import ConvexHull, cKDTree
 from scipy.ndimage import gaussian_filter, map_coordinates
-from scipy.interpolate import RegularGridInterpolator
+from scipy.interpolate import RegularGridInterpolator, CubicSpline
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -17,6 +17,7 @@ UP, LOW = MOUTH[1:10], MOUTH[11:]
 EYES = [dict(ring=[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], fold=[247, 30, 29, 27, 28, 56, 190], iris=468),
         dict(ring=[263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249], fold=[467, 260, 259, 257, 258, 286, 414], iris=473)]
 BROWS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]]
+LIDS = .16                                  # how far shut his eyes are at rest
 SHAPES = ['jaw', 'blink', 'browUp', 'browDown', 'smile', 'frown', 'wide', 'snarl']
 step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 unit = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
@@ -141,7 +142,7 @@ def ear(sx):
     for k, r in enumerate(R):
         c, s = np.cos(th), np.sin(th); half = np.where(s < 0, 11.6, 9.4 - 2.2 * s); z, y = r * half * c, r * np.where(s < 0, 20., 21.5) * s
         z, y = z - .20 * -y, y                                     # leans back at the top
-        front = step(-.1, .9, c); d = out[k] * (1 - .80 * front) + (r * .5 * 6 * np.clip(-c, 0, 1) if k < 10 else 0) + .6
+        front = step(-.1, .9, c); d = out[k] * (1 - .80 * front) + (r * .5 * 9 * np.clip(-c, 0, 1) if k < 10 else 0) + .6 - 2.4 * step(.35, .95, c) * step(.7, .95, r)
         if k in (0, 1, 2): d = d * (1 - .2 * front)
         V.append(np.stack([sx * (40.5 + d + .02 * y), 147 + y, -18.5 + z], 1))
     V = np.concatenate(V); F = []
@@ -168,19 +169,34 @@ def teeth(mouth, upper):
     return V, outward(V, F, c - [0, 0, 60]), np.array(UV)
 
 
+CHEST = ([-50, -35, -20, 0, 20, 35, 50], [40.3, 39.8, 38.8, 37.2, 35.4, 33.2, 31.7])          # how far forward his chest is where the band lands on it, 238 down
+
+
+def chest(x, y):
+    return np.interp(x, *CHEST) + .29 * np.clip(y - 238, 0, None)
+
+
 def shirt():
-    """The band of shirt between his neck and the coat. It closes the body where the stand-in throat is left out."""
-    n = 72; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V, T = [], []          # a = 0 is his front
-    for t in (0., .10, .35, .7, 1.):                                           # it ends on his chest: 38 forward of the middle, opening a little to his right
-        k = t ** 1.1; rx, rz = 39 + 25 * k, 37 + 22 * k; y = (196 + 32 * f ** 1.3) * (1 - t) + 242 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); V.append(np.stack([x, y, z], 1)); T.append(np.stack([np.where(np.cos(a) > 0, np.clip(np.abs(x + 5 * t) / 54, 0, 1), 1.), np.full(n, t)], 1))
-    F = np.array([q for r in range(4) for i in range(n) for q in ((r * n + i, r * n + (i + 1) % n, r * n + n + i), (r * n + (i + 1) % n, r * n + n + (i + 1) % n, r * n + n + i))]); V = np.concatenate(V); return V, outward(V, F, np.array([0, 270., -20])), np.concatenate(T)
+    """His throat between the neck and the chest. It closes the body where the stand-in throat is left out, and dips under the chest so no edge shows."""
+    n = 96; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V = []          # a = 0 is his front
+    for t in (0., .12, .3, .5, .7, .86, 1.):
+        k = t ** 1.1; rx, rz = 35 + 29 * k, 31.5 + 27 * k; y = (200 + 19 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); z = z * (1 - w) + (chest(x, y) + (.5 if t < .9 else -2.5)) * w; V.append(np.stack([x, y, z], 1))
+    F = np.array([q for r in range(6) for i in range(n) for q in ((r * n + i, r * n + (i + 1) % n, r * n + n + i), (r * n + (i + 1) % n, r * n + n + (i + 1) % n, r * n + n + i))]); V = np.concatenate(V); return V, outward(V, F, np.array([0, 270., -20]))
+
+
+def collar(sx):
+    """One side of his shirt collar: from the nape, over the side of the neck, down to its point on the chest."""
+    top = np.array([[0, 197, -57], [24, 197, -48], [37, 199, -22], [37, 204, 0], [31.5, 213, 19], [25, 226, 32], [19.5, 240, 39.5]], float); low = np.array([[0, 214, -62], [27, 215, -54], [46, 219, -26], [47, 226, 4], [44, 236, 27], [40, 248, 40], [34, 261, 45.5]], float); t = np.linspace(0, 1, 7); s = np.linspace(0, 1, 28); A, B = CubicSpline(t, top)(s), CubicSpline(t, low)(s); V = []
+    for r, out in ((0, 0.), (.12, 1.6), (.5, 2.2), (1., 1.4), (.98, -.4)): p = A * (1 - r) + B * r; o = unit(p * [1, 0, 1] - [0, 0, -20]); V.append(p + o * out)
+    V = np.concatenate(V) * [sx, 1, 1]; m = 28; x = V[:, 0]; V[:, 0] += -4.5 * step(212, 245, V[:, 1]); V[:, 2] = np.where(V[:, 2] > 15, np.maximum(V[:, 2], chest(V[:, 0], V[:, 1]) + 1.2 * step(15, 30, V[:, 2])), V[:, 2])
+    F = np.array([q for r in range(4) for i in range(m - 1) for q in ((r * m + i, r * m + i + 1, r * m + m + i), (r * m + i + 1, r * m + m + i + 1, r * m + m + i))]); return V, F if sx < 0 else F[:, ::-1]
 
 
 # ---- hair: overlapping locks combed the way the drawings comb it
 def hairline(P):
     """Above zero inside the hair. Peak in the middle, corners cut back, sideburns in front of the ears."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; phi = np.degrees(np.arctan2(x, z + 8))
-    line = np.interp(phi, [0, 14, 30, 42, 52, 62, 74, 84, 92, 104, 116, 130, 180], [101, 99, 93, 91, 99, 112, 122, 134, 128, 128, 148, 164, 170])
+    line = np.interp(phi, [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 74, 84, 92, 104, 116, 130, 180], [115, 111, 107, 103, 100, 97, 95, 94, 95, 99, 105, 113, 122, 134, 128, 128, 148, 164, 170])
     return line - y
 
 
@@ -197,43 +213,54 @@ def volume():
 
 def cap(edge):
     """The mass of the hair: one surface, thin at the hairline, full at the crown."""
-    n = 6000; G = np.pi * (3 - 5 ** .5); k = np.arange(n); y = 1 - 2 * (k + .5) / n; q = np.sqrt(1 - y * y); d = np.stack([q * np.cos(G * k), y, q * np.sin(G * k)], 1); base = MID + d * reach(d)[:, None]; line = hairline(base); d, line = d[line > -.5], line[line > -.5]
-    T = ConvexHull(d).simplices; e = np.linalg.norm(d[T] - d[T][:, [1, 2, 0]], axis=2).max(1); T = T[e < .14]; N = len(d); r0 = reach(d); r1 = edge(d)
+    n = 9000; G = np.pi * (3 - 5 ** .5); k = np.arange(n); y = 1 - 2 * (k + .5) / n; q = np.sqrt(1 - y * y); d = np.stack([q * np.cos(G * k), y, q * np.sin(G * k)], 1); base = MID + d * reach(d)[:, None]; line = hairline(base); d, line = d[line > -.5], line[line > -.5]
+    T = ConvexHull(d).simplices; e = np.linalg.norm(d[T] - d[T][:, [1, 2, 0]], axis=2).max(1); T = T[e < .12]; N = len(d); r0 = reach(d); r1 = edge(d)
     E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (N, N)); M.data[:] = 1; M = sp.diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M; up = r1 - r0
     for _ in range(12): up = .5 * up + .5 * (M @ up)
-    lift = .5 + up * step(-1, 15, line); P = d * (r0 + lift)[:, None]; return MID + P, outward(MID + P, T, MID)
+    ahead = step(48, 20, np.degrees(np.abs(np.arctan2(d[:, 0], d[:, 2])))); lift = .5 + up * step(-1, 15 - 10 * ahead, line); P = d * (r0 + lift)[:, None]; return MID + P, outward(MID + P, T, MID)
+
+
+# Each clump below is a real one. Its tip, and most of its line, was found by marking it in two or three of the clip's drawings (front, 45 degrees either side, profile) and solving for the
+# one place in space that fits them all; they agree to about 2.5 units. Points run root to tip; then width.
+CLUMPS = [
+    ([(-6, 95, 46), (-12, 101, 53), (-16, 110, 52.5), (-17, 120, 49), (-13, 131, 43)], 9),                       # the curl left of the peak
+    ([(9, 92, 44), (17, 98, 53), (21.5, 108, 56), (21, 120, 57.5), (16, 132, 58)], 9.5),                         # the hook right of it
+    ([(16, 92, 42), (23, 99, 50), (26.5, 110, 53), (25, 124, 54)], 5.5),                                         # its thin partner
+    ([(-6, 88, 45), (-26, 87, 46), (-42, 95, 38), (-52, 107, 32), (-57, 121, 27)], 17),                          # the sweep to his right, three points of it
+    ([(-6, 93, 48), (-26, 95, 49), (-40, 106, 45), (-49, 119, 41), (-52, 134, 39)], 16),
+    ([(-6, 84, 42), (-30, 81, 42), (-48, 91, 34), (-57, 102, 30), (-60.5, 113, 31)], 14),
+    ([(-20, 91, 44), (-37, 101, 40), (-46, 114, 33), (-49, 128, 27), (-48, 141, 25)], 13),
+    ([(-3, 104, 48), (-1, 100, 58), (1, 92, 66), (3, 86, 69), (7, 80, 67)], 8),                                  # the front, thrown up and back
+    ([(3, 94, 55), (6, 83, 53), (10, 74, 44)], 7), ([(9, 86, 42), (12, 78, 36), (15, 70, 26)], 7),
+    ([(-3, 101, 48), (-5, 108, 52), (-4, 114, 49), (-3, 119, 44.5)], 12),                                        # the peak itself
+    ([(10, 80, 30), (13, 74, 20), (15.5, 67, 6)], 11), ([(6, 73, 2), (7, 68, -11), (7, 64.5, -25)], 7), ([(-12, 78, 22), (-14, 70, 10), (-19, 64, -2)], 10)]
+# the front mass: broad locks thrown up from the peak, then lying back along the crown. Heights over the hair's own surface follow in locks()
+SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
+         ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
+# short points that break the outline, read off its edge: how far round (0 = front, 90 = his left), how far down, length, width, how far the tip lifts
+TICKS = [(-150, 84, 22, 9, 6), (-118, 90, 22, 9, 6), (-95, 98, 20, 9, 5), (-128, 112, 22, 9, 6), (-104, 122, 18, 8, 4), (-160, 104, 22, 9, 5), (-146, 128, 24, 9, 7), (-118, 138, 20, 8, 5), (178, 118, 24, 9, 7), (-172, 142, 24, 9, 8), (-140, 152, 20, 8, 6),
+         (150, 84, 22, 9, 5), (120, 88, 20, 9, 5), (96, 94, 18, 9, 4), (140, 108, 24, 9, 6), (112, 114, 20, 8, 4), (160, 130, 24, 9, 9), (134, 132, 22, 9, 6), (150, 150, 22, 9, 8), (126, 152, 18, 8, 5), (172, 160, 20, 9, 6), (-166, 162, 20, 9, 6)]
 
 
 def locks(edge, seed=5):
-    """Loose hair on top of the mass: tufts that break the outline, points at the nape, and the fringe."""
+    """The loose clumps: closed, flattened horns that taper to a point."""
     rng = np.random.default_rng(seed); V, F, UV = [], [], []; n0 = 0
-    on = lambda x, y, z: unit(np.array([x, y, z], float) - MID)
-    def lay(d, way, length, width, lift, flick=(0, 0, 0), bend=0., seg=10, tone=None, root=.22):
-        """A lock from direction d, combed along `way`. lift is height over the hair at root, middle and tip; flick throws the tip."""
+    def horn(pts, width, thick=.24, seg=14):
         nonlocal n0
-        v = d.copy(); w = way.astype(float); pts = []; tone = rng.integers(0, 8) if tone is None else tone
+        pts = np.array(pts, float); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; t = np.linspace(0, 1, seg); p = CubicSpline(k / k[-1], pts)(t); tan = unit(np.gradient(p, axis=0)); nor = unit(p - np.array([0, 128., -6])); side = unit(np.cross(tan, nor)); nor = np.cross(side, tan); nor *= np.sign(np.einsum('ij,ij->i', nor, p - [0, 128., -6]))[:, None]
+        w = width * np.interp(t, [0, .25, .6, .85, 1], [.8, 1, .84, .42, .02]); tone = rng.integers(0, 8); a = np.arange(8) * np.pi / 4; u = np.array([1, .75, .5, .25, 0, .25, .5, .75])
         for i in range(seg):
-            t = i / (seg - 1); w = unit(w - v * (w @ v)); q = hairline(MID + v[None] * reach(v[None])[0])[0]; r = reach(v[None])[0] * (1 - step(-8, 12, q)) + edge(v[None])[0] * step(-8, 12, q); p = MID + v * (r + np.interp(t, [0, .4, 1], lift)); pts.append(p); w = unit(w + np.cross(v, w) * bend * .12 + np.array([0, .10 + .1 * t, 0])); v = unit(p + w * length / (seg - 1) - MID)
-        t = np.linspace(0, 1, seg); pts = np.array(pts) + np.outer(t ** 2.5, flick); tan = unit(np.gradient(pts, axis=0)); nor = unit(pts - MID); sidev = unit(np.cross(tan, nor)); nor = np.cross(sidev, tan); wd = width * np.interp(t, [0, .3, .65, 1], [root, 1, .72, .02])
-        for i in range(seg):
-            for j, (a, b) in enumerate(((-1, -.12), (-.45, .14), (.05, .22), (.5, .13), (1, -.12))): V.append(pts[i] + sidev[i] * wd[i] * a * .5 + nor[i] * wd[i] * b); UV.append([(tone + (j / 4) * .94 + .03) / 8, .02 + .96 * t[i]])
-        for i in range(seg - 1):
-            for j in range(4): a = n0 + i * 5 + j; F.extend([(a, a + 1, a + 5), (a + 1, a + 6, a + 5)])
-        n0 += seg * 5
-    # the crown, combed back, breaking into points along the outline
-    for _ in range(46):
-        a = rng.uniform(-1.15, 1.15); b = rng.uniform(-.75, .95); d = unit(np.array([np.sin(a) * .85, -1.0 + .25 * abs(a), -b])); lay(d, np.array([.35 * np.sin(a), .1, -1.]), rng.uniform(32, 48), rng.uniform(6, 10), [-2.2, 1., rng.uniform(1, 5)], unit(np.array([.4 * np.sin(a), -.7, -.6])) * rng.uniform(0, 7), rng.normal(0, .4))
-    # sides, swept over and behind the ears
-    for sx in (-1, 1):
-        for i in range(17): z = rng.uniform(-46, -2); y = rng.uniform(90, 114); lay(on(sx * 42, y, z), np.array([0, .38, -1.]), rng.uniform(30, 42), rng.uniform(5.5, 9), [-2., .8, 1.5], np.array([sx * rng.uniform(0, 3.5), 0, -rng.uniform(0, 3)]), rng.normal(0, .3))
-    # the nape: short points turning out over the collar
-    for i, a in enumerate(np.linspace(-1.25, 1.25, 26)): lay(on(42 * np.sin(a), 138 + rng.uniform(-14, 8), -8 - 52 * np.cos(a)), np.array([.10 * np.sin(a), 1., .1]), rng.uniform(28, 40), rng.uniform(5, 9), [-2.4, .4, 1.5], np.array([np.sin(a), 0, -np.cos(a)]) * rng.uniform(0, 5), rng.normal(0, .3))
-    # the front is pushed up off the brow, then goes back
-    for x in np.linspace(-27, 25, 15): lay(on(x + rng.normal(0, 1.2), 95 - 5 * np.cos(x / 13), 36 - .022 * x * x), np.array([x * .02 + rng.normal(0, .12), -.8, -.5]), rng.uniform(28, 40), rng.uniform(10, 14), [.5, 6., 4.], np.array([rng.normal(0, 2), -rng.uniform(2, 8), rng.uniform(-3, 3)]), rng.normal(0, .3))
-    # the fringe parts left of the middle: a heavy sweep to his right, two strands down the brow, a hook to his left
-    for x, dx, dy, L, W, bend, lift, fl in ((-2, -1.15, .50, 40, 15, .55, (2, 9, 5), (-5, 2, 7)), (-5, -1.0, .75, 47, 15, .45, (2, 9, 4), (-5, 3, 6)), (-8, -.75, .85, 46, 13, .30, (2, 8, 3), (-3, 3, 4)), (-13, -.95, .60, 34, 12, .45, (2, 8, 5), (-7, 1, 8)), (-20, -1.0, .55, 27, 10, .40, (1, 6, 4), (-7, -1, 7)),
-                                              (-6, -.38, 1., 45, 11, -.10, (3, 8, 2.5), (0, 3, 2)), (-3, -.18, 1., 40, 10, -.25, (3, 9, 3), (1, 2, 3)), (0, .10, 1., 34, 9, -.35, (3, 9, 3), (2, 1, 4)), (2, .60, .75, 38, 13, -.55, (2, 10, 4), (2, 3, 3)), (6, .95, .55, 34, 13, -.55, (2, 9, 4), (3, 2, 2)), (11, 1.1, .35, 28, 11, -.35, (1, 6, 3), (3, 0, 1)), (17, 1.1, .15, 22, 10, -.2, (.5, 4, 2), (2, 0, 0))):
-        lay(on(x, 91 + .008 * x * x, 37 - .02 * x * x), np.array([dx, dy, .35]), L, W, lift, fl, bend, 13, None, .7)
+            for j in range(8): V.append(p[i] + side[i] * w[i] * .5 * np.cos(a[j]) + nor[i] * w[i] * thick * np.sin(a[j]) * (1 if a[j] < np.pi else .6)); UV.append([(tone + u[j] * .94 + .03) / 8, .02 + .96 * t[i]])
+        f = np.array([q for i in range(seg - 1) for j in range(8) for q in ((n0 + i * 8 + j, n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + j), (n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + (j + 1) % 8, n0 + i * 8 + 8 + j))]); g = np.array(V); c = p[(f[:, 0] - n0) // 8]
+        nrm = np.cross(g[f[:, 1]] - g[f[:, 0]], g[f[:, 2]] - g[f[:, 0]]); bad = np.einsum('ij,ij->i', nrm, g[f].mean(1) - c) < 0; f[bad] = f[bad][:, ::-1]; F.extend(f.tolist()); n0 += seg * 8
+    for p, w in SWEPT:
+        q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [6, 3, 1.2, -1.5]))[:, None]; horn(q, w, .2, 18)
+    for p, w in CLUMPS: horn(p, w)
+    for phi, y, L, w, up in TICKS:
+        L, up = (L * 1.25, up * 1.7) if y < 126 or abs(phi) < 112 else (L * .8, 2.5)          # the low ones at the back stay inside his coat collar
+        a = np.radians(phi); pts = []; d = unit(np.array([np.sin(a) * 45, y - 150., np.cos(a) * 50 + 0.])); way = unit(np.array([.25 * np.sin(a), .25 + .9 * step(95, 140, y), np.minimum(0, -.9 * step(150, 90, abs(phi)))]) + [0, 0, -.15])
+        for i in range(5): t = i / 4; r = edge(d[None])[0]; pts.append(MID + d * (r + [-3.2, -1.4, .2, .4 * up, up][i])); d = unit(MID + d * r + (way - d * (way @ d)) * L / 4 - MID)
+        horn(pts, w, .2, 9)
     return np.array(V), np.array(F), np.array(UV)
 
 
@@ -287,7 +314,7 @@ def build():
     def tuck(start, offs, name):
         o = walk(start); base = skin[o]; c = base.mean(0); V = [base] + [c + (base - c) * [s, s2, 1] + [0, dy, dz] for s, s2, dy, dz in offs]; n = len(o); W = np.concatenate(V); F = np.array([t for k in range(len(offs)) for i in range(n) for t in ((k * n + i, k * n + (i + 1) % n, k * n + n + i), (k * n + (i + 1) % n, k * n + n + (i + 1) % n, k * n + n + i))])
         parts.append(dict(name=name, V=W, F=F, D={k: np.concatenate([D[k][o]] * (len(offs) + 1)) for k in SHAPES}, src=o)); return o
-    tuck(78, [(.98, 1, 0, -2.2), (.96, 1, 0, -6), (.9, 2.2, 0, -16), (.35, 2.0, 0, -26)], 'mouth')
+    tuck(78, [(.98, 1, 0, -2.2), (.96, 1, 0, -6), (.9, 2.2, 0, -16), (.35, 2.0, 0, -26), (0, 0, 0, -27)], 'mouth')
     for e in EYES: tuck(e['ring'][0], [(1.0, 1.02, 0, -1.6), (1.06, 1.25, 0, -4.5)], 'lid')
     zero = lambda V: {k: np.zeros_like(V) for k in SHAPES}
     for i, b in enumerate(balls): V, F, uv = ball(*b); parts.append(dict(name=f'eye{i}', V=V, F=outward(V, F, b[0]), uv=uv, D=zero(V)))
@@ -296,8 +323,11 @@ def build():
         if not u: D_['jaw'] = swing(V, np.ones(len(V)))
         parts.append(dict(name='teeth', V=V, F=F, uv=uv, D=D_))
     for sx in (-1, 1): V, F = ear(sx); parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
-    V, F, uv = shirt(); parts.append(dict(name='shirt', V=V, F=F, uv=uv, D=zero(V)))
+    V, F = shirt(); parts.append(dict(name='shirt', V=V, F=F, D=zero(V)))
+    for sx in (-1, 1): V, F = collar(sx); parts.append(dict(name='collar', V=V, F=F, D=zero(V)))
     edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); parts.append(dict(name='hair', V=V, F=F, uv=uv, D=zero(V)))
+    for p in parts:                      # his lids hang low in every drawing: that is his rest, not wide open
+        b = p['D']['blink']; p['V'] = p['V'] + LIDS * b; p['D']['blink'] = b * (1 - LIDS)
     return parts, balls
 
 

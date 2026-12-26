@@ -2,20 +2,22 @@
 
     python3 try_on.py OUTDIR          then open OUTDIR/index.html from a local server. window.sculpt.on switches heads; window.sculpt.w holds the weights of each move.
 """
-import shutil, sys
+import json, shutil, sys
 from pathlib import Path
-import paint
+import numpy as np
+from PIL import Image
+import paint, sculpt as S
 
 HERE = Path(__file__).parent; PAGE = HERE.parent.parent / 'page'
 
 SHADER = r"""  sculpt: [`${V}
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 n; layout(location=3) in float m;
 uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; uniform float ppm, floor_; uniform int bone; out vec2 uv; out vec3 nn, rest, ww; flat out float made;
-void main(){ int j = bone * 3; vec4 v = vec4(p, 1.); vec3 q = vec3(dot(J[j], v), dot(J[j + 1], v), dot(J[j + 2], v)), k = vec3(dot(J[j].xyz, n), dot(J[j + 1].xyz, n), dot(J[j + 2].xyz, n)); vec2 l = vec2(-dir.y, dir.x); ww = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * k.x + dir * k.z, -k.y); rest = p; uv = t; made = m; gl_Position = vp * vec4(ww, 1.); }`,
+void main(){ int j = bone * 3; float hold = fract(m) / .9; vec4 v = vec4(p, 1.), a = mix(J[j], J[6], hold), b = mix(J[j + 1], J[7], hold), c = mix(J[j + 2], J[8], hold); vec3 q = vec3(dot(a, v), dot(b, v), dot(c, v)), k = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n)); vec2 l = vec2(-dir.y, dir.x); ww = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * k.x + dir * k.z, -k.y); rest = p; uv = t; made = floor(m + .001); gl_Position = vp * vec4(ww, 1.); }`,
   `${V}
 in vec2 uv; in vec3 nn, rest, ww; flat in float made; uniform vec3 eye; uniform sampler2D tex; uniform float t, dusk; uniform vec2 ease; uniform vec4 sq; uniform vec2 to; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;
-void main(){ vec3 c = texture(tex, uv).rgb; vec2 q = uv - sq.xy; float soft = made > 1.5 && made < 2.5 ? mix(ease.y, ease.x, smoothstep(158., 172., rest.y)) : 0.; if (soft > 0. && q.x > 0. && q.y > 0. && q.x < sq.z && q.y < sq.w) c = mix(c, texture(tex, to + q).rgb, soft); vec3 k = normalize(nn); float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); sh = shade(ww + k * .012, k); o = vec4(min(person(c, ww, k, eye, rest, made, fl, t), 1.), 1.); n = vec4(.5, .5, 1., (made < .5 && rest.y > 194. ? 200. : 212.) / 255.); }`],
+void main(){ vec3 c = texture(tex, uv).rgb; vec2 q = uv - sq.xy; float soft = made > 1.5 && made < 2.5 ? mix(ease.y, ease.x, smoothstep(158., 172., rest.y)) : 0.; if (soft > 0. && q.x > 0. && q.y > 0. && q.x < sq.z && q.y < sq.w) c = mix(c, texture(tex, to + q).rgb, soft); float mk = made; if (made > 3.5) { float hi = max(c.r, max(c.g, c.b)); mk = (hi - min(c.r, min(c.g, c.b))) / max(hi, .01) > .22 && hi > .40 ? 2. : 0.; } vec3 k = normalize(nn); float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); sh = shade(ww + k * .012, k); o = vec4(min(person(c, ww, k, eye, rest, mk, fl, t), 1.), 1.); n = vec4(.5, .5, 1., (made > 3.5 ? 200. : 212.) / 255.); }`],
 """
 
 SHADOW = SHADER.replace("  sculpt: [", "  sculptShadow: [").split("`,\n  `")[0] + "`, `${V}\nvoid main(){}`],\n"          # the same shape, seen from the light
@@ -25,7 +27,7 @@ SCRIPT = r"""
 const sculpt = window.sculpt = { shape, on: true, w: {}, look: [0, 0] };
 async function mould(p) {
   const [m, raw, pic] = await Promise.all([fetch('head.json').then((r) => r.json()), fetch('head.bin').then((r) => r.arrayBuffer()), fetch(phone ? 'head-half.webp' : 'head.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))]);
-  const n = m.verts, V = new Float32Array(n * 9), D = {}, a = new Int16Array(raw, 0, n * 8), u = new Uint16Array(raw, 0, n * 8), c = new Int8Array(raw, 0, n * 16), I = new Uint16Array(raw, n * 16, m.idx); for (let j = 0; j < n; j++) V.set([a[j * 8] / 100, a[j * 8 + 1] / 100, a[j * 8 + 2] / 100, u[j * 8 + 4] / 65535, u[j * 8 + 5] / 65535, c[j * 16 + 12] / 127, c[j * 16 + 13] / 127, c[j * 16 + 14] / 127, a[j * 8 + 3]], j * 9);
+  const n = m.verts, V = new Float32Array(n * 9), D = {}, a = new Int16Array(raw, 0, n * 8), u = new Uint16Array(raw, 0, n * 8), c = new Int8Array(raw, 0, n * 16), I = new Uint16Array(raw, n * 16, m.idx); for (let j = 0; j < n; j++) V.set([a[j * 8] / 100, a[j * 8 + 1] / 100, a[j * 8 + 2] / 100, u[j * 8 + 4] / 65535, u[j * 8 + 5] / 65535, c[j * 16 + 12] / 127, c[j * 16 + 13] / 127, c[j * 16 + 14] / 127, a[j * 8 + 3] / 100], j * 9);
   let at = n * 16 + m.idx * 2; const moved = new Uint8Array(n); m.shapes.forEach((k, i) => { D[k] = new Int16Array(raw, at, m.moves[i] * 4); at += m.moves[i] * 8; const ix = new Uint16Array(D[k].buffer, D[k].byteOffset, D[k].length); for (let q = 0; q < ix.length; q += 4) moved[ix[q]] = 1; });
   /* only the triangles near something that moves are ever worked out again */
   const near = new Uint8Array(n), live = []; for (let f = 0; f < I.length; f += 3) if (moved[I[f]] || moved[I[f + 1]] || moved[I[f + 2]]) near[I[f]] = near[I[f + 1]] = near[I[f + 2]] = 1; for (let f = 0; f < I.length; f += 3) if (near[I[f]] || near[I[f + 1]] || near[I[f + 2]]) live.push(I[f], I[f + 1], I[f + 2]);
@@ -49,8 +51,16 @@ def swap(s, old, new):
     assert s.count(old) == 1, (s.count(old), old[:70]); return s.replace(old, new)
 
 
+def scarf(out):
+    """The scarf and shirt from his full-body drawing, painted onto the copy's body between the coat's edges. The body it came with has them missing."""
+    m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); raw = (out / 'thomas.bin').read_bytes(); v = np.frombuffer(raw, kind, m['verts']); s, n = m['range']['trunk']; F = np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3); P = v['p'][:, :3] / 16.
+    pic = np.array(Image.open(out / 'thomas-skin.webp').convert('RGB')).astype(np.float32); h, w = pic.shape[:2]; uv = v['t'] / 65535. * [w, h]; F = F[(P[F][..., 2].mean(1) > 5) & (P[F][..., 1].max(1) > 225) & (P[F][..., 1].min(1) < 480) & (np.abs(P[F][..., 0] + 4).min(1) < 50)]
+    g, Z = paint.raster(uv, F, np.c_[P, P[:, 2]], w, h); on = Z > -1e8; X = g[on][:, :3]; px, a = paint.front(X); new = paint.warm(paint.pick(a, px.astype(np.float32))); x, y = X[:, 0] + 4.5, X[:, 1]; edge = np.interp(y, [236, 262, 300, 470], [46, 42.5, 42, 42]); k = (S.step(edge, edge - 2.5, np.abs(x)) * S.step(470, 462, y))[:, None]; pic[on] = pic[on] * (1 - k) + new * k
+    Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
+
+
 def main(out, page=PAGE):
-    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); s = (out / 'app.js').read_text()
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); scarf(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + '/* ---- drawing a frame ---- */')
     s = swap(s, 'for (const p of cast) if (p.body) drawBody(p, vp, eye, t);', 'for (const p of cast) if (p.body) { drawBody(p, vp, eye, t); if (sculpt.on && p === sculpt.p) drawSculpt(p, vp, eye, t); }')
@@ -61,6 +71,8 @@ def main(out, page=PAGE):
     s = swap(s, 'uniform vec3 amb, fire, fdir; uniform float t, dusk, oil; ${LIT}\nlayout', 'uniform vec3 amb, fire, fdir; uniform float t, dusk, oil, bare; ${LIT}\nlayout')
     s = swap(s, 'void main(){ vec4 c = texture(tex, uv); if (c.a < .5) discard;', 'void main(){ if (bare > .5 && rest.y < 240. && abs(rest.x) < 60. && rest.z > -44.) discard; vec4 c = texture(tex, uv); if (c.a < .5) discard;')
     s = swap(s, "gl.bindVertexArray(G.vao); for (const k of ['body', 'bib', 'collar', 'hammer', 'tongs']) if (R[k] && R[k][1] && !(scene && k === 'tongs'))", "gl.bindVertexArray(G.vao); for (const k of ['body', 'bib', 'collar', 'hammer', 'tongs']) if (gl.uniform1f(P.u.bare, sculpt.on && p === sculpt.p && k !== 'collar' ? 1 : 0), R[k] && R[k][1] && !(scene && k === 'tongs'))")
+    s = swap(s, 'uniform float skirt; layout(location=0) out vec4 o; void main(){ if (', 'uniform float skirt, bare; layout(location=0) out vec4 o; void main(){ if (bare > .5 && rest.y < 240. && abs(rest.x) < 60. && rest.z > -44.) discard; if (')          # nor may it cast a shadow
+    s = swap(s, "&& !(scene && k === 'tongs')) gl.drawElements(gl.TRIANGLES, r[k][1]", "&& !(scene && k === 'tongs')) gl.uniform1f(P.u.bare, sculpt.on && p === sculpt.p && k === 'body' ? 1 : 0), gl.drawElements(gl.TRIANGLES, r[k][1]")
     s = swap(s, 'await load(); } catch', "await load(); await mould(PEOPLE.find((p) => p.id === 'thomas')); } catch")
     (out / 'app.js').write_text(s)
 

@@ -68,14 +68,39 @@ def skin_art(P, N, F, Q, parts):
         yield k, w.max()
     out = np.zeros((D, D, 3), np.float32); c = tot / wt[:, None]; none = wt < 1e-3 ** 2.2; x, y, z = X.T
     hair, tan = np.array([37, 34, 38.]), np.array([176, 134, 112.]); nape = S.step(-18, -34, z) * S.step(180, 170, y); c[none] = (tan * .76 * (1 - nape[:, None]) + hair * nape[:, None])[none]
+    fp, fa = front(X); fc = warm(pick(fa, fp.astype(np.float32))); m = S.step(210, 216, y + .25 * np.abs(x)) * S.step(-8, 6, z); c = c * (1 - m[:, None]) + fc * m[:, None]
     under = none & (np.abs(x) < 16) & (y > 160) & (y < 184) & (z > 25); c[under] = (52, 32, 28)
     out[on] = c; pos = np.zeros((D, D, 3), np.float32); pos[on] = X
-    # the drawn fringe comes off his forehead: real locks hang there now
-    hi, lo = out.max(2), out.min(2); dark = (((hi - lo) / np.maximum(hi, 1) < .40) & (hi < 150)) | (hi < 100); brow = pos[..., 1] < 131 - .0 * np.abs(pos[..., 0]); m = (on & dark & brow & (np.abs(pos[..., 0]) < 36) & (pos[..., 2] > 12)).astype(np.uint8); line = np.where(on, S.hairline(pos.reshape(-1, 3)).reshape(D, D), -99); m[(line > -2) & (np.abs(pos[..., 0]) < 40) & (pos[..., 2] > 0)] = 1; m = cv2.dilate(m, np.ones((9, 9))) & (pos[..., 1] < 133) & on; pic = np.clip(out, 0, 255).astype(np.uint8); small = cv2.inpaint(pic, m.astype(np.uint8), 7, cv2.INPAINT_TELEA); m2 = (cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2))[..., None]; pic = (pic * (1 - m2) + cv2.GaussianBlur(small, (0, 0), 5) * m2)
-    ph = np.arctan2(pos[..., 0], pos[..., 2] + 8) * 57.3; saw = np.abs((ph / 5.5) % 1 - .5) * 9 + np.abs((ph / 2.3 + .3) % 1 - .5) * 4 - 4; e = S.step(-.5, .5, line + saw)[..., None] * on[..., None]; pic = pic * (1 - e) + hair * e          # a cut edge of points, like the drawing
+    pic = brow(np.clip(out, 0, 255), pos, on)
     for _ in range(14):                                                    # bleed past the seams
         k = cv2.dilate(pic.astype(np.float32), np.ones((3, 3))); g0 = ~on; pic[g0] = k[g0]; on = cv2.dilate(on.astype(np.uint8), np.ones((3, 3))) > 0
     yield 'done', pic
+
+
+def brow(pic, pos, on):
+    """His own drawn hairline stays: the peak and the ragged temple. Only the strands lying across the forehead come off, because real ones hang there now."""
+    x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]; phi = np.degrees(np.arctan2(x, z + 8)); flip = pic[:, ::-1]; yy, xx = np.mgrid[0:D, 0:D]
+    m = (S.step(-9, -14, phi) * S.step(134, 126, y + .10 * np.abs(phi)) * S.step(-75, -66, phi) * on)[..., None]; pic = pic * (1 - m) + flip * m          # the sweep covers his right temple in every drawing: use the left one, turned over
+    lum = pic.max(2); a = np.abs(phi); saw = np.abs((phi / 3.7) % 1 - .5) * 5 + np.abs((phi / 1.9 + .3) % 1 - .5) * 2.5 - 1.2; line = np.interp(a, [0, 5, 6.5, 12, 18, 24, 30, 36], [117.5, 113, 111, 108.5, 105.5, 102, 99, 97]) + saw * S.step(3, 7, a); zone = on & (a < 37) & (z > 12) & (y < 134); soft = cv2.GaussianBlur(lum.astype(np.float32), (0, 0), 1)
+    strand = zone & ((soft < 176) & (y < 131) | (y < line + 3)); strand = cv2.dilate(strand.astype(np.uint8), np.ones((7, 7))) & zone; skin = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), strand, 5, cv2.INPAINT_TELEA).astype(np.float32); s = cv2.GaussianBlur(strand.astype(np.float32), (0, 0), 2)[..., None]; skin = skin * (1 - s) + cv2.GaussianBlur(skin, (0, 0), 5) * s; hair = np.where((lum < 75)[..., None], pic, np.array([22, 21, 26.]))
+    e = (S.step(.35, -.35, y - line) * S.step(37, 35, a))[..., None]; clear = (zone * S.step(37, 34, a) * S.step(134, 128, y))[..., None]; pic = pic * (1 - clear) + skin * clear; pic = np.where((zone & (y < line + .4))[..., None], pic * (1 - e) + hair * e, pic)
+    shade = on & (phi < -18 - 1.1 * (y - 97)) & (phi > -66) & (y < 124); pic[shade] *= (.66, .62, .62)          # under the sweep
+    neck = on & (np.abs(x) > 26) & (y > 170) & (z < -8) & (z > -44); pic[neck] *= .68                    # behind the beard, inside the collar
+    crown = on & (S.hairline(pos.reshape(-1, 3)).reshape(D, D) > 6) & (a < 60) & (y < 104); pic[crown] = np.minimum(pic[crown], (37, 34, 38))
+    m = np.zeros((D, D), np.uint8); cv2.circle(m, (757, 859), 10, 1, -1); pic = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), m, 5, cv2.INPAINT_TELEA).astype(np.float32)          # a lit speck inside the nostril
+    return pic
+
+
+_art = {}
+def front(P):
+    """His full-body drawing, seen straight on: throat, shirt collar and scarf. One unit is 1.57 of its pixels; his body stands 4.5 to the right of his head's middle."""
+    if not _art: a = np.array(Image.open(ROOT / 'reference/Thomas full body.jpg').convert('RGB')).astype(np.float32); _art['a'] = np.clip(a + .7 * (a - cv2.GaussianBlur(a, (0, 0), 1.2)), 0, 255)
+    x, y = P[:, 0] + 4.5 * S.step(212, 245, P[:, 1]), P[:, 1]; return np.stack([576 + x * 1.57, 217 + (y - 148) * 1.57], 1), _art['a']
+
+
+def warm(c):
+    """The full-body drawing is duller than the head drawings: bring its skin and cloth to theirs."""
+    c = np.asarray(c, np.float32); s = S.step(12, 34, c[..., :1] - c[..., 2:]); return np.clip(c * (np.array([.92, .90, .92]) * (1 - s) + np.array([1.12, 1.03, 1.0]) * s), 0, 255)
 
 
 BACK = [72, 84, 97, 110, 125, 140, 155, 170, 183]          # frames where his face is hidden: their cameras are worked out from the outline
@@ -100,7 +125,7 @@ def hair_art(P, F, everything):
         else: s, fit = behind(k, img, everything); print('frame', k, 'outline off by', round(float(fit[0]), 1), 'px')
         px, z, R = camera(s, X); f = (n @ R.T)[:, 2]; w = np.clip(f - .15, 0, 1) ** 4 * (px[:, 1] > 3) * (px[:, 0] > 3) * (px[:, 0] < 860); c = pick(img, px); lum = c @ np.array([.3, .59, .11]); sat = (c.max(1) - c.min(1)) / np.maximum(c.max(1), 1)
         w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** 2.5; tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
-    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 2.5; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([15, 13, 16.]) + t[:, None] * (np.array([70, 66, 73.]) - [15, 13, 16]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
+    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 2.5; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([52, 52, 61.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
 
 
 def eased(pic):
@@ -114,14 +139,14 @@ def strip():
     """Hair strokes, eye, teeth, mouth: inked by hand rather than taken from a drawing."""
     o = np.zeros((D, W - D, 3), np.float32); o[:] = (37, 34, 38); rng = np.random.default_rng(3); Y = np.linspace(0, 1, 768)[:, None]
     for t in range(8):
-        x = (np.arange(64) + .5) / 64; a = np.tile(np.array([37, 34, 38.]), (768, 64, 1)) + rng.normal(0, 2.5); ink = np.array([13, 12, 17.])
-        for q in range(rng.integers(2, 4)):                                # a few lit strands, broken up
-            cx = rng.uniform(.25, .75); wd = rng.uniform(.05, .11); s0, s1 = sorted(rng.uniform(.05, .9, 2)); on = np.exp(-((x[None] - cx - .06 * np.sin(Y * 4 + q)) / wd) ** 2) * S.step(s0, s0 + .1, Y) * S.step(s1 + .12, s1, Y); a = a + (on > .5)[..., None] * (np.array([84, 80, 88.]) - a) * .8
-        for q in range(3): cx = rng.uniform(.15, .85); on = np.abs(x[None] - cx - .05 * np.sin(Y * 3 + q)) < .018; a = np.where(on[..., None], ink, a)
-        edge = (np.minimum(x, 1 - x)[None] < .075) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a
-    yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([150, 137, 122.]), (384, 384, 1)); e[r < .335] = (16, 13, 14); e[r < .285] = (92, 98, 92); e[(r < .285) & (yy < -.05)] = (56, 60, 58); e[r < .13] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .045] = (214, 208, 196); e[yy < -.12] *= .55; o[768:1152, :384] = e
+        x = (np.arange(64) + .5) / 64; a = np.tile(np.array([27, 27, 34.]), (768, 64, 1)) + rng.normal(0, 2.5); ink = np.array([10, 9, 14.])
+        for q in range(1):                                # a few lit strands, broken up
+            cx = rng.uniform(.3, .7); wd = rng.uniform(.10, .18); s0, s1 = sorted(rng.uniform(.05, .9, 2)); on = np.exp(-((x[None] - cx - .06 * np.sin(Y * 4 + q)) / wd) ** 2) * S.step(s0, s0 + .1, Y) * S.step(s1 + .12, s1, Y); a = a + (on > .5)[..., None] * (np.array([47, 48, 57.]) - a) * .8
+        for q in range(5): cx = rng.uniform(.14, .86); s0 = rng.uniform(-.1, .55); s1 = s0 + rng.uniform(.25, .6); on = np.abs(x[None] - cx - .05 * np.sin(Y * 3 + q)) < .030 * np.sqrt(np.clip((Y - s0) * (s1 - Y), 0, 1)) / (s1 - s0) * 2; a = np.where(on[..., None], ink, a)
+        edge = (np.minimum(x, 1 - x)[None] < (.07 + .11 * S.step(.6, 1., Y)) * S.step(.10, .35, Y)) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a
+    yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([132, 121, 110.]), (384, 384, 1)); e[r < .305] = (16, 13, 14); e[r < .262] = (84, 88, 86); e[(r < .262) & (yy < -.02)] = (50, 53, 54); e[r < .12] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .045] = (214, 208, 196); e[yy < -.12] *= .55; o[768:1152, :384] = e
     t = np.tile(np.array([196, 182, 154.]), (200, 384, 1)); u = np.linspace(0, 1, 384); t[:, np.abs((u * 9) % 1 - .5) > .455] = (74, 56, 46); t[:26] *= .55; t[-60:] = (110, 58, 52); o[1160:1360, :384] = t; o[1370:1530, :384] = (36, 16, 16); 
-    yy, xx = np.mgrid[0:1:96j, 0:1:124j]; cloth = np.tile(np.array([37, 36, 37.]), (96, 124, 1)); cloth[np.abs(xx - .78 - .10 * yy) < .018] = (18, 17, 18); cloth[np.abs(xx - .92 + .12 * yy) < .012] = (18, 17, 18); gap = .50 - .22 * yy; cloth[(yy < .06) | (xx < gap + .05)] = (13, 11, 12); cloth[xx < gap] = (138, 102, 82); o[1436:1532, 388:512] = cloth; return o
+    o[1371:1379] = (36, 16, 16); return o
 
 
 def main(out):
@@ -136,11 +161,12 @@ def main(out):
         elif name == 'mouth': t = np.full((len(N), 2), 0.) + [D + 190, 1450]
         elif name[:3] == 'eye': t = np.stack([D + 192 + uv[:, 0] * 192 / .62 * 1., 960 + uv[:, 1] * 192 / .62], 1)
         elif name == 'teeth': t = np.stack([D + 6 + uv[:, 0] * 372, 1164 + (1 - uv[:, 1]) * 190], 1)
-        elif name == 'shirt': t = np.stack([D + 392 + 116 * uv[:, 0] , 1440 + 88 * uv[:, 1]], 1)
+        elif name in ('shirt', 'collar'): t = throat_art(p, sheet)
         elif name == 'cap': t = disc(p['V'], C) + [0, D]
         elif name == 'hair': t = np.stack([D + uv[:, 0] * 512, uv[:, 1] * 766], 1)
         if t is None: t = ear_art(p, sheet, S.unit(N)); 
-        kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name in ('hair', 'cap') else 0; V.append(np.c_[p['V'], t / [W, H], N, np.full(len(N), kind)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
+        # hold: how much a point goes with the chest instead of the head
+        kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name in ('hair', 'cap') else 4 if name in ('shirt', 'collar') else 0; hold = np.ones(len(N)) if kind == 4 else S.step(206, 236, p['V'][:, 1]) * (p['V'][:, 1] > 206) if name == 'skin' else np.zeros(len(N)); V.append(np.c_[p['V'], t / [W, H], N, kind * 100 + np.round(hold * 90)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
     V, F = np.concatenate(V).astype('f4'), np.concatenate(F).astype('u4'); out = Path(out); out.mkdir(exist_ok=True); q = np.zeros((len(V), 8), '<i2'); q[:, :3] = np.round(V[:, :3] * 100); q[:, 3] = V[:, 8]; q[:, 4:6] = np.round(np.clip(V[:, 3:5], 0, 1) * 65535).astype('<u2').view('<i2'); q[:, 6:] = np.c_[np.round(S.unit(V[:, 5:8]) * 127), np.zeros(len(V))].astype('i1').copy().view('<i2'); blob, moves = q.tobytes() + F.astype('<u2').tobytes(), []
     for k in S.SHAPES:                                                      # only the points a move really touches
         d = np.round(np.concatenate(M[k]) * 200); i = np.flatnonzero(np.abs(d).max(1) > 4); moves.append(len(i)); blob += np.c_[i.astype('<u2').view('<i2'), d[i].astype('<i2')].astype('<i2').tobytes()
@@ -150,6 +176,16 @@ def main(out):
         if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), *map(float, balls[int(p['name'][3])][0])])
         at += len(p['V'])
     json.dump(dict(moves=moves, verts=len(V), idx=int(F.size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); im = Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)); im.save(out / 'head.webp', quality=88, method=4); im.resize((W // 2, H // 2), Image.LANCZOS).save(out / 'head-half.webp', quality=88, method=4); print(len(V), 'points', F.size // 3, 'triangles')
+
+
+BIB = (C + 730, D + 10, 280, 250)                         # where the throat lives on the sheet: left, top, width, height
+
+
+def throat_art(p, sheet):
+    """Neck base, shirt collar and top of the scarf, straight from the full-body drawing. What faces away from us is plain cloth."""
+    x0, y0, w, h = BIB; X = np.stack(np.meshgrid(np.linspace(-56, 48, w), np.linspace(196, 266, h)), -1).reshape(-1, 2)
+    if not sheet[y0 + 5, x0 + 5].any(): px, a = front(np.c_[X, X[:, 0] * 0]); sheet[y0:y0 + h, x0:x0 + w] = warm(pick(a, px.astype(np.float32))).reshape(h, w, 3); sheet[y0 + h + 4:y0 + h + 24, x0:x0 + w] = (40, 38, 42)
+    V = p['V']; t = np.stack([x0 + (V[:, 0] + 56) / 104 * (w - 1), y0 + (V[:, 1] - 196) / 70 * (h - 1)], 1); away = (V[:, 2] < 6) | (np.abs(V[:, 0] + 4) > 50); t[away] = np.stack([x0 + 20 + np.abs(V[away, 0]), np.full(away.sum(), y0 + h + 14)], 1); return t
 
 
 _ears = {}
