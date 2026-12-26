@@ -171,8 +171,8 @@ def teeth(mouth, upper):
 def shirt():
     """The band of shirt between his neck and the coat. It closes the body where the stand-in throat is left out."""
     n = 72; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V, T = [], []          # a = 0 is his front
-    for t in (0., .10, .35, .7, 1.):
-        k = t ** 1.3; rx, rz = 39 + 25 * k, 37 + 22 * k; y = (196 + 36 * f ** 1.3) * (1 - t) + 243 * t; V.append(np.stack([rx * np.sin(a), y, -20 - 5 * k + rz * np.cos(a)], 1)); T.append(np.stack([np.minimum(a, 2 * np.pi - a) / np.pi, np.full(n, t)], 1))
+    for t in (0., .10, .35, .7, 1.):                                           # it ends on his chest: 38 forward of the middle, opening a little to his right
+        k = t ** 1.1; rx, rz = 39 + 25 * k, 37 + 22 * k; y = (196 + 32 * f ** 1.3) * (1 - t) + 242 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); V.append(np.stack([x, y, z], 1)); T.append(np.stack([np.where(np.cos(a) > 0, np.clip(np.abs(x + 5 * t) / 54, 0, 1), 1.), np.full(n, t)], 1))
     F = np.array([q for r in range(4) for i in range(n) for q in ((r * n + i, r * n + (i + 1) % n, r * n + n + i), (r * n + (i + 1) % n, r * n + n + (i + 1) % n, r * n + n + i))]); V = np.concatenate(V); return V, outward(V, F, np.array([0, 270., -20])), np.concatenate(T)
 
 

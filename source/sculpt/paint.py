@@ -67,7 +67,7 @@ def skin_art(P, N, F, Q, parts):
         x, y, zz = X.T; low = S.step(0, 9, y - 198 - .85 * np.minimum(zz, 0)); w *= (1 - low) if k != '248' else (1 - S.step(205, 214, y) * np.maximum(S.step(17, 25, np.abs(x)), S.step(228, 238, y))); c = pick(img, px); w = (w + 1e-12) ** 2.2; tot += c * w[:, None]; wt += w
         yield k, w.max()
     out = np.zeros((D, D, 3), np.float32); c = tot / wt[:, None]; none = wt < 1e-3 ** 2.2; x, y, z = X.T
-    hair, tan = np.array([37, 34, 38.]), np.array([176, 134, 112.]); nape = S.step(-18, -34, z) * S.step(180, 170, y); c[none] = (tan * .62 * (1 - nape[:, None]) + hair * nape[:, None])[none]
+    hair, tan = np.array([37, 34, 38.]), np.array([176, 134, 112.]); nape = S.step(-18, -34, z) * S.step(180, 170, y); c[none] = (tan * .76 * (1 - nape[:, None]) + hair * nape[:, None])[none]
     under = none & (np.abs(x) < 16) & (y > 160) & (y < 184) & (z > 25); c[under] = (52, 32, 28)
     out[on] = c; pos = np.zeros((D, D, 3), np.float32); pos[on] = X
     # the drawn fringe comes off his forehead: real locks hang there now
@@ -121,7 +121,7 @@ def strip():
         edge = (np.minimum(x, 1 - x)[None] < .075) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a
     yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([150, 137, 122.]), (384, 384, 1)); e[r < .335] = (16, 13, 14); e[r < .285] = (92, 98, 92); e[(r < .285) & (yy < -.05)] = (56, 60, 58); e[r < .13] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .045] = (214, 208, 196); e[yy < -.12] *= .55; o[768:1152, :384] = e
     t = np.tile(np.array([196, 182, 154.]), (200, 384, 1)); u = np.linspace(0, 1, 384); t[:, np.abs((u * 9) % 1 - .5) > .455] = (74, 56, 46); t[:26] *= .55; t[-60:] = (110, 58, 52); o[1160:1360, :384] = t; o[1370:1530, :384] = (36, 16, 16); 
-    yy, xx = np.mgrid[0:1:96j, 0:1:124j]; cloth = np.tile(np.array([44, 38, 34.]), (96, 124, 1)); cloth[(yy > .10) & (yy < .16)] = (16, 13, 13); cloth[np.abs((xx * 13 + yy) % 1 - .5) < .07] = (24, 20, 20); gap = .085 + .09 * (1 - yy) ** 1.3; cloth[xx < gap + .03] = (16, 13, 13); cloth[xx < gap] = (166, 122, 100); cloth[(xx < gap) & (yy < .22)] = (104, 74, 60); o[1436:1532, 388:512] = cloth; return o
+    yy, xx = np.mgrid[0:1:96j, 0:1:124j]; cloth = np.tile(np.array([37, 36, 37.]), (96, 124, 1)); cloth[np.abs(xx - .78 - .10 * yy) < .018] = (18, 17, 18); cloth[np.abs(xx - .92 + .12 * yy) < .012] = (18, 17, 18); gap = .50 - .22 * yy; cloth[(yy < .06) | (xx < gap + .05)] = (13, 11, 12); cloth[xx < gap] = (138, 102, 82); o[1436:1532, 388:512] = cloth; return o
 
 
 def main(out):
@@ -141,12 +141,15 @@ def main(out):
         elif name == 'hair': t = np.stack([D + uv[:, 0] * 512, uv[:, 1] * 766], 1)
         if t is None: t = ear_art(p, sheet, S.unit(N)); 
         kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name in ('hair', 'cap') else 0; V.append(np.c_[p['V'], t / [W, H], N, np.full(len(N), kind)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
-    V, F = np.concatenate(V).astype('f4'), np.concatenate(F).astype('u4'); out = Path(out); out.mkdir(exist_ok=True); (out / 'head.bin').write_bytes(V.tobytes() + F.tobytes() + b''.join(np.concatenate(M[k]).astype('f4').tobytes() for k in S.SHAPES))
+    V, F = np.concatenate(V).astype('f4'), np.concatenate(F).astype('u4'); out = Path(out); out.mkdir(exist_ok=True); q = np.zeros((len(V), 8), '<i2'); q[:, :3] = np.round(V[:, :3] * 100); q[:, 3] = V[:, 8]; q[:, 4:6] = np.round(np.clip(V[:, 3:5], 0, 1) * 65535).astype('<u2').view('<i2'); q[:, 6:] = np.c_[np.round(S.unit(V[:, 5:8]) * 127), np.zeros(len(V))].astype('i1').copy().view('<i2'); blob, moves = q.tobytes() + F.astype('<u2').tobytes(), []
+    for k in S.SHAPES:                                                      # only the points a move really touches
+        d = np.round(np.concatenate(M[k]) * 200); i = np.flatnonzero(np.abs(d).max(1) > 4); moves.append(len(i)); blob += np.c_[i.astype('<u2').view('<i2'), d[i].astype('<i2')].astype('<i2').tobytes()
+    (out / 'head.bin').write_bytes(blob)
     at, eyes = 0, []
     for p in parts:
         if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), *map(float, balls[int(p['name'][3])][0])])
         at += len(p['V'])
-    json.dump(dict(verts=len(V), idx=int(F.size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)).save(out / 'head.png'); print(len(V), 'points', F.size // 3, 'triangles')
+    json.dump(dict(moves=moves, verts=len(V), idx=int(F.size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); im = Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)); im.save(out / 'head.webp', quality=88, method=4); im.resize((W // 2, H // 2), Image.LANCZOS).save(out / 'head-half.webp', quality=88, method=4); print(len(V), 'points', F.size // 3, 'triangles')
 
 
 _ears = {}
