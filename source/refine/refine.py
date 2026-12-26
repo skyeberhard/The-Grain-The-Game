@@ -50,6 +50,8 @@ def run(who):
         meta.update(moods=f'{who}-moods.webp', mood=[FIRST, ROWS, len(MOODS)])
     files = [meta[k] for k in ('bin', 'skin', 'faces', 'lids', 'moods') if k in meta]
     book = json.loads((PAGE / 'forge.json').read_text())
+    if 'painted' in book['bodies'][who]:
+        meta['painted'] = book['bodies'][who]['painted']                # made by source/painted/head.py
     book['bodies'][who] = meta
     for f in files:
         book['size'][f] = os.path.getsize(PAGE / f)

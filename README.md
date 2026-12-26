@@ -8,6 +8,7 @@ A walk-around game set in The Grain, starting in Herrin's forge. Hand-drawn 2D t
 |---|---|
 | `page/` | The game, ready to run. Matched the private live page on 26 December 2026. |
 | `source/rig/` | Scripts that turn the drawn art into jointed characters |
+| `source/painted/` | On trial: cuts Herrin's painted head out of the circle clip in `reference/` for the "painted" look |
 | `source/refine/` | The finishing step: book details, clean-ups and blinks, from the packed people to `page/` |
 | `source/walk/` | Room scripts, page code (`site/`), and the tests (`test/`) |
 | `blender/` | The forge, layout 2 (16 by 26 ft) |

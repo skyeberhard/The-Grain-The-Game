@@ -7,7 +7,7 @@ Everything below was made in a cloud workspace. Nothing is installed on Skylar's
 >
 > **Herrin, round 2, same day:** his chest apron is now a second layer (`bib`) with real holes and the vest drawn behind it. The right hand has its own skin on the sheet. He has three expressions (`herrin-moods.webp`, laid over the head drawings like the blinks): a squint at the anvil, hard when he stops, dry amusement at Corra's desk. The roar was tried and cut, because an open mouth drawn by script looks pasted on. It needs a drawing.
 >
-> **Second look, on trial:** the "Look" button switches between the drawn look (the default) and "firelit": the same drawings, relit in the page's shaders (`LIT` in `app.js`), dark with low warm light and cool shadows. Skylar has not chosen between them.
+> **Second look, on trial:** the "Look" button starts on the drawn look (the default). "Firelit" is the same drawings, relit in the page's shaders (`LIT` in `app.js`), dark with low warm light and cool shadows. Skylar has not chosen between them. A third step on the button, "painted", puts a painted head on Herrin only, cut from Skylar's own circle clip by `source/painted/head.py` (60 views, `page/herrin-painted.webp`, fetched the first time it is chosen). His body is still the drawn one with rougher cloth and a shadow under the beard, and the painted head has no blinks or expressions yet.
 
 ## 1. What exists today
 
