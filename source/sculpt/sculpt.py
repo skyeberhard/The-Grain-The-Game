@@ -6,6 +6,7 @@ measured.npz holds 478 points of his face solved from the drawings (see measure.
 import numpy as np, scipy.sparse as sp
 from scipy.spatial import ConvexHull, cKDTree
 from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.interpolate import RegularGridInterpolator
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -111,10 +112,12 @@ def shapes(P, Q, balls, coarse):
     up = np.r_[UP, 185, 40, 39, 37, 0, 267, 269, 270, 409]
     for c, sx in ((61, -1), (291, 1)):
         w = near([c], 11, 10); o = near([c, 206 if sx < 0 else 426], 10, 13)
-        D['smile'] += w[:, None] * [sx * 3.2, -4.6, -1.2] + (o * .35)[:, None] * [0, -3, 1.4]; D['frown'] += w[:, None] * [sx * .6, 4.2, -.4]; D['wide'] += w[:, None] * [sx * 5, 0, -2.2]
+        D['smile'] += near([c, 202 if sx < 0 else 422], 9, 8)[:, None] * [sx * 4.4, -7.2, -1.6] + (o * .5)[:, None] * [sx * .6, -3.4, 2.2]; D['frown'] += w[:, None] * [sx * .6, 4.2, -.4]; D['wide'] += w[:, None] * [sx * 5, 0, -2.2]
         n = 129 if sx < 0 else 358; D['snarl'] += near([n], 8, 9)[:, None] * [sx * 1.2, -3.2, .8]
     D['snarl'] += near(list(up), 5, 4)[:, None] * [0, -3.4, .9] * (1 - jaw_weight(P, coarse or None))[:, None]
     if coarse:
+        for e in EYES:                                   # a real smile pushes the lower lids up
+            r = e['ring']; [D['smile'].__setitem__(c, D['smile'][c] + .30 * (Q[a] - Q[c])) for a, c in zip(r[1:8], r[:8:-1])]
         for e, b in zip(EYES, balls):
             r = e['ring']; hi, lo = r[1:8], r[:8:-1]
             for i, (a, c) in enumerate(zip(hi, lo)):
@@ -181,35 +184,56 @@ def hairline(P):
     return line - y
 
 
-def locks(skin, seed=5):
-    rng = np.random.default_rng(seed); G = np.pi * (3 - 5 ** .5); k = np.arange(1000); yy = 1 - 2 * (k + .5) / 1000; q = np.sqrt(1 - yy * yy); d = np.stack([q * np.cos(G * k), yy, q * np.sin(G * k)], 1)
-    P = MID + d * reach(d)[:, None]; h = hairline(P); P, d = P[h > 1.5], d[h > 1.5]
-    V, F, UV = [], [], []; order = np.argsort(-P[:, 2] * .0 + P[:, 1]); n0 = 0
-    def lay(p, way, length, width, lift, flick, bend=0., seg=9, stray=0.):
+def volume():
+    """How far his hair stands out in every direction, from the outlines of all 60 drawings with the loose spikes ignored."""
+    z = np.load(HERE / 'outline.npz'); r = RegularGridInterpolator((z['ys'].astype(float), np.r_[z['phi'], 2 * np.pi].astype(float)), np.c_[z['rad'], z['rad'][:, :1]], bounds_error=False, fill_value=0)
+    def far(d):
+        base = reach(d); out = base.copy()
+        for a in np.arange(40, 100, .5):
+            p = MID + d * a; ok = np.hypot(p[:, 0], p[:, 2]) < r(np.stack([p[:, 1], np.arctan2(p[:, 2], p[:, 0]) % (2 * np.pi)], 1)); out = np.where(ok, np.maximum(out, a), out)
+        y = MID[1] + d[:, 1] * base; lim = np.interp(y, [150, 172, 182], [30, 9, 3.5]); return base + np.clip(out - base, 3., lim)
+    return far
+
+
+def cap(edge):
+    """The mass of the hair: one surface, thin at the hairline, full at the crown."""
+    n = 6000; G = np.pi * (3 - 5 ** .5); k = np.arange(n); y = 1 - 2 * (k + .5) / n; q = np.sqrt(1 - y * y); d = np.stack([q * np.cos(G * k), y, q * np.sin(G * k)], 1); base = MID + d * reach(d)[:, None]; line = hairline(base); d, line = d[line > -.5], line[line > -.5]
+    T = ConvexHull(d).simplices; e = np.linalg.norm(d[T] - d[T][:, [1, 2, 0]], axis=2).max(1); T = T[e < .14]; N = len(d); r0 = reach(d); r1 = edge(d)
+    E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (N, N)); M.data[:] = 1; M = sp.diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M; up = r1 - r0
+    for _ in range(12): up = .5 * up + .5 * (M @ up)
+    lift = .5 + up * step(-1, 15, line); P = d * (r0 + lift)[:, None]; return MID + P, outward(MID + P, T, MID)
+
+
+def locks(edge, seed=5):
+    """Loose hair on top of the mass: tufts that break the outline, points at the nape, and the fringe."""
+    rng = np.random.default_rng(seed); V, F, UV = [], [], []; n0 = 0
+    on = lambda x, y, z: unit(np.array([x, y, z], float) - MID)
+    def lay(d, way, length, width, lift, flick=(0, 0, 0), bend=0., seg=10, tone=None, root=.22):
+        """A lock from direction d, combed along `way`. lift is height over the hair at root, middle and tip; flick throws the tip."""
         nonlocal n0
-        pts, q, w = [], p.copy(), way.copy(); hgt = lift[0]
-        for s in range(seg):
-            t = s / (seg - 1); v = unit(q - MID); r = reach(v[None])[0]; hgt = np.interp(t, [0, .35, 1], lift); base = MID + v * (r + hgt); pts.append(base)
-            w = unit(w - v * (w @ v)); g = np.array([0, 1., 0]) * (.10 + .10 * t); side = np.cross(v, w); w = unit(w + g + side * bend * .12 + stray * rng.normal(0, .1, 3)); q = q + w * length / (seg - 1)
-        pts = np.array(pts); tan = unit(np.gradient(pts, axis=0)); nor = unit(pts - MID); t = np.linspace(0, 1, seg); pts[:, :] += nor * (flick * t ** 3)[:, None]; sidev = unit(np.cross(tan, nor)); wd = width * np.interp(t, [0, .25, .6, 1], [.62, 1, .80, .02]); tone = rng.integers(0, 8)
+        v = d.copy(); w = way.astype(float); pts = []; tone = rng.integers(0, 8) if tone is None else tone
         for i in range(seg):
-            for j, (a, b) in enumerate(((-1, -.10), (-.45, .16), (.05, .26), (.5, .15), (1, -.10))): V.append(pts[i] + sidev[i] * wd[i] * a * .5 + nor[i] * wd[i] * b); UV.append([(tone + (j / 4) * .94 + .03) / 8, .02 + .96 * t[i]])
+            t = i / (seg - 1); w = unit(w - v * (w @ v)); q = hairline(MID + v[None] * reach(v[None])[0])[0]; r = reach(v[None])[0] * (1 - step(-8, 12, q)) + edge(v[None])[0] * step(-8, 12, q); p = MID + v * (r + np.interp(t, [0, .4, 1], lift)); pts.append(p); w = unit(w + np.cross(v, w) * bend * .12 + np.array([0, .10 + .1 * t, 0])); v = unit(p + w * length / (seg - 1) - MID)
+        t = np.linspace(0, 1, seg); pts = np.array(pts) + np.outer(t ** 2.5, flick); tan = unit(np.gradient(pts, axis=0)); nor = unit(pts - MID); sidev = unit(np.cross(tan, nor)); nor = np.cross(sidev, tan); wd = width * np.interp(t, [0, .3, .65, 1], [root, 1, .72, .02])
+        for i in range(seg):
+            for j, (a, b) in enumerate(((-1, -.12), (-.45, .14), (.05, .22), (.5, .13), (1, -.12))): V.append(pts[i] + sidev[i] * wd[i] * a * .5 + nor[i] * wd[i] * b); UV.append([(tone + (j / 4) * .94 + .03) / 8, .02 + .96 * t[i]])
         for i in range(seg - 1):
             for j in range(4): a = n0 + i * 5 + j; F.extend([(a, a + 1, a + 5), (a + 1, a + 6, a + 5)])
         n0 += seg * 5
-    for i in order:
-        p = P[i]; x, y, z = p; sx = np.sign(x) or 1; top = step(122, 92, y); back = step(-20, -48, z)
-        way = np.array([.18 * sx * step(4, 24, abs(x)), .10 + .55 * (1 - top) + .8 * back, -1. + .75 * back]) + rng.normal(0, .13, 3)
-        nape = step(148, 172, y) * back; edge = hairline(p[None])[0]
-        L = min(rng.uniform(32, 54) * (1 if abs(x) < 34 or back > .3 else .8), max(12, 1.15 * (rng.uniform(178, 192) - y))); W = rng.uniform(8, 15)
-        lift = [0.4 + 1.2 * step(0, 14, edge), 3.6 + 4.2 * top, 2.2 + 3.4 * top]
-        if 112 < y < 165 and -34 < z < 0 and abs(x) > 30: L *= .55; W *= .7; lift = [.3, 1.4, .8]
-        side = step(26, 42, abs(x)) * step(142, 122, y); lift = [lift[0] + side, lift[1] + 4.5 * side, lift[2] + 3.5 * side]; spike = rng.random() < (.12 + .10 * nape + .16 * top + .12 * side + .14 * step(-30, -62, z)); lay(p, way, L, W * (.8 if spike else 1), lift, rng.uniform(4, 9) if spike else rng.uniform(-.5, 1.6))
-    # the fringe: a heavy clump falling from the peak over his brow, breaking into points
-    for x, z, dx, L, W, bend, fl in ((-24, 24, -1., 30, 9, .5, 7), (-20, 30, -.75, 37, 10, .4, 6), (-15, 36, -.50, 50, 13, .3, 3), (-12, 36, -.15, 40, 10, .5, 5), (-9, 38, -.28, 55, 14, .1, 2), (-5, 39, -.25, 47, 12, .0, 3), (-1, 40, -.05, 38, 12, -.1, 3), (3, 40, .12, 42, 12, -.2, 2), (7, 38, .30, 36, 11, -.5, 2), (11, 37, .45, 38, 11, -.6, 4), (15, 35, .60, 30, 9, -.6, 4), (6, 38, -.18, 28, 8, .5, 5)):
-        v = unit(np.array([x, 88., z]) - MID); lay(MID + v * reach(v[None])[0], np.array([dx, .75, .45]), L, W, [5., 10.5, 6.5], fl * 1.3, bend, 11)
-    # the top is brushed up off the brow before it goes back
-    for x in np.linspace(-26, 24, 15): v = unit(np.array([x + rng.normal(0, 1.5), 92 - 5 * np.cos(x / 14), 34 - .02 * x * x]) - MID); lay(MID + v * reach(v[None])[0], np.array([x * .012 + rng.normal(0, .15), -.7, -.55]), rng.uniform(26, 38), rng.uniform(9, 13), [2., 14., 14.], rng.uniform(2, 13), rng.normal(0, .4))
+    # the crown, combed back, breaking into points along the outline
+    for _ in range(46):
+        a = rng.uniform(-1.15, 1.15); b = rng.uniform(-.75, .95); d = unit(np.array([np.sin(a) * .85, -1.0 + .25 * abs(a), -b])); lay(d, np.array([.35 * np.sin(a), .1, -1.]), rng.uniform(32, 48), rng.uniform(6, 10), [-2.2, 1., rng.uniform(1, 5)], unit(np.array([.4 * np.sin(a), -.7, -.6])) * rng.uniform(0, 7), rng.normal(0, .4))
+    # sides, swept over and behind the ears
+    for sx in (-1, 1):
+        for i in range(17): z = rng.uniform(-46, -2); y = rng.uniform(90, 114); lay(on(sx * 42, y, z), np.array([0, .38, -1.]), rng.uniform(30, 42), rng.uniform(5.5, 9), [-2., .8, 1.5], np.array([sx * rng.uniform(0, 3.5), 0, -rng.uniform(0, 3)]), rng.normal(0, .3))
+    # the nape: short points turning out over the collar
+    for i, a in enumerate(np.linspace(-1.25, 1.25, 26)): lay(on(42 * np.sin(a), 138 + rng.uniform(-14, 8), -8 - 52 * np.cos(a)), np.array([.10 * np.sin(a), 1., .1]), rng.uniform(28, 40), rng.uniform(5, 9), [-2.4, .4, 1.5], np.array([np.sin(a), 0, -np.cos(a)]) * rng.uniform(0, 5), rng.normal(0, .3))
+    # the front is pushed up off the brow, then goes back
+    for x in np.linspace(-27, 25, 15): lay(on(x + rng.normal(0, 1.2), 95 - 5 * np.cos(x / 13), 36 - .022 * x * x), np.array([x * .02 + rng.normal(0, .12), -.8, -.5]), rng.uniform(28, 40), rng.uniform(10, 14), [.5, 6., 4.], np.array([rng.normal(0, 2), -rng.uniform(2, 8), rng.uniform(-3, 3)]), rng.normal(0, .3))
+    # the fringe parts left of the middle: a heavy sweep to his right, two strands down the brow, a hook to his left
+    for x, dx, dy, L, W, bend, lift, fl in ((-2, -1.15, .50, 40, 15, .55, (2, 9, 5), (-5, 2, 7)), (-5, -1.0, .75, 47, 15, .45, (2, 9, 4), (-5, 3, 6)), (-8, -.75, .85, 46, 13, .30, (2, 8, 3), (-3, 3, 4)), (-13, -.95, .60, 34, 12, .45, (2, 8, 5), (-7, 1, 8)), (-20, -1.0, .55, 27, 10, .40, (1, 6, 4), (-7, -1, 7)),
+                                              (-6, -.38, 1., 45, 11, -.10, (3, 8, 2.5), (0, 3, 2)), (-3, -.18, 1., 40, 10, -.25, (3, 9, 3), (1, 2, 3)), (0, .10, 1., 34, 9, -.35, (3, 9, 3), (2, 1, 4)), (2, .60, .75, 38, 13, -.55, (2, 10, 4), (2, 3, 3)), (6, .95, .55, 34, 13, -.55, (2, 9, 4), (3, 2, 2)), (11, 1.1, .35, 28, 11, -.35, (1, 6, 3), (3, 0, 1)), (17, 1.1, .15, 22, 10, -.2, (.5, 4, 2), (2, 0, 0))):
+        lay(on(x, 91 + .008 * x * x, 37 - .02 * x * x), np.array([dx, dy, .35]), L, W, lift, fl, bend, 13, None, .7)
     return np.array(V), np.array(F), np.array(UV)
 
 
@@ -237,7 +261,7 @@ def build():
         nx = [k for k in edge[cur] if k != prev][0]
         if nx == ring[0]: break
         ring.append(nx); prev, cur = cur, nx
-    rd = unit(face[ring] - MID); G = np.pi * (3 - 5 ** .5); n = 5200; k = np.arange(n); y = 1 - 2 * (k + .5) / n; q = np.sqrt(1 - y * y); d = np.stack([q * np.cos(G * k), y, q * np.sin(G * k)], 1)
+    rd = unit(face[ring] - MID); G = np.pi * (3 - 5 ** .5); n = 3600; k = np.arange(n); y = 1 - 2 * (k + .5) / n; q = np.sqrt(1 - y * y); d = np.stack([q * np.cos(G * k), y, q * np.sin(G * k)], 1)
     flat = lambda v: v[:, :2] / (np.linalg.norm(v[:, :2], axis=1, keepdims=True) + 1e-9) * np.arccos(np.clip(v[:, 2:], -1, 1))   # the sphere unrolled from the front
     ov = flat(rd); far = cKDTree(rd).query(d)[0]; d = d[~inside(ov, flat(d)) & (far > .035)]
     r = reach(d); allv = np.concatenate([rd, d]); T = ConvexHull(allv).simplices; T = T[~inside(ov, flat(unit(allv[T].mean(1))))]; T = T[~(T < len(rd)).all(1)]
@@ -273,7 +297,7 @@ def build():
         parts.append(dict(name='teeth', V=V, F=F, uv=uv, D=D_))
     for sx in (-1, 1): V, F = ear(sx); parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
     V, F, uv = shirt(); parts.append(dict(name='shirt', V=V, F=F, uv=uv, D=zero(V)))
-    V, F, uv = locks(skin); parts.append(dict(name='hair', V=V, F=F, uv=uv, D=zero(V)))
+    edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); parts.append(dict(name='hair', V=V, F=F, uv=uv, D=zero(V)))
     return parts, balls
 
 

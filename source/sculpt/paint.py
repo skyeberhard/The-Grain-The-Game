@@ -10,7 +10,8 @@ from scipy.spatial.transform import Rotation as Ro
 from scipy.interpolate import RBFInterpolator
 import sculpt as S
 
-HERE = Path(__file__).parent; ROOT = HERE.parent.parent; D, W, H = 1536, 2048, 1536     # the skin is a disc unrolled from his nose; the strip beside it holds the rest
+HERE = Path(__file__).parent; ROOT = HERE.parent.parent; D, W, H, C = 1536, 2048, 2560, 1024     # the skin is a disc unrolled from his nose; the strip beside it holds hair locks, eyes, teeth; below sit the hair mass (another disc) and the eased face
+EASE = (430, 470, 720)                                  # the square of the skin disc that has an eased twin, with the frown lines taken out
 VIEWS = {'248': 1.0, '36': .55, '216': .55, '64': .8, '196': .8}
 
 
@@ -18,7 +19,7 @@ def camera(s, X):
     R = Ro.from_rotvec(s[:3]).as_matrix(); q = (X - [0, 150, 0]) @ R.T; return q[..., :2] * s[3] * (1 + q[..., 2:] * s[6]) + s[4:6], q[..., 2], R
 
 
-def disc(P):
+def disc(P, D=D):
     v = S.unit(P - S.MID); t = np.arccos(np.clip(v[:, 2:], -1, 1)) / np.pi; a = v[:, :2] / (np.linalg.norm(v[:, :2], axis=1, keepdims=True) + 1e-9); return a * t * .985 * D / 2 + D / 2
 
 
@@ -66,7 +67,7 @@ def skin_art(P, N, F, Q, parts):
         x, y, zz = X.T; low = S.step(0, 9, y - 198 - .85 * np.minimum(zz, 0)); w *= (1 - low) if k != '248' else (1 - S.step(205, 214, y) * np.maximum(S.step(17, 25, np.abs(x)), S.step(228, 238, y))); c = pick(img, px); w = (w + 1e-12) ** 2.2; tot += c * w[:, None]; wt += w
         yield k, w.max()
     out = np.zeros((D, D, 3), np.float32); c = tot / wt[:, None]; none = wt < 1e-3 ** 2.2; x, y, z = X.T
-    hair, tan = np.array([37, 34, 38.]), np.array([176, 134, 112.]); nape = S.step(-18, -34, z) * S.step(205, 190, y); c[none] = (tan * .62 * (1 - nape[:, None]) + hair * nape[:, None])[none]
+    hair, tan = np.array([37, 34, 38.]), np.array([176, 134, 112.]); nape = S.step(-18, -34, z) * S.step(180, 170, y); c[none] = (tan * .62 * (1 - nape[:, None]) + hair * nape[:, None])[none]
     under = none & (np.abs(x) < 16) & (y > 160) & (y < 184) & (z > 25); c[under] = (52, 32, 28)
     out[on] = c; pos = np.zeros((D, D, 3), np.float32); pos[on] = X
     # the drawn fringe comes off his forehead: real locks hang there now
@@ -77,9 +78,41 @@ def skin_art(P, N, F, Q, parts):
     yield 'done', pic
 
 
+BACK = [72, 84, 97, 110, 125, 140, 155, 170, 183]          # frames where his face is hidden: their cameras are worked out from the outline
+
+
+def behind(k, img, V):
+    """The clip turns steadily from one profile to the other. Take the turn from that, and the place from where hair meets sky."""
+    c = np.load(HERE / 'cameras.npz'); a, b = c['64'], c['196']; t = (k - 64) / 132; e0, e1 = (Ro.from_rotvec(q[:3]).as_euler('YXZ') for q in (a, b)); e1 = e1 - [2 * np.pi, 0, 0]; R = Ro.from_euler('YXZ', e0 * (1 - t) + e1 * t); s = np.r_[R.as_rotvec(), a[3:6] * (1 - t) + b[3:6] * t, 0]
+    lum = img @ np.array([.3, .59, .11]); sky = cv2.GaussianBlur(lum, (0, 0), 1.2) > 62; rows = np.arange(60, 200, 4); want = np.array([(lambda x: (x[0], x[-1]) if len(x) else (np.nan, np.nan))(np.flatnonzero(~sky[y])) for y in rows], float); best = None
+    for dy in range(-30, 31, 2):
+        q = camera(s, V)[0] + [0, dy]; i = ((q[:, 1] - rows[0] + 2) // 4).astype(int); ok = (i >= 0) & (i < len(rows)); lo, hi = np.full(len(rows), 1e9), np.full(len(rows), -1e9); np.minimum.at(lo, i[ok], q[ok, 0]); np.maximum.at(hi, i[ok], q[ok, 0]); d = np.r_[want[:, 0] - lo, want[:, 1] - hi]; d = d[np.isfinite(d) & (np.abs(d) < 200)]; dx = np.median(d); err = np.abs(d - dx).mean()
+        if best is None or err < best[0]: best = (err, dx, dy)
+    s[4] += best[1]; s[5] += best[2]; return s, best
+
+
+def hair_art(P, F, everything):
+    """The drawn hair, laid on the mass of it from all round."""
+    N = S.normals(P, F); uv = disc(P, C); whole = np.linalg.norm(uv[F] - uv[F][:, [1, 2, 0]], axis=2).max(1) < 130; g, Z = raster(uv, F[whole], np.c_[P, N, P[:, 2] * 0], C, C); on = Z > -1e8; X, n = g[on][:, :3], S.unit(g[on][:, 3:6]); cams = np.load(HERE / 'cameras.npz'); v = cv2.VideoCapture(str(ROOT / 'reference/Thomas turning clip.mp4')); tot, wt = np.zeros((len(X), 3)), np.zeros(len(X))
+    for k in [248, 36, 216, 64, 196] + BACK:
+        v.set(1, k); img = v.read()[1][..., ::-1].astype(np.float32)
+        if str(k) in cams: s = cams[str(k)]
+        else: s, fit = behind(k, img, everything); print('frame', k, 'outline off by', round(float(fit[0]), 1), 'px')
+        px, z, R = camera(s, X); f = (n @ R.T)[:, 2]; w = np.clip(f - .15, 0, 1) ** 4 * (px[:, 1] > 3) * (px[:, 0] > 3) * (px[:, 0] < 860); c = pick(img, px); lum = c @ np.array([.3, .59, .11]); sat = (c.max(1) - c.min(1)) / np.maximum(c.max(1), 1)
+        w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** 2.5; tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
+    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 2.5; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([15, 13, 16.]) + t[:, None] * (np.array([70, 66, 73.]) - [15, 13, 16]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
+
+
+def eased(pic):
+    """The same skin with the drawn frown lifted off: the lines pulling his mouth down and the two between his brows."""
+    x0, y0, n = EASE; a = np.clip(pic[y0:y0 + n, x0:x0 + n], 0, 255).astype(np.uint8); Q = np.load(HERE / 'measured.npz')['P'][:468]; uv = disc(Q) - [x0, y0]; at = lambda i: uv[i]; m = np.zeros(a.shape[:2], np.uint8)
+    for c, d in ((61, 210), (291, 430)): cv2.line(m, tuple(map(int, at(c) + (at(d) - at(c)) * .10)), tuple(map(int, at(c) + (at(d) - at(c)) * .95)), 255, 30)          # from the corners of the mouth down
+    cv2.ellipse(m, tuple(map(int, (at(8) + at(9)) / 2)), (24, 34), 0, 0, 360, 255, -1); g = a.astype(np.float32) @ np.array([.3, .59, .11], np.float32); soft = cv2.GaussianBlur(cv2.dilate(g, np.ones((21, 21))), (0, 0), 6); m &= ((g < soft * .80) * 255).astype(np.uint8); m = cv2.dilate(m, np.ones((5, 5))); return cv2.inpaint(a, m, 6, cv2.INPAINT_TELEA)
+
+
 def strip():
     """Hair strokes, eye, teeth, mouth: inked by hand rather than taken from a drawing."""
-    o = np.zeros((H, W - D, 3), np.float32); o[:] = (37, 34, 38); rng = np.random.default_rng(3); Y = np.linspace(0, 1, 768)[:, None]
+    o = np.zeros((D, W - D, 3), np.float32); o[:] = (37, 34, 38); rng = np.random.default_rng(3); Y = np.linspace(0, 1, 768)[:, None]
     for t in range(8):
         x = (np.arange(64) + .5) / 64; a = np.tile(np.array([37, 34, 38.]), (768, 64, 1)) + rng.normal(0, 2.5); ink = np.array([13, 12, 17.])
         for q in range(rng.integers(2, 4)):                                # a few lit strands, broken up
@@ -88,13 +121,13 @@ def strip():
         edge = (np.minimum(x, 1 - x)[None] < .075) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a
     yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([150, 137, 122.]), (384, 384, 1)); e[r < .335] = (16, 13, 14); e[r < .285] = (92, 98, 92); e[(r < .285) & (yy < -.05)] = (56, 60, 58); e[r < .13] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .045] = (214, 208, 196); e[yy < -.12] *= .55; o[768:1152, :384] = e
     t = np.tile(np.array([196, 182, 154.]), (200, 384, 1)); u = np.linspace(0, 1, 384); t[:, np.abs((u * 9) % 1 - .5) > .455] = (74, 56, 46); t[:26] *= .55; t[-60:] = (110, 58, 52); o[1160:1360, :384] = t; o[1370:1530, :384] = (36, 16, 16); 
-    yy, xx = np.mgrid[0:1:96j, 0:1:124j]; cloth = np.tile(np.array([44, 38, 34.]), (96, 124, 1)); cloth[(yy > .10) & (yy < .16)] = (16, 13, 13); cloth[np.abs((xx * 13 + yy) % 1 - .5) < .07] = (24, 20, 20); gap = .055 + .10 * (1 - yy) ** 1.5; cloth[xx < gap + .03] = (16, 13, 13); cloth[xx < gap] = (166, 122, 100); cloth[(xx < gap) & (yy < .22)] = (104, 74, 60); o[1436:1532, 388:512] = cloth; return o
+    yy, xx = np.mgrid[0:1:96j, 0:1:124j]; cloth = np.tile(np.array([44, 38, 34.]), (96, 124, 1)); cloth[(yy > .10) & (yy < .16)] = (16, 13, 13); cloth[np.abs((xx * 13 + yy) % 1 - .5) < .07] = (24, 20, 20); gap = .085 + .09 * (1 - yy) ** 1.3; cloth[xx < gap + .03] = (16, 13, 13); cloth[xx < gap] = (166, 122, 100); cloth[(xx < gap) & (yy < .22)] = (104, 74, 60); o[1436:1532, 388:512] = cloth; return o
 
 
 def main(out):
     parts, balls = S.build(); Q = np.load(HERE / 'measured.npz')['P'][:468]; sk = parts[0]; NS = S.normals(sk['V'], sk['F']); pic = None
     for k, r in skin_art(sk['V'], NS, sk['F'], Q, parts): pic = r if k == 'done' else pic
-    sheet = np.zeros((H, W, 3), np.float32); sheet[:, :D] = pic; sheet[:, D:] = strip(); V, F, M, n = [], [], {k: [] for k in S.SHAPES}, 0
+    sheet = np.zeros((H, W, 3), np.float32); sheet[:D, :D] = pic; sheet[:D, D:] = strip(); hc = [q for q in parts if q['name'] == 'cap'][0]; sheet[D:D + C, :C] = hair_art(hc['V'], hc['F'], np.concatenate([q['V'] for q in parts if q['name'] in ('skin', 'ear', 'cap')])); sheet[D:D + EASE[2], C:C + EASE[2]] = eased(pic); V, F, M, n = [], [], {k: [] for k in S.SHAPES}, 0
     for p in parts:
         N = S.normals(p['V'], p['F']); name = p['name']; uv = p.get('uv')
         if name == 'skin': t = disc(p['V'])
@@ -104,15 +137,16 @@ def main(out):
         elif name[:3] == 'eye': t = np.stack([D + 192 + uv[:, 0] * 192 / .62 * 1., 960 + uv[:, 1] * 192 / .62], 1)
         elif name == 'teeth': t = np.stack([D + 6 + uv[:, 0] * 372, 1164 + (1 - uv[:, 1]) * 190], 1)
         elif name == 'shirt': t = np.stack([D + 392 + 116 * uv[:, 0] , 1440 + 88 * uv[:, 1]], 1)
+        elif name == 'cap': t = disc(p['V'], C) + [0, D]
         elif name == 'hair': t = np.stack([D + uv[:, 0] * 512, uv[:, 1] * 766], 1)
         if t is None: t = ear_art(p, sheet, S.unit(N)); 
-        kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name == 'hair' else 0; V.append(np.c_[p['V'], t / [W, H], N, np.full(len(N), kind)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
+        kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name in ('hair', 'cap') else 0; V.append(np.c_[p['V'], t / [W, H], N, np.full(len(N), kind)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
     V, F = np.concatenate(V).astype('f4'), np.concatenate(F).astype('u4'); out = Path(out); out.mkdir(exist_ok=True); (out / 'head.bin').write_bytes(V.tobytes() + F.tobytes() + b''.join(np.concatenate(M[k]).astype('f4').tobytes() for k in S.SHAPES))
     at, eyes = 0, []
     for p in parts:
         if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), *map(float, balls[int(p['name'][3])][0])])
         at += len(p['V'])
-    json.dump(dict(verts=len(V), idx=int(F.size), shapes=S.SHAPES, eyes=eyes), open(out / 'head.json', 'w')); Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)).save(out / 'head.png'); print(len(V), 'points', F.size // 3, 'triangles')
+    json.dump(dict(verts=len(V), idx=int(F.size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)).save(out / 'head.png'); print(len(V), 'points', F.size // 3, 'triangles')
 
 
 _ears = {}

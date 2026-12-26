@@ -13,9 +13,9 @@ layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) i
 uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; uniform float ppm, floor_; uniform int bone; out vec2 uv; out vec3 nn, rest, ww; flat out float made;
 void main(){ int j = bone * 3; vec4 v = vec4(p, 1.); vec3 q = vec3(dot(J[j], v), dot(J[j + 1], v), dot(J[j + 2], v)), k = vec3(dot(J[j].xyz, n), dot(J[j + 1].xyz, n), dot(J[j + 2].xyz, n)); vec2 l = vec2(-dir.y, dir.x); ww = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * k.x + dir * k.z, -k.y); rest = p; uv = t; made = m; gl_Position = vp * vec4(ww, 1.); }`,
   `${V}
-in vec2 uv; in vec3 nn, rest, ww; flat in float made; uniform vec3 eye; uniform sampler2D tex; uniform float t, dusk; ${LIT}
+in vec2 uv; in vec3 nn, rest, ww; flat in float made; uniform vec3 eye; uniform sampler2D tex; uniform float t, dusk; uniform vec2 ease; uniform vec4 sq; uniform vec2 to; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;
-void main(){ vec3 c = texture(tex, uv).rgb, k = normalize(nn); float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); sh = shade(ww + k * .012, k); o = vec4(min(person(c, ww, k, eye, rest, made, fl, t), 1.), 1.); n = vec4(.5, .5, 1., 212. / 255.); }`],
+void main(){ vec3 c = texture(tex, uv).rgb; vec2 q = uv - sq.xy; float soft = made > 1.5 && made < 2.5 ? mix(ease.y, ease.x, smoothstep(158., 172., rest.y)) : 0.; if (soft > 0. && q.x > 0. && q.y > 0. && q.x < sq.z && q.y < sq.w) c = mix(c, texture(tex, to + q).rgb, soft); vec3 k = normalize(nn); float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); sh = shade(ww + k * .012, k); o = vec4(min(person(c, ww, k, eye, rest, made, fl, t), 1.), 1.); n = vec4(.5, .5, 1., (made < .5 && rest.y > 194. ? 200. : 212.) / 255.); }`],
 """
 
 SHADOW = SHADER.replace("  sculpt: [", "  sculptShadow: [").split("`,\n  `")[0] + "`, `${V}\nvoid main(){}`],\n"          # the same shape, seen from the light
@@ -36,7 +36,7 @@ function shape() {                 // add up the moves, turn the eyes, work out 
   for (let j = 0; j < n; j++) for (let e = 0; e < 3; e++) X[j * 9 + 5 + e] = N[j * 3 + e];
   gl.bindBuffer(gl.ARRAY_BUFFER, S.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, X);
 }
-function drawSculpt(p, vp, eye, t, P = prog.sculpt) { shape(); dress(P, p, vp, eye, t); gl.uniform1i(P.u.bone, p.g.m.head); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sculpt.tex); gl.bindVertexArray(sculpt.vao); gl.drawElements(gl.TRIANGLES, sculpt.I.length, gl.UNSIGNED_INT, 0); gl.bindVertexArray(geo.empty); }
+function drawSculpt(p, vp, eye, t, P = prog.sculpt) { shape(); dress(P, p, vp, eye, t); gl.uniform1i(P.u.bone, p.g.m.head); { const w = sculpt.w, e = sculpt.m.ease; if (P.u.ease) { gl.uniform2f(P.u.ease, clamp(w.smile || 0, 0, 1), clamp((w.browUp || 0) + (w.smile || 0) * .6, 0, 1)); gl.uniform4f(P.u.sq, e[0], e[1], e[2], e[3]); gl.uniform2f(P.u.to, e[4], e[5]); } } gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sculpt.tex); gl.bindVertexArray(sculpt.vao); gl.drawElements(gl.TRIANGLES, sculpt.I.length, gl.UNSIGNED_INT, 0); gl.bindVertexArray(geo.empty); }
 
 """
 
@@ -45,8 +45,8 @@ def swap(s, old, new):
     assert s.count(old) == 1, (s.count(old), old[:70]); return s.replace(old, new)
 
 
-def main(out):
-    out = Path(out); shutil.copytree(PAGE, out, dirs_exist_ok=True); paint.main(out); s = (out / 'app.js').read_text()
+def main(out, page=PAGE):
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + '/* ---- drawing a frame ---- */')
     s = swap(s, 'for (const p of cast) if (p.body) drawBody(p, vp, eye, t);', 'for (const p of cast) if (p.body) { drawBody(p, vp, eye, t); if (sculpt.on && p === sculpt.p) drawSculpt(p, vp, eye, t); }')
@@ -61,4 +61,4 @@ def main(out):
     (out / 'app.js').write_text(s)
 
 
-if __name__ == '__main__': main(sys.argv[1])
+if __name__ == '__main__': main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else PAGE)
