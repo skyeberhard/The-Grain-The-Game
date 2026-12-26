@@ -4,6 +4,8 @@ Written Dec 25, 2026 (Central), from the task that built Herrin's forge. For som
 Everything below was made in a cloud workspace. Nothing is installed on Skylar's PC.
 
 > **Update, 26 December 2026:** `source/refine/` now finishes all three people after step 10. It adds the book details that were missing, blinks, and fixes for the smears on Herrin's hips, the cut line at his neck, Corra's hair slicing across her ear and the bare patches by her neck. Sections 5, 7 and 8 below describe the page before that. It has now run in desktop Chromium on a software renderer; still not on a real phone.
+>
+> **Herrin, round 2, same day:** his chest apron is now a second layer (`bib`) with real holes and the vest drawn behind it. The right hand has its own skin on the sheet. He has three expressions (`herrin-moods.webp`, laid over the head drawings like the blinks): a squint at the anvil, hard when he stops, dry amusement at Corra's desk. The roar was tried and cut, because an open mouth drawn by script looks pasted on. It needs a drawing.
 
 ## 1. What exists today
 

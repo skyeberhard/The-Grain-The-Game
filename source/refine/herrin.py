@@ -5,66 +5,77 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from body import BONE
+from herrin_hands import hands
 from ink import INK, lay, line, noise, shape
 
 ELBOW, WRIST = np.array([-172., 420, -16]), np.array([-224., 531, 2])      # rig/body3.py
 APRON = (5, 1475, 640, 453)              # on the skin sheet: x, y, width, height
-BIB = (138, 190, 270, 226)
-VEST = np.float32([33, 31, 32])
+BIB = (118, 160, 300, 270)
+BIB_TILE = (1660, 40)                    # its own patch of the sheet, now that it is a layer of its own
+FRONT = {61: (8, 258), 62: (8, 258)}      # which columns of each leg face forward
+VEST = np.float32([64, 60, 60])
 TROUSERS = np.float32([50, 40, 36])
 
-# holes in the hanging part: middle x, middle y, half width, half height, in pixels of APRON
-HOLES = [(148, 128, 46, 40), (118, 176, 26, 58), (244, 150, 26, 60), (330, 112, 50, 24), (330, 208, 34, 44), (214, 268, 62, 34),
-         (276, 300, 30, 52), (128, 320, 24, 74), (178, 396, 26, 60), (356, 336, 30, 66), (404, 392, 44, 34), (300, 416, 18, 40),
-         (530, 300, 30, 60), (500, 392, 30, 52), (566, 180, 20, 50), (72, 250, 14, 44), (460, 318, 20, 26),
-         (208, 74, 12, 8), (456, 70, 13, 9), (250, 222, 9, 8), (298, 58, 8, 7), (508, 96, 10, 9), (92, 100, 9, 10)]
-BIB_HOLES = [(66, 66, 34, 27), (206, 104, 25, 50), (98, 172, 54, 22), (134, 104, 11, 14), (150, 40, 9, 6), (56, 122, 7, 8),
-             (184, 194, 13, 9), (110, 36, 5, 5), (160, 138, 5, 6)]
+# clusters of holes in the hanging part: middle x, middle y, half width, half height, in pixels of APRON
+HOLES = [(150, 150, 74, 74), (300, 128, 84, 46), (236, 268, 86, 66), (120, 330, 50, 84), (348, 330, 74, 74), (500, 330, 66, 92),
+         (558, 150, 34, 62), (72, 210, 30, 60), (440, 412, 70, 40), (212, 408, 60, 44)]
+# and in the bib, in pixels of BIB
+BIB_HOLES = [(92, 82, 58, 46), (214, 112, 46, 66), (112, 188, 80, 38), (238, 214, 40, 34), (22, 150, 26, 34), (272, 60, 18, 30)]
 RAG_SPOT = (392, 130, 96, 120)           # kept free of holes
 
 
-def burn(size, holes, seed, rough=1.0):
-    """Signed distance into the nearest hole (positive inside), with a ragged edge."""
+def burn(size, holes, seed, big=13):
+    """Signed distance into the burned part, in pixels (positive where the leather is gone). Each cluster is a lace of ragged holes:
+    big ones that have run together, with small ones round them."""
     yy, xx = np.mgrid[:size[0], :size[1]].astype(np.float32)
-    ragged = (noise(size, 11, seed) * .62 + noise(size, 4, seed + 1) * .34) * rough
-    d = np.full(size, -99., np.float32)
+    f = np.full(size, -9., np.float32)
     for x, y, a, b in holes:
-        d = np.maximum(d, (1 - np.hypot((xx - x) / a, (yy - y) / b) + ragged) * min(a, b))
-    return d
+        f = np.maximum(f, 1 - np.hypot((xx - x) / a, (yy - y) / b))
+    f = f + noise(size, big, seed) * .95 + noise(size, big * .4, seed + 1) * .42 + noise(size, 2.2, seed + 2) * .10
+    return distance(f > .22)
 
 
-def drop_islands(d):
-    """No leather left hanging in mid air: a scrap joined to nothing is burned away too."""
+def distance(gone):
+    if not gone.any():
+        return np.full(gone.shape, -99., np.float32)
+    return (ndi.distance_transform_edt(gone) - ndi.distance_transform_edt(~gone)).astype(np.float32)
+
+
+def tidy(d, crumbs=60):
+    """No leather left hanging in mid air, and no pinholes too small to read as holes."""
     lab, n = ndi.label(d < 0)
     size = ndi.sum(d < 0, lab, range(1, n + 1))
-    scrap = (lab > 0) & (lab != 1 + int(np.argmax(size)))
-    return np.where(scrap, np.maximum(3, d), d)
+    gone = (d >= 0) | ((lab > 0) & (lab != 1 + int(np.argmax(size))))
+    lab, n = ndi.label(gone)
+    size = np.r_[1e9, ndi.sum(gone, lab, range(1, n + 1))]
+    return distance(gone & (size[lab] > crumbs))
 
 
 def scorch(img, d, seed):
-    """Leather round a hole: a black char line, a brown scorched band, a dull ash rim on the side that catches light."""
-    wide = 9 + 5 * noise(d.shape, 14, seed)
-    lay(img, np.clip((d + wide) / 2, 0, 1), [40, 27, 20], .78)
-    lit = np.roll(d, (-2, -2), (0, 1))
-    lay(img, ((lit > -5) & (lit < -3.2)).astype(np.float32), [112, 86, 66], .55)
-    lay(img, np.clip((d + 3.6) / 1.4, 0, 1), INK)
+    """Leather round a hole: a black char line, a hard-edged burned band, and a rust-colored rim where the edge has curled to the light."""
+    wide = 8 + 5 * noise(d.shape, 14, seed)
+    lay(img, np.clip((d + wide) / 1.5, 0, 1), [38, 26, 20], .85)
+    rim = -2.6 - 3.4 * np.clip(noise(d.shape, 10, seed + 3) * 1.6 + .1, 0, 1)            # thick in places, gone in others
+    lay(img, ((d > rim) & (d < -2.6)).astype(np.float32), [122, 78, 48], .9)
+    lay(img, np.clip((d + 2.6) / 1.2, 0, 1), INK)
 
 
 def apron(skin, alpha):
     x, y, w, h = APRON
     img = skin[y:y + h, x:x + w]
-    d = burn((h, w), HOLES, 11)
+    d = burn((h, w), HOLES, 11, 15)
     yy, xx = np.mgrid[:h, :w].astype(np.float32)
-    # the hem is burned back too
-    hem = yy - (h - 13 - 16 * np.clip(noise((1, w), 16, 5), 0, 1) - 26 * np.exp(-((xx - 330) / 40) ** 2)) + 3 * noise((h, w), 3, 8)
-    d = np.maximum(d, hem)
+    # the hem is burned back too, in torn points
+    along = np.arange(w)
+    torn = 30 * np.clip(noise((1, w), 17, 5)[0], -.2, 1) + 13 * np.abs((along / 23 + noise((1, w), 9, 6)[0]) % 1 - .5) * 2
+    d = np.maximum(d, yy - (h - 12 - torn))
     rx, ry, rw, rh = RAG_SPOT
     keep = np.clip(1 - np.maximum(np.abs(xx - rx - rw / 2) / (rw / 2 + 6), np.abs(yy - ry - rh / 2) / (rh / 2 + 6)), -.3, .3) * 80
     d = np.minimum(d, -keep)
-    d = np.where(yy < 34, np.minimum(d, -14), d)                      # the waist band holds it all together
-    d = drop_islands(d)
+    d = np.where(yy < 26, np.minimum(d, -14), d)                      # the waist band holds it all together
+    d = tidy(d)
     scorch(img, d, 21)
-    alpha[y:y + h, x:x + w] = np.clip(.5 + d * -.5, 0, 1) * 255
+    alpha[y:y + h, x:x + w] = np.clip(.5 - d * .5, 0, 1) * 255
     rag(img)
 
 
@@ -95,17 +106,57 @@ def rag(img):
         lay(img, line(size, fold, 1.3), INK, .85)
 
 
-def bib(skin):
-    """The top half is part of his trunk, so its holes are painted: dark vest behind, in shadow at the upper edge."""
+def bib(body, skin, alpha):
+    """The top half was painted on his trunk, so its holes could only be painted too. Now it is a second skin just off his chest,
+    with real holes, and his vest is drawn underneath."""
     x, y, w, h = BIB
-    img = skin[y:y + h, x:x + w]
-    d = burn((h, w), BIB_HOLES, 37, .75)
-    edge = np.minimum(np.minimum(np.arange(w)[None] - 8, w - 14 - np.arange(w)[None]), np.arange(h)[:, None] - 6)
-    d = np.minimum(d, edge * .8)
-    d = drop_islands(d)
+    under = skin[y:y + h, x:x + w]
+    img = under.copy()
+    edge = np.subtract([(147, 168), (166, 168), (170, 178), (377, 178), (380, 168), (404, 168), (407, 212), (410, 300), (410, 360),
+                        (404, 429), (122, 429), (124, 368), (131, 320), (136, 240)], (x, y))
+    whole = shape((h, w), edge)
+    d = burn((h, w), BIB_HOLES, 37, 12)
+    yy, xx = np.mgrid[:h, :w].astype(np.float32)
+    tabs = np.minimum(np.hypot((xx - (158 - x)) / 22, (yy - (190 - y)) / 30), np.hypot((xx - (392 - x)) / 22, (yy - (190 - y)) / 30))
+    d = np.where(tabs < 1, np.minimum(d, -12), d)                     # the straps still have something to hold
+    d = np.where((yy < 24) & (np.abs(xx - w * .5) > 24), np.minimum(d, -12), d)
+    d = np.where(yy > h - 14, np.minimum(d, -12), d)
+    d = tidy(d)
     scorch(img, d, 41)
-    lay(img, np.clip(d * .6, 0, 1), VEST)
-    lay(img, np.clip(d * .6, 0, 1) * (np.roll(d, (7, 5), (0, 1)) < 1), VEST * .55)
+    lay(img, line((h, w), [*edge, edge[0]], 3.4), INK)
+    solid = np.minimum(whole, np.clip(.5 - d * .5, 0, 1))
+
+    vest = np.ones_like(under) * VEST
+    for px, py, bend, k in ((40, 70, 9, 90), (84, 20, -8, 120), (120, 120, 12, 90), (190, 30, -10, 110), (226, 110, 9, 110), (258, 60, -7, 90)):
+        fold = [(px, py), (px + bend, py + k * .5), (px + bend * .3, py + k)]
+        lay(vest, shape((h, w), [*fold, (px + bend * .3 + 9, py + k * .9), (px + bend + 12, py + k * .5)]), VEST * .62)
+        lay(vest, line((h, w), fold, 2.0), INK)
+    mid = w * .5
+    lay(vest, line((h, w), [(mid, 0), (mid + 2, h * .5), (mid, h)], 2.4), INK)
+    for by in (36, 92, 148, 204):                                     # his vest's buttons
+        t = np.linspace(0, 2 * np.pi, 16)
+        lay(vest, shape((h, w), np.stack([mid + 11 + 5.5 * np.cos(t), by + 5.5 * np.sin(t)], 1)), INK)
+        lay(vest, shape((h, w), np.stack([mid + 10.4 + 3.8 * np.cos(t), by - .6 + 3.8 * np.sin(t)], 1)), [104, 88, 70])
+    shadow = ndi.shift(solid, (8, 5), order=1, mode='nearest')        # the leather's shadow falls down and to one side
+    lay(vest, (shadow > .5).astype(np.float32), VEST * .42)
+    m = whole * np.clip((h - 6 - yy) / 3, 0, 1)
+    under[...] = under * (1 - m[..., None]) + vest * m[..., None]
+
+    tx, ty = BIB_TILE
+    skin[ty:ty + h, tx:tx + w] = img
+    alpha[ty:ty + h, tx:tx + w] = solid * 255
+    alpha[ty - 4:ty, tx - 4:tx + w + 4] = 0
+    alpha[ty - 4:ty + h + 4, tx - 4:tx] = 0
+    alpha[ty - 4:ty + h + 4, tx + w:tx + w + 4] = 0
+    alpha[ty + h:ty + h + 4, tx - 4:tx + w + 4] = 0
+    start, count = body.meta['range']['trunk']
+    faces = body.index[start:start + count].reshape(-1, 3)
+    uv = body.uv[faces]
+    inside = ((uv > [x, y]) & (uv < [x + w, y + h])).all(2).any(1) & (np.ptp(uv, axis=1).max(1) < 60)
+    inside &= (uv > [x - 40, y - 40]).all((1, 2)) & (uv < [x + w + 40, y + h + 4]).all((1, 2))
+    old, faces = np.unique(faces[inside], return_inverse=True)
+    lift = np.interp(body.uv[old, 1], [y, y + 40, y + h - 60, y + h], [2.5, 5, 5, 2])
+    body.layer('bib', old, faces.reshape(-1, 3), body.pos[old] + body.normal[old] * lift[:, None], body.uv[old] - [x, y] + [tx, ty], 201)
 
 
 def plain(skin, box, base, mask, seed):
@@ -123,12 +174,24 @@ def plain(skin, box, base, mask, seed):
     img[...] = img * (1 - a) + cloth * a
 
 
+def shade_front(size, seed):
+    cols = np.arange(size[1])[None] + 9 * noise(size, 20, seed)
+    a, b = FRONT[seed]
+    rows = np.arange(size[0])[:, None] + 7 * noise(size, 15, seed + 9)
+    return ((cols > a) & (cols < b) & (rows < size[0] - 34)).astype(np.float32)
+
+
 def smears(skin):
     # upper legs, seen only through the apron and from behind
     for box, seed in (((1086, 4, 536, 330), 51), ((2, 748, 538, 372), 52)):
         m = np.ones((box[3], box[2]), np.float32)
         m[-16:] = 0
         plain(skin, box, TROUSERS, m, seed)
+    # the front of his legs is in the apron's shade, so what shows through the holes is darker than the leather round them
+    for x, seed in ((1086, 61), (2, 62)):
+        top = 4 if seed == 61 else 748
+        img = skin[top:top + 336, x:x + 536]
+        lay(img, shade_front((336, 536), seed), [27, 21, 20], .8)
     # hips, all the way round except his tied apron strings at the back
     x, y, w, h = 5, 484, 1077, 257
     m = np.ones((h, w), np.float32)
@@ -149,8 +212,9 @@ def forearm(body):
     for name in ('R arm', 'R cuff'):
         k = body.verts(name)
         t = (body.pos[k] - ELBOW) @ bone / length
-        grow = np.interp(t, [-.75, -.35, 0, .28, .5, .8, 1.0, 1.1], [0, .12, .30, .44, .38, .20, .07, .03])
-        grow = grow + (.12 if name == 'R cuff' else 0)                # the rolled cloth stays outside the arm
+        grow = np.interp(t, [-.75, -.35, 0, .18, .5, .75, 1.0, 1.1], [0, .16, .42, .56, .54, .38, .14, .05])
+        if name == 'R cuff':                                          # the rolled cloth stays outside the arm
+            grow = np.interp(t, [-.4, -.15, .05, .5], [.22, .50, .70, .74])
         axis = ELBOW + np.outer(t * length, bone)
         inside = np.where(t < 0, .55, 1)                              # above the elbow the bone bends away
         body.pos[k] += (body.pos[k] - axis) * (grow * inside)[:, None]
@@ -182,7 +246,8 @@ def refine(body, skin, heads):
     alpha = np.full(skin.shape[:2], 255, np.float32)
     smears(skin)
     apron(skin, alpha)
-    bib(skin)
+    bib(body, skin, alpha)
+    hands(body, skin)
     soft_neck(heads, body.meta['cell'])
     forearm(body)
     stiff(body, 'R', 0, .45, .75)        # first finger lies along the hammer

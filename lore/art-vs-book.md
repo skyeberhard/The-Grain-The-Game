@@ -5,12 +5,20 @@ Checked 26 December 2026: the front drawing of each person against version 36, p
 ## Herrin
 | | Drawing | Book |
 |---|---|---|
-| **Fixed** | Leather apron stained but whole; now burned through | "mostly holes with leather around them" [ch02] |
-| **Fixed** | Forearms the same size; the right is now up to 44% thicker | Right one "half as big again as the left" [ch02] |
+| **Fixed** | Leather apron stained but whole; now mostly holes, on the chest too | "mostly holes with leather around them" [ch02] |
+| **Fixed** | Forearms the same size; the right is now a little over half as thick again below the cuff | Right one "half as big again as the left" [ch02] |
 | **Fixed** | All fingers bent fully; three now don't (which three is a guess) | "they didn't all bend the whole way" [ch05] |
 | **Fixed** | Nothing in the pocket; now a rag at his left hip (side is a guess) | A rag hanging from the apron pocket [ch08] |
+| **Fixed** | Clean, thin-fingered shared hands; now his own, thicker, with the split nail and soot | "They were thick" [ch05]; "a big one, with a split nail" [ch08]. Right thumb, from Skylar's sheet; the book doesn't say which |
+| **Fixed** | No burn; now a white bar with a red edge across the heel of the right hand | [ch09]. So the game's Herrin is from ch09 or later |
 | Free choice | Black vest, rolled cream shirt, brown trousers | Shirtsleeves are right [ch14]; the rest isn't in the book |
 | Right | Broad, gray beard, hard stare | [ch02] |
+
+Skylar's three reference sheets (December 2026: turnaround, expressions, hands) are for shape, damage and expression, not style. Where they differ from the book, the book wins:
+- The turnaround's forearms match in size; the right is half as big again [ch02].
+- The hand sheet paints the burn on the back of the hand; its own label and ch09 say the heel.
+- The hand sheet says his fingers don't fully straighten; the book says "they didn't all bend the whole way" [ch05].
+- The turnaround has no vest and a pale shirt. The book has only shirtsleeves [ch14], so the drawn vest stays.
 
 ## Thomas
 | | Drawing | Book |

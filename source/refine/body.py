@@ -56,6 +56,16 @@ class Body:
         self.part = np.concatenate([self.part, np.full(len(pos), part, self.part.dtype)])
         self.weight = np.concatenate([self.weight, weight])
 
+    def layer(self, name, old, faces, pos, uv, part):
+        """A second skin over some of the points: it moves exactly as they do."""
+        self.meta['range'][name] = [len(self.index), int(faces.size)]
+        self.index = np.concatenate([self.index, (faces + len(self.pos)).ravel().astype('<u4')])
+        self.pos = np.concatenate([self.pos, pos])
+        self.normal = np.concatenate([self.normal, self.normal[old]])
+        self.uv = np.concatenate([self.uv, uv])
+        self.part = np.concatenate([self.part, np.full(len(pos), part, self.part.dtype)])
+        self.weight = np.concatenate([self.weight, self.weight[old]])
+
     def pack(self):
         v = np.zeros(len(self.pos), VERTEX)
         v['p'][:, :3] = np.round(self.pos * 16)
