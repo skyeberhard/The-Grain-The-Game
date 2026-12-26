@@ -101,7 +101,7 @@ def yoke(skin):
 
 
 def throat(skin):
-    """His open shirt ended in a square of speckled skin. Now it comes to a point above the scarf."""
+    """His open shirt ended in a square of speckled skin. Now it comes to a point above the buttons."""
     x, y, w, h = 170, 4, 262, 126
     img = skin[y:y + h, x:x + w]
     size = (h, w)

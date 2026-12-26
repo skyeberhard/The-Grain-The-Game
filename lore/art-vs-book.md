@@ -27,6 +27,7 @@ Skylar's three reference sheets (December 2026: turnaround, expressions, hands) 
 | **Fixed** | Clean hands; nails now rimmed black | Nails "rimmed black" [ch01] |
 | **Fixed** | No scar; now a pale parting over the left ear | Scar through the hair over the left ear [ch10, ch35] |
 | **Fixed** | Coat is near black in the Grok art but read dark green in the game; now charcoal | Color isn't given, but green is the Society's color and he can't stand it [ch18] |
+| **Fixed** | A dark necktie with a loose scarf-like knot; left off the model on purpose | A shirt, one coat and a collar. No necktie or scarf on him anywhere in version 36 |
 | Check | Reads as about fifty | The body is "thirty-odd" [ch40], and worn |
 | Free choice | Black hair, stubble, pale eyes | Not in the book |
 
