@@ -16,9 +16,9 @@ Checked 26 December 2026: the front drawing of each person against version 36, p
 | | Drawing | Book |
 |---|---|---|
 | **Wrong** | All ten fingertips | Right little finger ends short, healed smooth [ch01, ch15] |
-| **Wrong** | Clean hands | Nails "rimmed black" [ch01] |
+| **Wrong** | Clean hands (check the back views; the front of the Grok art shows palms) | Nails "rimmed black" [ch01] |
 | Missing | No scar | Scar through the hair over the left ear [ch10, ch35] |
-| Check | Dark green coat | Color isn't given, but green is the Society's color and he can't stand it [ch18] |
+| Check | Coat is near black in the Grok art but reads dark green in the game | Color isn't given, but green is the Society's color and he can't stand it [ch18] |
 | Check | Reads as about fifty | The body is "thirty-odd" [ch40], and worn |
 | Free choice | Black hair, stubble, pale eyes | Not in the book |
 
