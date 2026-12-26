@@ -15,7 +15,7 @@ from PIL import Image
 
 from body import PACKED, PAGE, Body
 from eyes import BAND, lid_sheet
-from moods import FIRST, MOODS, ROWS, mood_sheet
+from moods import BAND as MOOD_BAND, MOODS, mood_sheet
 
 CLIPS = dict(herrin=('strike', 'rest', 'walk', 'step'), thomas=('rest',), corra=('rest',))
 REST_FRAMES = dict(thomas=24, corra=24)      # the page blends between frames, so half of them is plenty
@@ -38,16 +38,14 @@ def run(who):
     Image.fromarray(skin).save(PAGE / f'{who}-skin.webp', quality=90, method=6, exact=True)
     Image.fromarray(heads).save(PAGE / f'{who}-head.webp', quality=92, method=6, exact=True)
     Image.fromarray(lids).save(PAGE / f'{who}-lids.webp', quality=90, method=6)
-    if who == 'herrin':
-        Image.fromarray(mood_sheet(heads, body.meta['cell'])).save(PAGE / f'{who}-moods.webp', quality=90, method=6)
+    Image.fromarray(mood_sheet(heads, body.meta['cell'], who)).save(PAGE / f'{who}-moods.webp', quality=90, method=6)
     blob, meta = body.pack()
     (PAGE / f'{who}.bin').write_bytes(blob)
     meta.update(bin=f'{who}.bin', skin=f'{who}-skin.webp', faces=f'{who}-head.webp', lids=f'{who}-lids.webp', band=BAND[who])
     if alpha is not None:
         meta['holes'] = True
 
-    if who == 'herrin':
-        meta.update(moods=f'{who}-moods.webp', mood=[FIRST, ROWS, len(MOODS)])
+    meta.update(moods=f'{who}-moods.webp', mood=[*MOOD_BAND[who], len(MOODS[who])])
     files = [meta[k] for k in ('bin', 'skin', 'faces', 'lids', 'moods') if k in meta]
     book = json.loads((PAGE / 'forge.json').read_text())
     if 'painted' in book['bodies'][who]:

@@ -4,11 +4,10 @@ import cv2
 import numpy as np
 
 from ink import lay, line
+import their_hands
 
 LUM = np.float32([.3, .59, .11])
 KEEP = [(1105, 1505, 640, 442), (1790, 1505, 90, 250), (1058, 2002, 110, 110)]          # hands, spade handle, blade
-HAND = (1105, 1505)
-NAILS = [(209, 394, 9.5, 12), (153.5, 416, 10.5, 12), (103.5, 399, 8.5, 9), (60, 361, 7, 7), (263, 312, 7, 9)]
 # top of his left ear in the drawings that show it
 EAR = {3: 170, 4: 168, 6: 166, 8: 164, 10: 162, 12: 152, 14: 146, 15: 141, 16: 127, 17: 120, 18: 113, 20: 103, 22: 97}
 
@@ -42,16 +41,6 @@ def collar(heads, cell):
         olive *= np.clip((np.arange(ch)[:, None] - 158) / 8, 0, 1)
         m = olive[..., None]
         q[..., :3] = (rgb * (1 - m) + charcoal(rgb, .80, 25) * m).clip(0, 255).round()
-
-
-def nails(skin):
-    x0, y0 = HAND
-    img = skin[y0:y0 + 442, x0:x0 + 320]
-    for x, y, a, b in NAILS:
-        t = np.linspace(0, 2 * np.pi, 40)
-        ring = np.stack([x + a * np.cos(t), y + b * np.sin(t)], 1)
-        lay(img, line(img.shape[:2], ring, 3.2), [22, 17, 15], .92)
-        lay(img, line(img.shape[:2], ring[2:19] + [0, 1], 4.0), [18, 14, 12], .95)       # packed under the free edge
 
 
 def finger(body):
@@ -100,8 +89,9 @@ def scar(heads, cell):
 def refine(body, skin, heads):
     cell = body.meta['cell']
     coat(skin)
-    nails(skin)
+    right = their_hands.thomas(body, skin)
     finger(body)
+    their_hands.move(body, skin, 'thomas', right)
     collar(heads, cell)
     scar(heads, cell)
     return None, heads

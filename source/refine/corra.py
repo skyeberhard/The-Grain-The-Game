@@ -3,6 +3,7 @@ import numpy as np
 
 from eyes import gray_eyes
 from ink import INK, lay, line, shape
+import their_hands
 
 # top of her left ear in the drawings that show it: x, y
 EAR = {0: (192, 134), 1: (188, 134), 2: (188, 134), 3: (190, 134), 4: (188, 133), 6: (187, 133), 8: (184, 133), 9: (183, 132.5),
@@ -55,6 +56,7 @@ def shoulders(skin):
 def refine(body, skin, heads):
     cell = body.meta['cell']
     shoulders(skin)
+    their_hands.move(body, skin, 'corra', their_hands.corra(body, skin))
     heads = gray_eyes(heads, cell)
     pen(heads, cell)
     return None, heads

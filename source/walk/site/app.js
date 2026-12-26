@@ -319,7 +319,7 @@ const trail = (() => { const o = []; for (let i = 0; i < ROUND.length - 1; i++) 
 const along = (s) => { let i = 1; while (i < trail.length - 1 && trail[i][2] < s) i++; const a = trail[i - 1], b = trail[i], t = clamp((s - a[2]) / (b[2] - a[2]), 0, 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, b[0] - a[0], b[1] - a[1]]; }, FAR = trail[trail.length - 1][2];
 function play(G, k) { const top = G.mix[G.mix.length - 1]; if (top.k === k) return; G.mix.push({ k, t: k === 'strike' ? .5 : 0, w: 0 }); }
 function live_(p, dt) {
-  const G = p.g; G.shut = lidded(G, dt); feel(G, dt); const m0 = G.m.head * 12, was = [p.at[0], p.at[1], Math.atan2(p.face[1], p.face[0])], still = calm || (tour && tour.p === p), spin = (dx, dy, rate) => { const a = Math.atan2(p.face[1], p.face[0]), d = near(a, Math.atan2(dy, dx)), s = clamp(d, -rate * dt, rate * dt); p.face = [Math.cos(a + s), Math.sin(a + s)]; return Math.abs(d) < .03; };
+  const G = p.g; G.shut = lidded(G, dt); feel(p, dt); const m0 = G.m.head * 12, was = [p.at[0], p.at[1], Math.atan2(p.face[1], p.face[0])], still = calm || (tour && tour.p === p), spin = (dx, dy, rate) => { const a = Math.atan2(p.face[1], p.face[0]), d = near(a, Math.atan2(dy, dx)), s = clamp(d, -rate * dt, rate * dt); p.face = [Math.cos(a + s), Math.sin(a + s)]; return Math.abs(d) < .03; };
   const top = G.mix[G.mix.length - 1], close = Math.hypot(cam.x - p.at[0], cam.y - p.at[1]); let go = 0; G.left -= dt;
   if (G.do === 'work') { play(G, 'strike'); if (G.left < 0 && !still && top.k === 'strike' && top.t % 1 > .5 && top.t % 1 < .7) { G.do = 'pause'; G.left = 1.4; } }
   else if (G.do === 'pause') { play(G, 'rest'); if (G.left < 0 && !still && !scene) G.do = 'out'; }
@@ -336,7 +336,9 @@ function live_(p, dt) {
 }
 /* which face he wears: reading hot metal at the anvil, hard when he stops, dry amusement at Corra's desk. One fades out before the next */
 const FEEL = { work: 0, pause: 2, greet: 1 };
-function feel(G, dt) { if (!G.moods) return; const want = FEEL[G.do], m = G.mood, same = want === m[0]; m[1] = clamp(m[1] + (same ? dt : -dt) / .22, 0, 1); if (!same && m[1] === 0 && want !== undefined) m[0] = want; }
+/* the other two: Corra brightens when Herrin or you come over, Thomas gets wary of you; left alone, each has a passing thought now and then. When is a guess */
+function mind(p, dt) { const G = p.g; if (p.id === 'herrin') return FEEL[G.do]; G.day = (G.day || 0) + dt; const s = G.day % 27, you = Math.hypot(cam.x - p.at[0], cam.y - p.at[1]) < 1.7; if (p.id === 'corra') return PEOPLE[0].g.do === 'greet' || you ? 0 : s > 7 && s < 10 ? 1 : s > 18 && s < 21.5 ? 2 : undefined; return you ? 0 : s > 5 && s < 9 ? 2 : s > 16 && s < 19 ? 1 : undefined; }
+function feel(p, dt) { const G = p.g; if (!G.moods) return; const want = mind(p, dt), m = G.mood, same = want === m[0]; m[1] = clamp(m[1] + (same ? dt : -dt) / .22, 0, 1); if (!same && m[1] === 0 && want !== undefined) m[0] = want; }
 /* a blink is two drawings, half shut and shut, held the way a cartoon holds them */
 function lidded(G, dt) { if (calm) return 0; G.blink -= dt; if (G.blink < -.21) G.blink = Math.random() < .15 ? .12 : 2.2 + Math.random() * 3.6; const b = -G.blink; return b < 0 ? 0 : b < .05 ? 1 : b < .14 ? 2 : 1; }
 function pose(G, dt = 0, drag = [0, 0]) {          // joints and cloth, eased between the loops that are fading into each other

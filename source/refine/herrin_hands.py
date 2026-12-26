@@ -1,4 +1,4 @@
-"""Herrin's own hands. The peeled body had one hand, mirrored. Here each gets its own skin and thicker fingers.
+"""Herrin's own hands, and the pieces the other two's are drawn with (their_hands.py). The peeled body had one hand, mirrored. Here each gets its own skin and thicker fingers.
 Right: burn across the heel [ch09], split thumbnail [ch08, which thumb is Skylar's sheet's choice], soot in the creases.
 Left: the same worn hand without the burns.
 
@@ -22,8 +22,9 @@ def on(tile, pts):
     return (np.asarray(pts, float) + [0, 10]) * 3 + tile
 
 
-def finger_backs(img):
+def finger_backs(img, tone=(SKIN, SHADE), fold=1., nails=None):
     """Redrawn: the peeled fingers had a stair-stepped shadow over two of them and no clean nails."""
+    SKIN, SHADE = tone
     size = img.shape[:2]
     at = lambda pts: on(BACK, pts)
     yy = np.mgrid[:size[0], :size[1]][0]
@@ -40,27 +41,28 @@ def finger_backs(img):
             t = np.linspace(0, 2 * np.pi, 20)
             lay(img, shape(size, at(c + np.stack([np.cos(t) * w * .72, np.sin(t) * tall], 1))), SKIN * 1.09, .75)
             for d, k in ((-tall * .75, .62), (-.6, .8), (tall * .6, .66)):
-                lay(img, line(size, at([c + [-w * k, d - .7], c + [0, d + .7], c + [w * k, d - .5]]), 1.7), INK, .72)
+                lay(img, line(size, at([c + [-w * k, d - .7], c + [0, d + .7], c + [w * k, d - .5]]), 1.7), INK, .72 * fold)
         # nail: short, square, dark all round
         c, w = np.array([x[3], y[3] - 5.4]), r[3] * .80
-        nail(img, at([c + [-w, -4.6], c + [-w * .6, -6.0], c + [w * .6, -6.0], c + [w, -4.6], c + [w * .95, 5], c + [-w * .95, 5]]))
+        nail(img, at([c + [-w, -4.6], c + [-w * .6, -6.0], c + [w * .6, -6.0], c + [w, -4.6], c + [w * .95, 5], c + [-w * .95, 5]]), **(nails or {}))
     for a, b in ((0, 1), (1, 2), (2, 3)):                             # the webs between the fingers
         x = (FINGERS[a][0][0] + FINGERS[b][0][0]) / 2
         lay(img, line(size, at([(x + .4, 52), (x, 60), (x - .2, 72)]), 2.2), INK, .7)
 
 
-def nail(img, pts, split=None):
+def nail(img, pts, split=None, base=(172, 146, 122), light=(196, 172, 148), edge=.95):
     size = img.shape[:2]
-    lay(img, shape(size, pts), [172, 146, 122])
+    lay(img, shape(size, pts), base)
     low = np.array(pts)
     mid = low.mean(0)
-    lay(img, shape(size, mid + (low - mid) * [.45, .8] + [-3, 0]), [196, 172, 148], .8)
-    lay(img, line(size, [*pts, pts[0]], 2.6), INK, .95)
+    lay(img, shape(size, mid + (low - mid) * [.45, .8] + [-3, 0]), light, .8)
+    lay(img, line(size, [*pts, pts[0]], 2.6), INK, edge)
     if split is not None:
         lay(img, line(size, split, 3.4), INK)
 
 
-def thumb_back(img, split):
+def thumb_back(img, split, tone=(SKIN, SHADE), fold=1., nails=None):
+    SKIN, SHADE = tone
     size = img.shape[:2]
     (x, y, r) = THUMB
     a, b = np.array([x[2], y[2]]), np.array([x[3], y[3]])
@@ -71,23 +73,23 @@ def thumb_back(img, split):
     lay(img, shape(size, at([(70, 62), (100, 62), (104, 112), (74, 112)])), SKIN)
     lay(img, shape(size, at([p(a, -9, -8), p(b, -9, 6), p(b, -2.6, 6), p(a, -3.4, -6)])), SHADE)
     for d in (-3.2, 0, 3):
-        lay(img, line(size, at([p(a, -5.6, d - .6), p(a, 0, d + .8), p(a, 5.4, d - .4)]), 1.8), INK, .75)
+        lay(img, line(size, at([p(a, -5.6, d - .6), p(a, 0, d + .8), p(a, 5.4, d - .4)]), 1.8), INK, .75 * fold)
     c = p(b, .4, -6.6)
     pts = [p(c, -4.9, -4.6), p(c, -3.2, -6.8), p(c, 3.2, -6.8), p(c, 4.9, -4.6), p(c, 4.6, 6.2)]
     if split:                                                          # a notch bitten out of the end, and the crack above it
         pts += [p(c, 2.0, 6.6), p(c, .9, 1.6), p(c, -.6, 6.4)]
         crack = at([p(c, .9, 2.4), p(c, 1.5, -1.4), p(c, .5, -4.2), p(c, 1.0, -6.6)])
     pts += [p(c, -4.6, 6.2)]
-    nail(img, at(pts), crack if split else None)
+    nail(img, at(pts), crack if split else None, **(nails or {}))
 
 
-def grime(img, tile, seed, much):
+def grime(img, tile, seed, much, dirt=SOOT):
     """Soot sits in patches with hard edges, as his face shadows do."""
     size = img.shape[:2]
     n = noise(size, 9, seed) * .7 + noise(size, 4, seed + 1) * .5
     window = np.zeros(size, np.float32)
     window[:, tile[0]:tile[0] + 336] = 1
-    lay(img, np.clip((n - (1.02 - much)) * 9, 0, 1) * window, SOOT, .50)
+    lay(img, np.clip((n - (1.02 - much)) * 9, 0, 1) * window, dirt, .50)
 
 
 def scars(img, seed, count, box, tile):
@@ -148,11 +150,11 @@ def skins(skin):
     skin[y:y + h, x + OWN:x + OWN + w] = right[:, :skin.shape[1] - x - OWN]
 
 
-def thicken(body, side, grow, knuckle):
+def thicken(body, side, grow, knuckle, tile=TILE):
     """Fattens each finger round its own middle line, most at the joints, nothing where it leaves the palm."""
     k = body.verts(side + ' hand')
     first = 210 if side == 'L' else 215
-    chart = body.uv[k] - [TILE[0], TILE[1]]
+    chart = body.uv[k] - [tile[0], tile[1]]
     chart = np.where(chart[:, :1] < PALM[0], chart - BACK, chart - PALM) / 3 - [0, 10]
     for d in range(5):
         mine = body.part[k] == first + d

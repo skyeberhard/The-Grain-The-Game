@@ -45,7 +45,7 @@ These run on a software renderer. They say nothing about speed on a real phone.
 pip install numpy scipy opencv-python-headless pillow
 python3 source/refine/refine.py thomas     # or herrin, corra, or no name for all three
 ```
-Each person's details are in `source/refine/<who>.py`; the eyes and blinks are in `eyes.py`, Herrin's hands in `herrin_hands.py` and his expressions in `moods.py`. It reads `source/walk/body/` and writes `page/`, so running it twice is safe. No cut-out drawings needed.
+Each person's details are in `source/refine/<who>.py`; the eyes and blinks are in `eyes.py`, Herrin's hands in `herrin_hands.py`, the other two's in `their_hands.py`, and everyone's expressions in `moods.py`. It reads `source/walk/body/` and writes `page/`, so running it twice is safe. No cut-out drawings needed.
 
 ## Rebuild it
 
