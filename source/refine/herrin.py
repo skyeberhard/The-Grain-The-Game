@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 from scipy import ndimage as ndi
 
+import collars
 from body import BONE
 from herrin_hands import hands
 from ink import INK, lay, line, noise, shape
@@ -239,12 +240,76 @@ def soft_neck(heads, cell):
         heads[r * ch:(r + 1) * ch, :, 3] = (heads[r * ch:(r + 1) * ch, :, 3] * fade[:, None]).round()
 
 
+def vest(heads, cell, turns):
+    """The slice of vest and straps under each head drawing never met the ones on his body, so only the body's are left.
+    Beard, neck and shirt collar stay."""
+    for f, q in collars.each(heads, cell):
+        rgb, a = q[..., :3].astype(np.float32), q[..., 3].astype(np.float32)
+        yy = np.arange(q.shape[0])[:, None]
+        light, spread = rgb.max(2), rgb.max(2) - rgb.min(2)
+        dark = ((light < 66) | (light < 112) & (spread > 22)) & (yy > 168) & (a > 20)
+        label, _ = ndi.label(ndi.binary_opening(dark, np.ones((2, 2))))
+        dark = np.isin(label, np.setdiff1d(label[collars.HERRIN.last - 3:collars.HERRIN.last + 1], 0))
+        th, axis = np.radians(turns[f][0]), turns[f][1]
+        if np.cos(th) > 0:                                              # the shaded neck between beard and shirt is his, not the vest's
+            dark &= np.abs(np.arange(q.shape[1]) - axis + 30 * np.sin(th)) > 47 * np.cos(th) + 16 * abs(np.sin(th))
+        dark = cv2.GaussianBlur(cv2.dilate(dark.astype(np.float32), np.ones((3, 3))), (0, 0), .6)
+        q[..., 3] = (a * (1 - np.clip(dark * 1.4, 0, 1))).round()
+
+
+def shoulders(body, skin):
+    """The peeling left scrambled strips round his neck and shoulders. The vest, straps and open shirt just below now carry on
+    straight up over the shoulder: every point takes its color from the point on the chest or back with the same distance from the middle."""
+    x, y, w, h = 4, 4, 1078, 78
+    trunk = body.verts('trunk')
+    p, uv = body.pos[trunk], body.uv[trunk]
+    rows = np.unique(uv[:, 1].round(1))[:8]
+    cols = np.arange(w) + .5 + x
+    across = np.zeros((len(rows), w))
+    front = np.zeros((len(rows), w), bool)
+    for i, r in enumerate(rows):
+        ring = np.flatnonzero(np.abs(uv[:, 1] - r) < 1)
+        ring = ring[np.argsort(uv[ring, 0])]
+        across[i] = np.interp(cols, uv[ring, 0], p[ring, 0])
+        left, right = across[i].argmin(), across[i].argmax()             # his two sides split chest from back
+        a, b = sorted((left, right))
+        inside = (np.arange(w) > a) & (np.arange(w) < b)
+        middle = np.interp(cols, uv[ring, 0], p[ring, 2])
+        front[i] = inside if middle[inside].mean() > middle[~inside].mean() else ~inside
+    strip = cv2.GaussianBlur(skin[y + h + 2:y + h + 10, x:x + w].mean(0)[None], (0, 0), .8)[0]
+    below = across[-2] + (across[-1] - across[-2]) * (y + h + 5 - rows[-2]) / (rows[-1] - rows[-2])
+    tip = (np.abs(below) > 40) & (strip.max(1) > 100)               # the points of his shirt collar stay below
+    tip = ndi.binary_dilation(tip, np.ones(3))
+    for c in range(3):
+        strip[tip, c] = np.interp(np.flatnonzero(tip), np.flatnonzero(~tip), strip[~tip, c])
+    out = np.zeros((h, w, 3), np.float32)
+    for r in range(h):
+        i = min(int(np.abs(rows - (r + y)).argmin()), len(rows) - 1)
+        at = np.clip(np.interp(r + y, rows, np.arange(len(rows))), 0, len(rows) - 1)
+        lo = int(at)
+        here = across[lo] + (across[min(lo + 1, len(rows) - 1)] - across[lo]) * (at - lo)
+        for side in (True, False):
+            src = np.flatnonzero(front[-1] == side)
+            src = src[np.argsort(below[src])]
+            to = front[i] == side
+            for c in range(3):
+                out[r, to, c] = np.interp(here[to], below[src], strip[src, c])
+    out *= (1 + .05 * noise((h, w), 4, 12))[..., None]
+    up = np.clip((56 - np.arange(h)) / 40, 0, 1)[:, None] * front[4]     # in the shade of his beard
+    out *= (1 - .45 * up)[..., None]
+    m = np.clip((h + 2 - np.arange(h)[:, None]) / 5, 0, 1)[..., None]
+    skin[y:y + h, x:x + w] = skin[y:y + h, x:x + w] * (1 - m) + out * m
+
+
 def refine(body, skin, heads):
     alpha = np.full(skin.shape[:2], 255, np.float32)
     smears(skin)
     apron(skin, alpha)
     bib(body, skin, alpha)
     hands(body, skin)
+    vest(heads, body.meta['cell'], body.meta['heads'])
+    collars.fit(body, heads, body.meta['cell'], collars.HERRIN)
+    shoulders(body, skin)
     soft_neck(heads, body.meta['cell'])
     forearm(body)
     stiff(body, 'R', 0, .45, .75)        # first finger lies along the hammer

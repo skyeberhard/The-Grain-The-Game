@@ -3,7 +3,8 @@
 import cv2
 import numpy as np
 
-from ink import lay, line
+import collars
+from ink import INK, lay, line, noise, shape
 import their_hands
 
 LUM = np.float32([.3, .59, .11])
@@ -86,6 +87,35 @@ def scar(heads, cell):
         q[..., :3] = rgb.clip(0, 255).round()
 
 
+def yoke(skin):
+    """Under his collar the peeling left scrambled strips of cloth and skin. The coat below carries on up instead."""
+    x, y, w, h = 4, 4, 1149, 96
+    cols = np.arange(w)[None]
+    below = cv2.GaussianBlur(skin[y + h + 4:y + h + 18, x:x + w].mean(0)[None], (0, 0), 3)
+    coat = np.repeat(below, h, 0) * (1 + .07 * noise((h, w), 4, 12))[..., None]
+    coat = np.minimum(coat, 74)
+    front = np.clip(np.minimum(cols - 170, 410 - cols) / 10, 0, 1)      # his throat and shirt, seen between the collar's points
+    m = (1 - front) * np.clip((h + 6 - np.arange(h)[:, None]) / 12, 0, 1)
+    skin[y:y + h, x:x + w] = skin[y:y + h, x:x + w] * (1 - m[..., None]) + coat * m[..., None]
+
+
+def throat(skin):
+    """His open shirt ended in a square of speckled skin. Now it comes to a point above the scarf."""
+    x, y, w, h = 170, 4, 262, 126
+    img = skin[y:y + h, x:x + w]
+    size = (h, w)
+    flesh, shade = np.float32([137, 103, 82]), np.float32([92, 68, 56])
+    rows, cols = np.arange(h)[:, None], np.arange(w)[None]
+    lay(img, np.clip((94 - rows) / 6, 0, 1) * np.ones(size, np.float32), [36, 35, 38])                          # his shirt, in shade
+    scrap = np.clip((112 - rows) / 3, 0, 1) * np.clip((rows - 80) / 4, 0, 1) * np.clip((62 - np.abs(cols - 132)) / 4, 0, 1)
+    lay(img, scrap, [30, 29, 31])                                                                               # what was left of the square
+    m = shape(size, [(92, 58), (172, 58), (194, 84), (190, 94), (168, 108), (132, 127), (96, 108), (74, 94), (70, 84)])
+    lay(img, m, flesh)
+    lay(img, m * np.clip((82 - rows) / 4, 0, 1), shade)                                                         # under his jaw
+    lay(img, m * shape(size, [(72, 88), (84, 92), (132, 117), (180, 92), (192, 88), (168, 108), (132, 127), (96, 108)]), shade, .6)
+    lay(img, line(size, [(74, 94), (96, 108), (132, 127), (168, 108), (190, 94)], 2.4), INK, .9)
+
+
 def refine(body, skin, heads):
     cell = body.meta['cell']
     coat(skin)
@@ -93,5 +123,11 @@ def refine(body, skin, heads):
     finger(body)
     their_hands.move(body, skin, 'thomas', right)
     collar(heads, cell)
+    collars.undress(heads, cell, collars.THOMAS)
+    collars.fit(body, heads, cell, collars.THOMAS)
+    yoke(skin)
+    throat(skin)
+    collars.collar(body, skin, collars.THOMAS)
+    collars.tuck(body, heads, cell, True)
     scar(heads, cell)
     return None, heads

@@ -3,7 +3,7 @@ import numpy as np
 
 from eyes import gray_eyes
 from ink import INK, lay, line, shape
-import corra_collar
+import collars
 import their_hands
 
 # top of her left ear in the drawings that show it: x, y
@@ -58,9 +58,9 @@ def refine(body, skin, heads):
     shoulders(skin)
     their_hands.move(body, skin, 'corra', their_hands.corra(body, skin))
     heads = gray_eyes(heads, cell)
-    corra_collar.undress(heads, cell)
-    corra_collar.fit(body, heads, cell)
-    corra_collar.collar(body, skin)
-    corra_collar.tuck(body, heads, cell)
+    collars.undress(heads, cell, collars.CORRA)
+    collars.fit(body, heads, cell, collars.CORRA)
+    collars.collar(body, skin, collars.CORRA)
+    collars.tuck(body, heads, cell)
     pen(heads, cell)
     return None, heads
