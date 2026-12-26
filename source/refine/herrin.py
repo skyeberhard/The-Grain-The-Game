@@ -11,7 +11,7 @@ from ink import INK, lay, line, noise, shape
 ELBOW, WRIST = np.array([-172., 420, -16]), np.array([-224., 531, 2])      # rig/body3.py
 APRON = (5, 1475, 640, 453)              # on the skin sheet: x, y, width, height
 BIB = (118, 160, 300, 270)
-BIB_TILE = (1660, 40)                    # its own patch of the sheet, now that it is a layer of its own
+BIB_TILE = (1690, 60)                    # its own patch of the sheet, now that it is a layer of its own
 FRONT = {61: (8, 258), 62: (8, 258)}      # which columns of each leg face forward
 VEST = np.float32([64, 60, 60])
 TROUSERS = np.float32([50, 40, 36])
@@ -143,12 +143,9 @@ def bib(body, skin, alpha):
     under[...] = under * (1 - m[..., None]) + vest * m[..., None]
 
     tx, ty = BIB_TILE
+    alpha[ty - 60:ty + h + 60, tx - 60:tx + w + 58] = 0               # the layer's outer triangles reach past the drawing
     skin[ty:ty + h, tx:tx + w] = img
     alpha[ty:ty + h, tx:tx + w] = solid * 255
-    alpha[ty - 4:ty, tx - 4:tx + w + 4] = 0
-    alpha[ty - 4:ty + h + 4, tx - 4:tx] = 0
-    alpha[ty - 4:ty + h + 4, tx + w:tx + w + 4] = 0
-    alpha[ty + h:ty + h + 4, tx - 4:tx + w + 4] = 0
     start, count = body.meta['range']['trunk']
     faces = body.index[start:start + count].reshape(-1, 3)
     uv = body.uv[faces]
