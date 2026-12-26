@@ -46,7 +46,7 @@ button:focus-visible, #view:focus-visible { outline: 2px solid var(--ember); out
 <canvas id="view" tabindex="0" aria-label="The forge, seen from where you stand. Use the arrow keys or W A S D to walk."></canvas>
 <div id="ring" aria-hidden="true"><div id="nub"></div></div>
 <div id="hud" hidden>
-  <button id="look" type="button">Look: drawn</button>
+  <button id="look" type="button">Light: forge</button>
   <button id="rate" type="button" aria-pressed="false" aria-label="Show the frame rate">fps</button>
   <div id="tip"><span class="thumbs">Left thumb walks, right thumb looks</span><span class="keys">W A S D or arrows to walk, drag to look</span></div>
   <div id="laps" role="group" aria-label="Walk a lap around someone"><button data-lap="herrin">Herrin</button><button data-lap="thomas">Thomas</button><button data-lap="corra">Corra</button></div>
@@ -60,6 +60,7 @@ button:focus-visible, #view:focus-visible { outline: 2px solid var(--ember); out
     <p id="msg" role="alert" hidden></p>
   </div>
 </main>
+<script src="outside.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

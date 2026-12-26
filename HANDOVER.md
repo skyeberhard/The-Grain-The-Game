@@ -7,7 +7,9 @@ Everything below was made in a cloud workspace. Nothing is installed on Skylar's
 >
 > **Herrin, round 2, same day:** his chest apron is now a second layer (`bib`) with real holes and the vest drawn behind it. The right hand has its own skin on the sheet. He has three expressions (`herrin-moods.webp`, laid over the head drawings like the blinks): a squint at the anvil, hard when he stops, dry amusement at Corra's desk. The roar was tried and cut, because an open mouth drawn by script looks pasted on. It needs a drawing.
 >
-> **Second look, on trial:** the "Look" button starts on the drawn look (the default). "Firelit" is the same drawings, relit in the page's shaders (`LIT` in `app.js`), dark with low warm light and cool shadows. Skylar has not chosen between them. A third step on the button, "painted", puts a painted head on Herrin only, cut from Skylar's own circle clip by `source/painted/head.py` (60 views, `page/herrin-painted.webp`, fetched the first time it is chosen). His body is still the drawn one with rougher cloth and a shadow under the beard, and the painted head has no blinks or expressions yet.
+> **The look is firelit** (Skylar, 2026-12-26: "Lets stick with firelit"). Same drawings, relit in the page's shaders (`LIT` in `app.js`), with real cast shadows. The "Light" button steps through forge, day, moon and rain. Out of doors Herrin stands alone in Tanner's Row or his own yard, two simple backdrops built in `source/walk/site/outside.js`. The older drawn look and the painted head (`source/painted/head.py`) are off the button but kept: `forge.wear(0)` and `forge.wear(2)` in the browser console.
+>
+> In the firelit look `lap:herrin` reports 2 jumps of 138, and did before the shadows went in. It counts frames that change 1.6 times more than usual, and the usual is lower in the dark. The drawn look still reports 0. Speed on a real phone is not measured; shadows draw everyone a second time.
 
 ## 1. What exists today
 

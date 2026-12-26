@@ -6,16 +6,31 @@ const V = `#version 300 es
 precision highp float; precision highp sampler2D;`;
 /* the second look, 'firelit': the same drawings under a dark room's light. The coals are the only strong lamp, low and warm; the doorway gives a little cold light back */
 const LIT = `
+uniform float scene; uniform highp sampler2D st; uniform mat4 sm; uniform vec3 lamp; const vec3 MOON = vec3(.150, .815, .560);
+/* is anything standing between this point and the light? Four looks at the shadow picture, so its edge is clean but not jagged */
+float shade(vec3 w, vec3 n){ vec4 h = sm * vec4(w + n * .022, 1.); vec3 q = h.xyz / h.w * .5 + .5; if (h.w < 0. || any(lessThan(q, vec3(.002))) || any(greaterThan(q, vec3(.998)))) return 1.; vec2 s = 1. / vec2(textureSize(st, 0)), f = fract(q.xy / s - .5); vec2 b = (floor(q.xy / s - .5) + .5) * s; float z = q.z - .0009; vec4 d = vec4(texture(st, b).r, texture(st, b + vec2(s.x, 0.)).r, texture(st, b + vec2(0., s.y)).r, texture(st, b + s).r); d = step(vec4(z), d); return smoothstep(.2, .8, mix(mix(d.x, d.y, f.x), mix(d.z, d.w, f.x), f.y)); }
+float sh = 1.;
 vec3 firelit(vec3 c, vec3 w, vec3 n, float skin, float flick){
-  vec3 L = vec3(.95, 4.84, .92) - w; float d = length(L); float k = smoothstep(mix(-.40, -.50, skin), .95, dot(n, L / d)) * mix(2.9, 2.3, skin) / (1. + d * d * mix(.32, .16, skin)) * flick;
+  vec3 L = vec3(.95, 4.84, .92) - w; float d = length(L); float k = smoothstep(mix(-.40, -.50, skin), .95, dot(n, L / d)) * mix(2.9, 2.3, skin) / (1. + d * d * mix(.32, .16, skin)) * flick * mix(.12, 1., sh);
   vec3 B = vec3(2.86, 4.70, .98) - w; float b = length(B); k += smoothstep(-.2, .9, dot(n, B / b)) * .50 / (1. + b * b * 5.) * flick;          /* the hot bar on the anvil */
-  vec3 D = vec3(2.7, -.6, 1.9) - w; float e = length(D); float r = smoothstep(-.1, 1., dot(n, D / e)) * 1.3 / (1. + e * e * .10);
+  vec3 D = vec3(2.7, -.6, 1.9) - w; float e = length(D); float r = smoothstep(-.1, 1., dot(n, D / e)) * mix(1.3, 2.1, skin) / (1. + e * e * .10);
   float g = dot(c, vec3(.30, .59, .11)); c = mix(vec3(g), c, .82);
-  vec3 low = mix(vec3(.235, .235, .255), vec3(.33, .305, .30), skin) + vec3(.13, .075, .035) * skin * clamp(.5 - n.z * .6, 0., 1.);          /* people get a little warm light back off the floor, or the face is lost */
+  vec3 low = mix(vec3(.235, .235, .255), vec3(.43, .40, .40), skin) + vec3(.13, .075, .035) * skin * clamp(.5 - n.z * .6, 0., 1.);          /* people get a little warm light back off the floor, or the face is lost */
   return c * (low + vec3(1.14, .68, .39) * k + vec3(.30, .34, .40) * r);
 }
+/* out of doors there are three: 1 a dull day, 2 moonlight, 3 cold rain. Light comes from the whole sky, plus a hard-edged moon or a warm lamp nearby */
+vec3 outdoors(vec3 c, vec3 w, vec3 n, float skin){
+  float up = n.z * .5 + .5, g = dot(c, vec3(.30, .59, .11)); vec3 M = lamp - w; float m = length(M); float warm = smoothstep(-.25, .9, dot(n, M / m));
+  if (scene < 1.5) { c = mix(vec3(g), c, .86); return c * (mix(mix(vec3(.40, .385, .38), vec3(.70, .685, .68), skin), vec3(.98, 1.02, 1.07), smoothstep(.05, .95, up)) + vec3(.20, .195, .18) * smoothstep(-.1, .8, dot(n, vec3(-.35, .45, .82)))); }
+  if (scene < 2.5) { c = mix(vec3(g), c, .50); return c * (mix(vec3(.125, .14, .205), vec3(.20, .25, .39), up) * mix(1., 2.4, skin) + vec3(.74, .88, 1.16) * smoothstep(.02, .20, dot(n, MOON)) * sh + vec3(1.5, .80, .34) * warm / (1. + m * m * 1.5)); }
+  c = mix(vec3(g), c, .70) * mix(1., .74, smoothstep(.45, .85, up));          /* soaked cloth goes darker where the rain lands */
+  return c * (mix(mix(vec3(.27, .285, .315), vec3(.74, .77, .83), skin), vec3(.80, .88, .98), smoothstep(.0, 1., up)) + vec3(1.35, .66, .26) * warm / (1. + m * m * .30));
+}
+vec3 lit(vec3 c, vec3 w, vec3 n, float skin, float flick){ return scene < .5 ? firelit(c, w, n, skin, flick) : outdoors(c, w, n, skin); }
 float speck(vec2 p){ return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
-vec3 finish(vec3 c, vec2 q){ vec2 g = q - .5; c *= 1. - dot(g, g) * .95; c = c / (1. + max(c - .75, 0.) * .6); c = mix(c, c * c * (3. - 2. * c), .28); return c + (speck(gl_FragCoord.xy * .7) - .5) * .022; }`;
+vec3 finish(vec3 c, vec2 q){ vec2 g = q - .5; c *= 1. - dot(g, g) * (scene > .5 && scene < 1.5 ? .55 : .95); c = c / (1. + max(c - .75, 0.) * .6); c = mix(c, c * c * (3. - 2. * c), .28); return c + (speck(gl_FragCoord.xy * .7) - .5) * .022; }
+/* water on a shoulder: pale beads and short runs that creep down */
+vec3 wet(vec3 c, vec3 w, vec3 n, float t){ if (scene < 2.5) return c; float a = floor(dot(w.xy, vec2(-n.y, n.x) / max(length(n.xy), .2)) * 110.), z = w.z * 7. + t * (.25 + .5 * speck(vec2(a, 3.))) + speck(vec2(a, 9.)) * 9.; float run = step(.80, speck(vec2(a, floor(z)))) * smoothstep(.62, .95, fract(z)); return c + vec3(.62, .70, .80) * (run * .16 + smoothstep(.55, .95, n.z) * step(1.2, w.z) * step(.80, speck(w.xy * 150. + floor(t * 9.))) * .30); }`;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SHADERS = {
@@ -37,17 +52,34 @@ void main(){ vec3 q = p.xyz * unit; q.xz = (q.xz + vec2(0., 8.)) * mix(1., puff,
   `${V}
 in vec2 uv; in vec3 nn, rest, ww; flat in float id; uniform sampler2D tex; uniform vec3 amb, fire, fdir; uniform float t, dusk, oil; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;
-void main(){ vec4 c = texture(tex, uv); if (c.a < .5) discard;          /* burned through */ if (oil > .5) { /* under a painted head: his beard's shadow on collar and chest, and duller, rougher cloth, so the two styles meet more quietly */ float near_ = length((rest.xz - vec2(0., 6.)) / vec2(74., 80.)); c.rgb *= mix(mix(.42, 1., smoothstep(206., 268., rest.y)), 1., smoothstep(.85, 1.25, near_)); c.rgb = mix(vec3(dot(c.rgb, vec3(.3, .59, .11))), c.rgb, .86) * (.80 + .16 * speck(uv * vec2(1100., 1400.)) * speck(uv * vec2(420., 300.) + 7.)); } float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(dusk > .5 ? min(firelit(c.rgb, ww, normalize(nn), 1., fl), 1.) : min(c.rgb * (amb + fire * l * fl), 1.), 1.); n = vec4(.5, .5, 1., id / 255.); }`],
+void main(){ vec4 c = texture(tex, uv); if (c.a < .5) discard;          /* burned through */ if (oil > .5) { /* under a painted head: his beard's shadow on collar and chest, and duller, rougher cloth, so the two styles meet more quietly */ float near_ = length((rest.xz - vec2(0., 6.)) / vec2(74., 80.)); c.rgb *= mix(mix(.42, 1., smoothstep(206., 268., rest.y)), 1., smoothstep(.85, 1.25, near_)); c.rgb = mix(vec3(dot(c.rgb, vec3(.3, .59, .11))), c.rgb, .86) * (.80 + .16 * speck(uv * vec2(1100., 1400.)) * speck(uv * vec2(420., 300.) + 7.)); } float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); if (dusk > .5) sh = shade(ww, normalize(nn)); o = vec4(dusk > .5 ? min(wet(lit(c.rgb, ww, normalize(nn), 1., fl), ww, normalize(nn), t), 1.) : min(c.rgb * (amb + fire * l * fl), 1.), 1.); n = vec4(.5, .5, 1., id / 255.); }`],
   /* his head wears the drawing made from the side you see it from, mixed into the next one as you move */
   head: [`VERT`, `${V}
 in vec2 uv; in vec3 nn, rest, ww; flat in float id; out vec4 o; uniform float dusk; ${LIT} uniform sampler2D tex, lids, moods; uniform highp sampler2D dt; uniform vec2 px, lens, cell, sheet, band; uniform vec4 pane; uniform vec3 mrow; uniform vec2 mood; uniform float shut; uniform vec3 amb, fire, fdir; uniform vec4 one, two; uniform float t, mixed, sway, tilt; uniform vec3 look;
 vec4 see(vec4 d){ float hair = smoothstep(105., 200., rest.y) * (1. - .55 * smoothstep(-10., 40., rest.z)); float top = tilt * smoothstep(104., 62., rest.y); vec3 rest = vec3((rest.x - sway * hair) * (1. - .34 * top), mix(rest.y, max(rest.y, 60.), tilt), rest.z * (1. - .34 * top)); float dp = rest.x * d.y + rest.z * d.x, kk = 1. + dp / lens.x; vec2 u = vec2(d.z + (rest.x * d.x - rest.z * d.y) * kk, lens.y + (rest.y - lens.y) * kk); vec2 pu = (u - pane.xy) * pane.z; if (pu.x < .5 || pu.y < .5 || pu.x > cell.x - pane.z || pu.y > cell.y - pane.z) return vec4(0); float row = floor(d.w / pane.w + .01); vec2 c = vec2(d.w - row * pane.w, row) * cell; vec4 q = texture(tex, (c + pu + .5 * pane.z) / sheet); /* an expression: his own drawing, bent, laid over the plain one. Only the 35 drawings that show his face have one */ if (mood.y > 0. && (d.w < 17.5 || d.w > 42.5) && u.y > mrow.x + .5 && u.y < mrow.x + mrow.y - .5) { float s = d.w < 17.5 ? d.w : d.w - 25.; vec4 e = texture(moods, vec2(mod(s, 10.) * cell.x + u.x + .5, (mood.x * 4. + floor(s / 10. + .01)) * mrow.y + u.y - mrow.x + .5) / vec2(sheet.x, mrow.y * 4. * mrow.z)); q.rgb = mix(q.rgb, e.rgb, e.a * mood.y); } if (shut > .5 && u.y > band.x + .5 && u.y < band.x + band.y - .5) { vec4 e = texture(lids, vec2(c.x + u.x + .5, (floor(d.w / 10. + .01) + (shut - 1.) * 6.) * band.y + u.y - band.x + .5) / vec2(sheet.x, band.y * 12.)); q.rgb = mix(q.rgb, e.rgb, e.a); } return vec4(q.rgb * q.a, q.a); }
 void main(){ if (gl_FragCoord.z > texture(dt, gl_FragCoord.xy * px).r + 2e-5) discard; vec4 c = mix(see(one), see(two), mixed); { float rim = 1. - dot(normalize(nn), look); c.rgb = mix(c.rgb, vec3(.045, .032, .030) * c.a, tilt * smoothstep(96., 70., rest.y) * smoothstep(.80, .90, rim)); } if (c.a < .02) discard;
-  float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(min(c.rgb * (amb + fire * l * fl), vec3(c.a)), c.a); if (dusk > .5) o.rgb = clamp(finish(firelit(c.rgb / c.a, ww, normalize(nn), 1., fl), gl_FragCoord.xy * px), 0., 1.) * c.a; }`],
+  float l = smoothstep(-.9, .9, dot(normalize(nn), fdir) * 1.5 + .12), fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); o = vec4(min(c.rgb * (amb + fire * l * fl), vec3(c.a)), c.a); if (dusk > .5) o.rgb = clamp(finish(wet(lit(c.rgb / c.a, ww, normalize(nn), 1., fl), ww, normalize(nn), t), gl_FragCoord.xy * px), 0., 1.) * c.a; }`],
   quad: [`${V}
 out vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(q * 2. - 1., 0., 1.); }`,
   `${V}
 in vec2 q; out vec4 o; uniform sampler2D ct, nt; uniform highp sampler2D dt; uniform vec2 px; uniform mat4 ivp; uniform vec4 who[3]; uniform vec3 eye; uniform float t, ink, dusk; ${LIT}
+float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cloud(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { vec2 b = floor(p), f = fract(p); f = f * f * (3. - 2. * f); s += a * mix(mix(h1(b), h1(b + vec2(1, 0)), f.x), mix(h1(b + vec2(0, 1)), h1(b + 1.), f.x), f.y); p = p * 2.1 + 7.; a *= .5; } return s; }
+vec3 sky(vec3 r){ vec2 p = r.xy / (max(r.z, 0.) + .22); float k = cloud(p * 1.1 + vec2(t * .008, 0.)), b = floor(k * 7. + .5 * (cloud(p * 5.) - .5)) / 7.;
+  if (scene < 1.5) return mix(vec3(.70, .73, .75), vec3(.47, .51, .56), clamp(r.z * 1.1, 0., 1.)) * (.80 + .36 * mix(k, b, .6));
+  if (scene > 2.5) return mix(vec3(.40, .44, .48), vec3(.22, .25, .30), clamp(r.z * 1.4, 0., 1.)) * (.76 + .44 * mix(k, b, .5));
+  float m = dot(r, MOON), veil = smoothstep(.44, .62, k); vec3 c = mix(vec3(.13, .17, .27), vec3(.035, .048, .095), clamp(r.z * 1.5, 0., 1.)); vec2 s = vec2(atan(r.x, r.y) * 60., r.z * 60.); c += vec3(.55, .6, .7) * step(.992, h1(floor(s))) * smoothstep(.5, .1, length(fract(s) - .5)) * (1. - veil);
+  c = mix(c, vec3(.15, .19, .28) + vec3(.40, .46, .54) * smoothstep(.90, 1., m), veil * .75); c += vec3(.20, .25, .34) * smoothstep(.93, 1., m) * .8; return mix(c, vec3(.90, .93, .95) * (.86 + .14 * step(.5, cloud(r.xy * 60.))), smoothstep(.99885, .9990, m) * (1. - veil * .45)); }
+/* paint for the outdoor blocks: each kind of stuff gets its own strokes, in ink and flat tone. x is ink */
+vec4 stuff(float id, vec3 w, vec3 n, float far, vec3 c){
+  float kind = floor(id / 20. + .01), fine = 1. - smoothstep(5., 16., far), line = 0.; vec2 u = abs(n.z) > .7 ? w.xy : vec2(dot(w.xy, vec2(-n.y, n.x) / max(length(n.xy), .01)), w.z);
+  if (kind == 1. || kind == 2.) { vec2 p = kind == 1. ? u * vec2(6.4, 5.2) : u * vec2(2.7, 4.6), b = floor(p), at = vec2(0); float d1 = 9., d2 = 9.; if (kind == 2.) { p.x += .5 * mod(b.y, 2.); b = floor(p); } for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 q = b + vec2(x, y), o = q + .5 + (vec2(h1(q), h1(q + 40.)) - .5) * (kind == 1. ? .62 : .46); vec2 e = abs(o - p); float d = kind == 1. ? length(o - p) : max(e.x, e.y) * .7 + length(e) * .3; if (d < d1) { d2 = d1; d1 = d; at = q; } else d2 = min(d2, d); } float gap = d2 - d1; line = (1. - smoothstep(.05, .13, gap)) * .85; c *= mix(1., .80 + .36 * h1(at + 3.), .35 + .65 * fine); c *= mix(1., mix(.80, 1.06, smoothstep(.10, .34, gap)), fine); }
+  else if (kind == 3.) { float k = cloud(u * 1.7 + id); c *= .84 + .26 * floor(k * 5. + .5) / 4.; c *= 1. - .22 * smoothstep(1.2, .2, w.z) * step(abs(n.z), .7); line = smoothstep(.012, .0, abs(cloud(u * 2.3 + 11.) - .43)) * .35 * fine; }
+  else if (kind == 4.) { float a = abs(n.z) > .7 ? u.x : u.x; line = smoothstep(.62, .80, cloud(vec2(a * 34., u.y * 2.4) + id)) * .50 * fine; c *= .88 + .24 * cloud(vec2(a * 9., u.y * 1.3) + id); }
+  else if (kind == 5.) { float a = w.y; if (abs(n.y) > abs(n.x)) a = w.x; float s = floor(a * 5.2 + mod(id, 2.) * .5 + id * .37), e = fract(a * 5.2 + mod(id, 2.) * .5 + id * .37); line = (1. - smoothstep(.03, .10, min(e, 1. - e))) * .7 * fine; c *= mix(1., .78 + .40 * h1(vec2(s, id)), fine * .8 + .2); }
+  else if (kind == 6.) { float k = cloud(w.xy * 1.3), g = cloud(w.xy * vec2(9., 7.)); c *= .74 + .42 * floor(k * 6. + g) / 6.; c = mix(c, c * vec3(.80, 1.02, .70), smoothstep(.50, .56, cloud(w.xy * .55 + 4.) + .02 * g + .10 * smoothstep(2.5, 6., length(w.xy)))); line = smoothstep(.70, .78, cloud(w.xy * vec2(24., 15.))) * .5 * fine; }
+  else if (kind == 7.) c *= .8 + .4 * cloud(w.xz * 2.); return vec4(c, line);
+}
 float inv(vec2 u){ return 1. - texture(dt, u).r * .9995; }
 float deep(vec2 u){ return 9.6 / (160. - texture(dt, u).r * 159.94); }
 /* where one part of a body passes in front of another: 200 trunk 201 apron 202-3 legs 204-5 boots 206-7 arms 210-19 fingers */
@@ -62,11 +94,21 @@ void main(){
     e = max(e, step(.5 / 255., abs(a.a - b.a))); e = max(e, smoothstep(.05, .10, abs(r + l - 2. * m) / max(m, 1e-6)));
     f = max(f, smoothstep(.25, .60, 1. - dot(normalize(a.xyz * 2. - 1.), normalize(b.xyz * 2. - 1.))));
   }
+  if (scene > .5) {
+    vec3 v = normalize(w - eye), n = normalize(texture(nt, q).xyz * 2. - 1.); float id = floor(texture(nt, q).a * 255. + .5), hz = scene < 1.5 ? .012 : scene < 2.5 ? .016 : .030; vec3 air = scene < 1.5 ? vec3(.62, .65, .67) : scene < 2.5 ? vec3(.085, .11, .185) : vec3(.36, .40, .44);
+    if (d0 > .99999) c = sky(v); else {
+      float line = 0., body = step(199.5, id); if (body < .5) { bool glow = id > 159.5; vec4 s = stuff(id, w, n, far, c); line = s.a; vec3 raw = s.rgb; float pool = 0.;
+        if (scene > 2.5 && n.z > .8 && w.z < .06) { float k = cloud(w.xy * .9 + 2.); pool = smoothstep(.50, .53, k); raw *= .80; line *= 1. - pool; }
+        sh = scene > 1.5 && scene < 2.5 ? shade(w, n) : 1.; if (glow && scene > 2.5) { /* the open door: firelight low down, dying away up the back wall */ float r = length((w.xz - vec2(.15, .85)) * vec2(.75, 1.)) + .16 * cloud(w.xz * 5. + t * .5); raw = mix(vec3(1., .60, .22), vec3(.17, .07, .045), smoothstep(.10, 1.25, r + .10 * floor(cloud(w.xz * 3.) * 4.))); } c = glow ? raw * (scene < 1.5 ? .11 : 1.15 * (.93 + .05 * sin(t * 7.) * sin(t * 4.3))) : outdoors(raw, w, n, 0.);
+        if (pool > 0.) { vec3 r = reflect(v, vec3(0, 0, 1)); float R = clamp(1. + v.z, 0., 1.); vec2 g = floor(w.xy * 5.); float a = h1(g + floor(t * 1.7 + h1(g))), T = fract(t * 1.7 + h1(g)), ring = length(fract(w.xy * 5.) - .5 - (vec2(a, h1(g + a)) - .5) * .5); vec3 L = lamp - w; vec3 m = sky(r) * .85 + vec3(1.2, .55, .18) * pow(max(dot(r, normalize(L)), 0.), 24.); c = mix(c * .8, m, .30 + .55 * R * R); c += .22 * step(.35, a) * (1. - T) * smoothstep(.035, .0, abs(ring - T * .30)); }
+        if (w.z < .06 && w.z > -.12) for (int i = 0; i < 3; i++) { float r = length((w.xy - who[i].xy) / who[i].zw); c *= mix(scene < 1.5 ? .50 : .62, 1., smoothstep(.35, scene < 1.5 ? 1.9 : 1.4, r)); } if (glow) e = f = line = 0.; }
+      float fade = 1. - smoothstep(6., 26., far), k = max(max(e * (.50 + .30 * fade), f * .50 * fade), line * .62) * (body > .5 ? .72 : .78); c = mix(c, scene < 2.5 && scene > 1.5 ? vec3(.018, .022, .040) : vec3(.050, .046, .050), k); c = mix(c, air, 1. - exp(-max(far - 3., 0.) * hz * (id > 139.5 && id < 159.5 ? 1.4 : 1.))); }
+    o = vec4(clamp(finish(c, q), 0., 1.), 1.); return; }
   if (d0 > .99999) {   /* sky shows only through the doorway; anywhere else a gap between stones is just dark */
     vec3 r = normalize(w - eye); float k = (.0 - eye.y) / r.y; vec3 a = eye + r * k; bool out_ = eye.y < .0 ? r.y < .2 || w.z > 5. : (k > 0. && a.x > 1.6 && a.x < 3.8 && a.z < 2.45); c = !out_ ? vec3(.05, .036, .032) : mix(vec3(.62, .66, .70), vec3(.40, .46, .54), clamp(r.z * 2.2, 0., 1.)); }
   if (w.z < .06 && w.z > -.12) for (int i = 0; i < 3; i++){ float r = length((w.xy - who[i].xy) / who[i].zw); c *= mix(.42, 1., smoothstep(.55, 1.1, r)); }
   float fd = distance(w, vec3(.95, 4.84, 1.05)); float warm = exp(-fd * .42); float fl = .5 + .5 * sin(t * 9.1) * sin(t * 5.3 + 1.) + .3 * sin(t * 17.);
-  float mine = floor(texture(nt, q).a * 255. + .5); if (dusk > .5) { if (d0 > .99999) c *= vec3(.62, .68, .80); else if (mine < 199.5) c = firelit(c, w, normalize(texture(nt, q).xyz * 2. - 1.), 0., .94 + .12 * (fl - .5)); } else c *= 1. + warm * vec3(.34, .20, .06) * (fl - .25);
+  float mine = floor(texture(nt, q).a * 255. + .5); if (dusk > .5) { if (d0 > .99999) c *= vec3(.62, .68, .80); else if (mine < 199.5) sh = shade(w, normalize(texture(nt, q).xyz * 2. - 1.)), c = firelit(c, w, normalize(texture(nt, q).xyz * 2. - 1.), 0., .94 + .12 * (fl - .5)); } else c *= 1. + warm * vec3(.34, .20, .06) * (fl - .25);
   float fade = 1. - smoothstep(5., 14., far); float k = max(e * (.55 + .35 * fade), f * .62 * fade); if (d0 > .99999) k = 0.;
   if (dusk > .5) { k *= mine > 199.5 ? .62 : .42; vec3 v = normalize(w - eye), F = vec3(.95, 4.84, 1.12); float s = clamp(dot(F - eye, v), 0., min(far, 20.)); float near_ = distance(eye + v * s, F); c = mix(c, vec3(.030, .024, .024), k); c += vec3(.42, .19, .06) * exp(-near_ * 2.3) * .55 * (.9 + .2 * (fl - .5)); o = vec4(clamp(finish(c, q), 0., 1.), 1.); return; }
   c = mix(c, vec3(.045, .032, .030), k);
@@ -82,6 +124,18 @@ in vec2 cv; in float side; out vec4 o; uniform sampler2D tex, sl; uniform highp 
 void main(){ if (gl_FragCoord.z > texture(dt, gl_FragCoord.xy * px).r + 2e-5) discard;
   vec2 f = (texture(sl, (cell.xy + clamp(cv / grid.z, vec2(0.), grid.xy - 1.) + .5) / cell.zw).rg * 255. - 128.) / 127. * 40.; vec2 u = (cv + f * slide - box.xy) / box.zw; vec2 g = clamp(u, 0., 1.); vec4 c = texture(tex, src.xy + g * src.zw); if (g != u || c.a < .01) discard;
   float l = smoothstep(-.9, .9, side * 1.5 * fside + .12) ; float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); vec3 k = amb + fire * l * fl; o = vec4(min(c.rgb * k, 1.) * c.a, c.a); }`],
+  /* only how far things are from the light: this is the picture the shadows are read from */
+  shadow: ['VERT', `${V}
+layout(location=0) out vec4 o; void main(){ o = vec4(1); }`],
+  /* rain: four curtains round you, each further off. A curtain behind something solid is not drawn */
+  rain: [`${V}
+out vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(q * 2. - 1., 0., 1.); }`,
+  `${V}
+in vec2 q; out vec4 o; uniform highp sampler2D dt; uniform mat4 ivp; uniform vec3 eye; uniform float t;
+float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main(){ vec4 h = ivp * vec4(vec3(q, texture(dt, q).r) * 2. - 1., 1.); vec3 d = h.xyz / h.w - eye; float far = length(d), flat_ = max(length(d.xy), 1e-4), s = 0.;
+  for (int i = 0; i < 4; i++) { float R = .75 * pow(1.9, float(i)); if (R * far / flat_ > far) continue; float z = d.z / flat_ * R, a = atan(d.x, d.y) * R + z * .10 + float(i) * 3.; float N = 26. / (1. + .10 * float(i)), k = floor(a * N), off = h1(vec2(k, float(i))); float y = z * .85 + t * (4.6 + 1.6 * off) + off * 17., c = h1(vec2(k, floor(y) + float(i) * 31.)); float x = abs(fract(a * N) - .5 - (c - .5) * .6), w = .045 + .02 * float(i); s += step(.52, c) * smoothstep(w, w * .3, x) * smoothstep(.50, .62, fract(y)) * smoothstep(1., .93, fract(y)) * (.42 - .05 * float(i)) * (i == 0 ? .7 : 1.); }
+  s = min(s, .55); o = vec4(vec3(.74, .80, .86) * s, s); }`],
   fire: [`${V}
 uniform mat4 vp; uniform vec3 at, right; uniform vec2 size; out vec2 q;
 void main(){ vec2 u = vec2(gl_VertexID & 1, gl_VertexID >> 1); q = vec2(u.x * 2.8 - 1.4, u.y * 1.56 - .06); vec3 w = at + right * q.x * size.x + vec3(0, 0, q.y * size.y); gl_Position = vp * vec4(w, 1.); }`,
@@ -204,7 +258,7 @@ function prepare(near) {          // near: people by distance, the one you're ci
 }
 
 /* ---- moving about ---- */
-const open = (x, y) => { const g = meta.grid; if (y < -.45 && (x < 1.75 || x > 3.8 || y < -1.2)) return false; if (!g.free(Math.floor((x - g.x) / g.s), Math.floor((y - g.y) / g.s))) return false; return PEOPLE.every((p) => { const d = Math.hypot(x - p.at[0], y - p.at[1]); return d > .52 || (p.body && d > Math.hypot(cam.x - p.at[0], cam.y - p.at[1])); }); };
+const open = (x, y) => { if (scene) return spot.reach(x, y) && Math.hypot(x - PEOPLE[0].at[0], y - PEOPLE[0].at[1]) > .52; const g = meta.grid; if (y < -.45 && (x < 1.75 || x > 3.8 || y < -1.2)) return false; if (!g.free(Math.floor((x - g.x) / g.s), Math.floor((y - g.y) / g.s))) return false; return PEOPLE.every((p) => { const d = Math.hypot(x - p.at[0], y - p.at[1]); return d > .52 || (p.body && d > Math.hypot(cam.x - p.at[0], cam.y - p.at[1])); }); };
 function walk(dt) {
   let f = 0, s = 0, turn = 0; const K = (...a) => a.some((k) => key.has(k));
   if (K('w', 'arrowup')) f++; if (K('s', 'arrowdown')) f--; if (K('d')) s++; if (K('a')) s--; if (K('arrowright', 'e')) turn++; if (K('arrowleft', 'q')) turn--;
@@ -243,7 +297,7 @@ function live_(p, dt) {
   const G = p.g; G.shut = lidded(G, dt); feel(G, dt); const m0 = G.m.head * 12, was = [p.at[0], p.at[1], Math.atan2(p.face[1], p.face[0])], still = calm || (tour && tour.p === p), spin = (dx, dy, rate) => { const a = Math.atan2(p.face[1], p.face[0]), d = near(a, Math.atan2(dy, dx)), s = clamp(d, -rate * dt, rate * dt); p.face = [Math.cos(a + s), Math.sin(a + s)]; return Math.abs(d) < .03; };
   const top = G.mix[G.mix.length - 1], close = Math.hypot(cam.x - p.at[0], cam.y - p.at[1]); let go = 0; G.left -= dt;
   if (G.do === 'work') { play(G, 'strike'); if (G.left < 0 && !still && top.k === 'strike' && top.t % 1 > .5 && top.t % 1 < .7) { G.do = 'pause'; G.left = 1.4; } }
-  else if (G.do === 'pause') { play(G, 'rest'); if (G.left < 0 && !still) G.do = 'out'; }
+  else if (G.do === 'pause') { play(G, 'rest'); if (G.left < 0 && !still && !scene) G.do = 'out'; }
   else if (G.do === 'out' || G.do === 'back') {
     const w = G.do === 'out' ? 1 : -1, q = along(G.path), ahead = along(clamp(G.path + w * .12, 0, FAR)), dx = ahead[0] - p.at[0], dy = ahead[1] - p.at[1], n = Math.hypot(dx, dy) || 1, vx = cam.x - p.at[0], vy = cam.y - p.at[1], block = close < 1.05 && (vx * dx + vy * dy) / n / close > .35, off = Math.abs(near(Math.atan2(p.face[1], p.face[0]), Math.atan2(dy, dx)));
     if (still || block) play(G, 'rest'); else if (off > .6 && !G.moving) { play(G, 'step'); spin(dx, dy, 2.2); } else { G.moving = true; play(G, 'walk'); spin(dx, dy, 3.2); go = 1; }
@@ -269,11 +323,36 @@ function pose(G, dt = 0, drag = [0, 0]) {          // joints and cloth, eased be
   G.fresh = true;
 }
 function dress(P, p, vp, eye, t) {
-  const G = p.g, n = Math.hypot(...p.face), fx = FIRE[0] - p.at[0], fy = FIRE[1] - p.at[1], f = Math.hypot(fx, fy, .3); gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.vp, false, vp); gl.uniform4fv(P.u.J, G.J); gl.uniform3f(P.u.at, p.at[0], p.at[1], 0); gl.uniform2f(P.u.dir, p.face[0] / n, p.face[1] / n); gl.uniform1f(P.u.floor_, G.m.floor); gl.uniform1f(P.u.ppm, G.m.ppm); gl.uniform1f(P.u.rig, 1); gl.uniform1f(P.u.unit, 1 / 16); gl.uniform1f(P.u.push, 0); gl.uniform1f(P.u.puff, 1); gl.uniform1f(P.u.oil, worn === 2 && G.oil ? 1 : 0); if (P.u.nod) gl.uniform3f(P.u.nod, 0, 0, 0); gl.uniform3fv(P.u.eye, eye); gl.uniform3fv(P.u.amb, p.amb); gl.uniform3fv(P.u.fire, p.fire); gl.uniform3f(P.u.fdir, fx / f, fy / f, .3 / f); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform1f(P.u.dusk, dusk ? 1 : 0); gl.uniform1i(P.u.tex, 0);
+  const G = p.g, n = Math.hypot(...p.face), fx = FIRE[0] - p.at[0], fy = FIRE[1] - p.at[1], f = Math.hypot(fx, fy, .3); gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.vp, false, vp); gl.uniform4fv(P.u.J, G.J); gl.uniform3f(P.u.at, p.at[0], p.at[1], 0); gl.uniform2f(P.u.dir, p.face[0] / n, p.face[1] / n); gl.uniform1f(P.u.floor_, G.m.floor); gl.uniform1f(P.u.ppm, G.m.ppm); gl.uniform1f(P.u.rig, 1); gl.uniform1f(P.u.unit, 1 / 16); gl.uniform1f(P.u.push, 0); gl.uniform1f(P.u.puff, 1); gl.uniform1f(P.u.oil, worn === 2 && G.oil ? 1 : 0); if (P.u.nod) gl.uniform3f(P.u.nod, 0, 0, 0); gl.uniform3fv(P.u.eye, eye); gl.uniform3fv(P.u.amb, p.amb); gl.uniform3fv(P.u.fire, p.fire); gl.uniform3f(P.u.fdir, fx / f, fy / f, .3 / f); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform1f(P.u.dusk, dusk ? 1 : 0); gl.uniform1i(P.u.tex, 0); light(P);
 }
+/* ---- where he is and what lights him: the forge, then the three outdoor lights ---- */
+const LIGHTS = [{ id: 'forge', at: 'forge' }, { id: 'day', at: 'row' }, { id: 'moon', at: 'row' }, { id: 'rain', at: 'yard' }], sites = {}; let scene = 0, sun = null, dark = null, blank = null, spot = null;
+function light(P) { gl.uniform1f(P.u.scene, scene); gl.uniform3fv(P.u.lamp, spot ? spot.lamp : [0, 0, -99]); gl.uniformMatrix4fv(P.u.sm, false, sun); gl.uniform1i(P.u.st, 4); }
+const ortho = (r, n, f) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, 2 / (n - f), 0, 0, 0, (n + f) / (n - f), 1]);
+/* the shadow picture: everyone seen from the light. By moonlight the houses are in it too; a dull sky throws none */
+function shadows(t) {
+  if (!dark) { const S = phone ? 1024 : 2048, T = gl.createTexture(); blank = gl.createTexture(); gl.activeTexture(gl.TEXTURE4); for (const [x, s] of [[blank, 1], [T, S]]) { gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, s, s, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); } dark = { t: T, s: S, f: gl.createFramebuffer() }; gl.bindFramebuffer(gl.FRAMEBUFFER, dark.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
+  if (scene === 2) { const m = [.150, .815, .560], c = PEOPLE[0].at; sun = mul(ortho(6, 1, 40), view([c[0] + m[0] * 20, c[1] + m[1] * 20, .8 + m[2] * 20], Math.atan2(-m[0], -m[1]), -Math.asin(m[2]))); } else { const w = calm ? 0 : Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1) * .012; sun = mul(persp(2.05, 1, .35, 9), view([FIRE[0], FIRE[1] + w, 1.12 + w], Math.PI / 2, -.04)); }
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, blank); if (!dusk || scene === 1 || scene === 3) { return; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dark.f); gl.viewport(0, 0, dark.s, dark.s); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); const P = prog.shadow, eye = [0, 0, 0];
+  for (const p of scene ? [PEOPLE[0]] : PEOPLE) { const G = p.g, r = G.m.range; feed(G); dress(P, p, sun, eye, t); gl.bindVertexArray(G.vao); for (const k of ['body', 'hammer', 'tongs', 'head']) if (r[k] && r[k][1] && !(scene && k === 'tongs')) gl.drawElements(gl.TRIANGLES, r[k][1], gl.UNSIGNED_INT, r[k][0] * 4); gl.uniform1f(P.u.rig, 0); gl.uniform1f(P.u.unit, 1); gl.bindVertexArray(G.cvao); gl.drawElements(gl.TRIANGLES, G.clothIx.length, gl.UNSIGNED_SHORT, 0); }
+  if (scene) { const R = prog.room; gl.useProgram(R.p); gl.uniformMatrix4fv(R.u.vp, false, sun); gl.uniform1f(R.u.plain, 1); gl.uniform3f(R.u.lo, 0, 0, 0); gl.uniform3f(R.u.sz, 1, 1, 1); gl.bindVertexArray(spot.vao); gl.drawArrays(gl.TRIANGLES, 0, spot.n); }
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, dark.t); gl.activeTexture(gl.TEXTURE0);
+}
+function site(which) {
+  if (sites[which]) return sites[which]; const o = window.outside.build(which), vao = gl.createVertexArray(); gl.bindVertexArray(vao); [[0, o.at, gl.FLOAT, false], [2, o.col, gl.UNSIGNED_BYTE, true]].forEach(([i, a, ty, nm]) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, ty, nm, 0, 0); }); gl.bindVertexArray(null); return sites[which] = { vao, n: o.n, lamp: o.lamp, ...window.outside.SPOT[which] };
+}
+/* change the light. Out of doors he stands alone; back in the forge everyone is where they were */
+let indoors = null;
+function go(k) {
+  const p = PEOPLE[0], G = p.g, from = LIGHTS[scene].at, to = LIGHTS[k].at; tour = null; if (!scene && k) indoors = { cam: { ...cam }, at: [...p.at], face: [...p.face], do: G.do, left: G.left }; scene = k; spot = k ? site(to) : null; $('look').textContent = 'Light: ' + LIGHTS[k].id; document.querySelectorAll('[data-lap]').forEach((b) => { b.hidden = k > 0 && b.dataset.lap !== 'herrin'; });
+  if (from === to) return; G.awake = false; G.hx = undefined; if (!k) { Object.assign(cam, indoors.cam); p.at = indoors.at; p.face = indoors.face; G.do = indoors.do; G.left = indoors.left; return; }
+  p.at = [...spot.at]; p.face = [...spot.face]; G.do = 'pause'; G.mix = [{ k: 'rest', t: 0, w: 1 }]; const n = Math.hypot(...p.face), a = Math.atan2(p.face[1], p.face[0]) + .45; cam.x = p.at[0] + Math.cos(a) * 1.9; cam.y = p.at[1] + Math.sin(a) * 1.9; cam.yaw = Math.atan2(p.at[0] - cam.x, p.at[1] - cam.y); cam.pitch = -.16; cam.vx = cam.vy = 0;
+}
+const feed = (G) => { if (G.fresh) { gl.bindBuffer(gl.ARRAY_BUFFER, G.cb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, G.cloth); G.fresh = false; } };
 function drawBody(p, vp, eye, t) {
-  const G = p.g, R = G.m.range, P = prog.body; if (G.fresh) { gl.bindBuffer(gl.ARRAY_BUFFER, G.cb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, G.cloth); G.fresh = false; }
-  dress(P, p, vp, eye, t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.skin); gl.bindVertexArray(G.vao); for (const k of ['body', 'bib', 'hammer', 'tongs']) if (R[k] && R[k][1]) gl.drawElements(gl.TRIANGLES, R[k][1], gl.UNSIGNED_INT, R[k][0] * 4);
+  const G = p.g, R = G.m.range, P = prog.body; feed(G);
+  dress(P, p, vp, eye, t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.skin); gl.bindVertexArray(G.vao); for (const k of ['body', 'bib', 'hammer', 'tongs']) if (R[k] && R[k][1] && !(scene && k === 'tongs')) gl.drawElements(gl.TRIANGLES, R[k][1], gl.UNSIGNED_INT, R[k][0] * 4);
   dress(P, p, vp, eye, t); gl.uniform1f(P.u.rig, 0); gl.uniform1f(P.u.unit, 1); gl.bindVertexArray(G.cvao); gl.drawElements(gl.TRIANGLES, G.clothIx.length, gl.UNSIGNED_SHORT, 0);
 }
 function drawHead(p, vp, eye, t) {
@@ -285,17 +364,19 @@ function drawHead(p, vp, eye, t) {
 /* ---- drawing a frame ---- */
 function draw(now) {
   const t = now / 1000, asp = W / H, fov = asp < 1 ? 1.22 : .98, eye = [cam.x, cam.y, 1.62 + (calm ? 0 : Math.sin(cam.bob) * .012)], N = .06, F = 160, vp = mul(persp(fov, asp, N, F), view(eye, cam.yaw, cam.pitch)), ivp = invert(vp);
+  shadows(t); const cast = scene ? [PEOPLE[0]] : PEOPLE;
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.f); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   let P = prog.room; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.vp, false, vp); gl.uniform1i(P.u.tex, 0); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(geo.vao);
-  const show = bits.filter((q) => seen(q, vp)); show.forEach((q) => { const dx = Math.max(q.lo[0] - eye[0], 0, eye[0] - q.hi[0]), dy = Math.max(q.lo[1] - eye[1], 0, eye[1] - q.hi[1]); q.far = dx * dx + dy * dy; }); show.sort((a, b) => a.far - b.far);
+  if (scene) { gl.uniform1f(P.u.plain, 1); gl.uniform3f(P.u.lo, 0, 0, 0); gl.uniform3f(P.u.sz, 1, 1, 1); gl.bindTexture(gl.TEXTURE_2D, tex.things); gl.bindVertexArray(spot.vao); gl.drawArrays(gl.TRIANGLES, 0, spot.n); }
+  const show = scene ? [] : bits.filter((q) => seen(q, vp)); show.forEach((q) => { const dx = Math.max(q.lo[0] - eye[0], 0, eye[0] - q.hi[0]), dy = Math.max(q.lo[1] - eye[1], 0, eye[1] - q.hi[1]); q.far = dx * dx + dy * dy; }); show.sort((a, b) => a.far - b.far);
   [1, 0, 2].forEach((i) => { const g = meta.groups[i], mine = show.filter((q) => q.gi === i); if (!mine.length) return; gl.bindTexture(gl.TEXTURE_2D, i === 0 ? tex.shell : tex.things); gl.uniform1f(P.u.plain, i === 2 ? 1 : 0); gl.uniform3fv(P.u.lo, g.lo); gl.uniform3f(P.u.sz, g.hi[0] - g.lo[0], g.hi[1] - g.lo[1], g.hi[2] - g.lo[2]); for (const q of mine) gl.drawElements(gl.TRIANGLES, q.count, gl.UNSIGNED_INT, q.start * 4); });
-  for (const p of PEOPLE) if (p.body) drawBody(p, vp, eye, t);
+  for (const p of cast) if (p.body) drawBody(p, vp, eye, t);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(geo.empty);
   P = prog.quad; gl.useProgram(P.p); [[fbo.c, 'ct'], [fbo.n, 'nt'], [fbo.d, 'dt']].forEach(([x, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(P.u[n], i); });
-  gl.uniform2f(P.u.px, 1 / W, 1 / H); gl.uniform1f(P.u.ink, Math.max(.75, H / 1500)); gl.uniform1f(P.u.dusk, dusk ? 1 : 0); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform3fv(P.u.eye, eye); gl.uniformMatrix4fv(P.u.ivp, false, ivp); gl.uniform4fv(P.u.who, PEOPLE.flatMap((p) => [...p.at, ...p.foot])); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.uniform2f(P.u.px, 1 / W, 1 / H); gl.uniform1f(P.u.ink, Math.max(.75, H / 1500)); gl.uniform1f(P.u.dusk, dusk ? 1 : 0); gl.uniform1f(P.u.t, calm ? 0 : t); gl.uniform3fv(P.u.eye, eye); gl.uniformMatrix4fv(P.u.ivp, false, ivp); gl.uniform4fv(P.u.who, PEOPLE.flatMap((p) => cast.includes(p) ? [...p.at, ...p.foot] : [99, 99, 1, 1])); light(P); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fbo.d);
   const R = (x, y) => { const dx = cam.x - x, dy = cam.y - y, n = Math.hypot(dx, dy) || 1; return [-dy / n, dx / n, 0]; };
-  let blur = false; clock++; const list = [...PEOPLE.map((p) => ({ p, d: Math.hypot(cam.x - p.at[0], cam.y - p.at[1]) })), { d: Math.hypot(cam.x - FIRE[0], cam.y - FIRE[1]) }].sort((a, b) => b.d - a.d);
+  let blur = false; clock++; const list = [...cast.map((p) => ({ p, d: Math.hypot(cam.x - p.at[0], cam.y - p.at[1]) })), ...(scene ? [] : [{ d: Math.hypot(cam.x - FIRE[0], cam.y - FIRE[1]) }])].sort((a, b) => b.d - a.d);
   for (const { p, d } of list) {
     if (!p) { P = prog.fire; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.vp, false, vp); gl.uniform3f(P.u.at, FIRE[0], FIRE[1], .93); gl.uniform3fv(P.u.right, R(...FIRE)); gl.uniform2f(P.u.size, .40, .52); gl.uniform1i(P.u.dt, 1); gl.uniform2f(P.u.px, 1 / W, 1 / H); gl.uniform1f(P.u.t, calm ? 1 : Math.floor(t * 12) / 12); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); continue; }
     if (p.body) { drawHead(p, vp, eye, t); continue; }
@@ -306,6 +387,7 @@ function draw(now) {
     gl.uniform4f(P.u.cell, (k.i % 10) * L.w, (Math.floor(k.i / 10) + (first ? 0 : 6)) * L.h, L.sw, L.sh); gl.uniform3f(P.u.grid, L.w, L.h, L.g); gl.uniform1f(P.u.slide, first ? 2 * k.t : 2 * (1 - k.t)); gl.uniform1f(P.u.breathe, calm ? 1 : 1 + .0035 * Math.sin(t * 1.5 + p.at[1]));
     gl.uniform1i(P.u.tex, 0); gl.uniform1i(P.u.dt, 1); gl.uniform1i(P.u.sl, 2); gl.uniform2f(P.u.px, 1 / W, 1 / H); gl.uniform3fv(P.u.amb, p.amb); gl.uniform3fv(P.u.fire, p.fire); gl.uniform1f(P.u.fside, (r[0] * fx + r[1] * fy) / fn); gl.uniform1f(P.u.t, calm ? 0 : t); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.slide); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sharp ? c.tex : p.small); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); blur = blur || (!sharp && d < 3);
   }
+  if (scene === 3) { P = prog.rain; gl.useProgram(P.p); gl.bindVertexArray(geo.empty); gl.uniform1i(P.u.dt, 1); gl.uniformMatrix4fv(P.u.ivp, false, ivp); gl.uniform3fv(P.u.eye, eye); gl.uniform1f(P.u.t, calm ? 0 : t); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   gl.bindVertexArray(null); if (blur) soft++;
   prepare(list.filter((x) => x.p && !x.p.body).sort((a, b) => (tour && tour.p === b.p) - (tour && tour.p === a.p) || a.d - b.d));
 }
@@ -327,12 +409,12 @@ function frame(now) {
   if (gaps.length < 24) { if (last) gaps.push(now - last); last = now; if (gaps.length === 24) { gaps.sort((a, b) => a - b); beat = clamp(gaps[8], 6, 34); stride = beat < 9.5 ? 2 : 1; } return; }          // how fast this screen refreshes; the very fast ones get a steady half
   if (stride > 1 && ++tick % stride) return; const raw = now - last; last = now; ease += (clamp(raw / 1000, 0, .05) - ease) * .25; pace(raw); size(); walk(ease); PEOPLE.forEach((p) => p.body && live_(p, ease)); draw(now); meter(raw);
 }
-/* three looks to compare: as drawn, the same by firelight, and by firelight with Herrin's painted head. The painted one is fetched the first time it is asked for */
-const LOOKS = ['drawn', 'firelit', 'painted']; let dusk = false, worn = 0;
+/* Skylar chose 'firelit'. The other two, as drawn and with Herrin's painted head, are kept to compare: forge.wear(0) and forge.wear(2) */
+let dusk = true, worn = 1;
 async function wear(k) {
-  const p = PEOPLE[0], G = p.g, b = $('look');
-  if (k === 2 && !G.oil) { b.disabled = true; b.textContent = 'Look: loading'; try { G.oil = texture(await createImageBitmap(new Blob([await grab(G.m.painted.f)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), 1); } catch (e) { console.warn(e); k = 0; } b.disabled = false; }
-  worn = k; dusk = k > 0; b.textContent = 'Look: ' + LOOKS[k];
+  const p = PEOPLE[0], G = p.g; if (k !== 1 && scene) go(0);
+  if (k === 2 && !G.oil) try { G.oil = texture(await createImageBitmap(new Blob([await grab(G.m.painted.f)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), 1); } catch (e) { console.warn(e); k = 1; }
+  worn = k; dusk = k > 0;
 }
 let on = false, sum = 0, n = 0, worst = 0;
 function meter(raw) { sum += raw; n++; worst = Math.max(worst, raw); if (sum < 700) return; if (on) $('rate').textContent = `${Math.round(1000 * n / sum)} fps, slowest ${Math.round(worst)} ms, ${W} × ${H}${soft ? `, ${soft} late` : ''}`; sum = n = worst = soft = 0; }
@@ -349,7 +431,7 @@ function controls() {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => c.addEventListener(n, up));
   const used = ['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
   addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (e.ctrlKey || e.metaKey || e.altKey) return; key.add(k); if (used.includes(k)) e.preventDefault(); }); addEventListener('keyup', (e) => key.delete(e.key.toLowerCase())); addEventListener('blur', () => key.clear());
-  $('look').addEventListener('click', () => { wear((worn + 1) % 3); c.focus(); });
+  $('look').addEventListener('click', () => { go((scene + 1) % LIGHTS.length); c.focus(); });
   $('rate').addEventListener('click', () => { on = !on; $('rate').classList.toggle('on', on); $('rate').setAttribute('aria-pressed', on); $('rate').textContent = on ? 'measuring' : 'fps'; });
   c.addEventListener('contextmenu', (e) => e.preventDefault()); document.querySelectorAll('[data-lap]').forEach((b) => b.addEventListener('click', () => { startTour(PEOPLE.find((p) => p.id === b.dataset.lap)); c.focus(); }));
 }
@@ -362,6 +444,6 @@ async function main() {
   controls(); running = true; size(); draw(performance.now()); requestAnimationFrame(frame); $('load').hidden = true; $('go').hidden = false; $('go').focus({ preventScroll: true });
   $('go').addEventListener('click', () => { $('intro').hidden = true; $('hud').hidden = false; c.focus({ preventScroll: true }); setTimeout(() => $('tip').classList.add('gone'), 9000); });
 }
-window.forge = { cam, wear, alive: live_, PEOPLE, startTour, pick, walkOnly: walk, touring: () => !!tour, step(dt, now) { size(); walk(dt); PEOPLE.forEach((p) => p.body && live_(p, dt)); draw(now); }, open, pace, get budget() { return budget; }, get soft() { return soft; }, get live() { return live.length; }, get blocks() { return bits.length; } };
+window.forge = { cam, wear, go, alive: live_, PEOPLE, startTour, pick, walkOnly: walk, touring: () => !!tour, step(dt, now) { size(); walk(dt); PEOPLE.forEach((p) => p.body && live_(p, dt)); draw(now); }, open, pace, get budget() { return budget; }, get soft() { return soft; }, get live() { return live.length; }, get blocks() { return bits.length; } };
 main();
 })();
