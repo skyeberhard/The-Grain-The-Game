@@ -185,7 +185,8 @@ def collar(body, skin, o):
     F = out(where(fdeg, fy, fr), .5)
     H = out(where(hdeg, hy, chest(np.radians(hdeg) * np.sign(s), hy)), 2.5)
     r = np.maximum(np.hypot(F[:, 0], F[:, 2] - MID) - 3, 1)
-    inside = out(where(fdeg, fy + o.deep, r), .3)
+    behind = np.interp(fdeg, *o.hem)                                    # the inside stops short of the hem, or it shows through there
+    inside = out(where(fdeg, np.minimum(fy + o.deep, np.maximum(behind - 16, fy + 8)), r), .3)
     rows = [(inside, 2), (F - (F - [0, 0, MID]) * [.035, 0, .035], 8)]
     for v in (0, .06, .2, .4, .6, .8, .95):
         Q = F * (1 - v) + H * v
