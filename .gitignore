@@ -1,0 +1,27 @@
+.DS_Store
+Thumbs.db
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.env*
+
+# Blender backups
+*.blend[0-9]*
+
+# Scratch renders and test captures
+tmp/
+scratch/
+test-results/
+
+# Handoff archives: unpack them, don't commit them
+*.tgz
+*.tar.gz
+*.zip
+
+# Built by the scripts in source/
+source/walk/pub/
+source/walk/fq/
+source/walk/bake/
+source/rig/views.npz
+source/rig/*/heads.npz
