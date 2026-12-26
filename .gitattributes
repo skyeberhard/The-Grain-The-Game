@@ -1,0 +1,11 @@
+# Art and built files are binary: never merge or change line endings.
+# Plain git on purpose. Git LFS uploads go to lfs.github.com, which Claude's cloud sessions cannot reach.
+*.webp binary
+*.png  binary
+*.jpg  binary
+*.mp4  binary
+*.bin  binary
+*.blend binary
+*.npz  binary
+*.npy  binary
+*.tar  binary
