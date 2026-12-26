@@ -3,6 +3,8 @@
 Written Dec 25, 2026 (Central), from the task that built Herrin's forge. For someone who never saw that task.
 Everything below was made in a cloud workspace. Nothing is installed on Skylar's PC.
 
+> **Update, 26 December 2026:** `source/refine/` now finishes all three people after step 10. It adds the book details that were missing, blinks, and fixes for the smears on Herrin's hips, the cut line at his neck, Corra's hair slicing across her ear and the bare patches by her neck. Sections 5, 7 and 8 below describe the page before that. It has now run in desktop Chromium on a software renderer; still not on a real phone.
+
 ## 1. What exists today
 
 A private web page, **Herrin's Forge**: https://claude.ai/artifact/7hvyhDoxoSGPimAqSGR1VB

@@ -8,6 +8,7 @@ A walk-around game set in The Grain, starting in Herrin's forge. Hand-drawn 2D t
 |---|---|
 | `page/` | The game, ready to run. Matched the private live page on 26 December 2026. |
 | `source/rig/` | Scripts that turn the drawn art into jointed characters |
+| `source/refine/` | The finishing step: book details, clean-ups and blinks, from the packed people to `page/` |
 | `source/walk/` | Room scripts, page code (`site/`), and the tests (`test/`) |
 | `blender/` | The forge, layout 2 (16 by 26 ft) |
 | `reference/` | Skylar's Grok art and clips. The faces here are the standard. |
@@ -37,10 +38,18 @@ python3 tools/check_lore.py /path/to/Worldbuilding
 ```
 These run on a software renderer. They say nothing about speed on a real phone.
 
+## Change a detail on someone
+
+```
+pip install numpy scipy opencv-python-headless pillow
+python3 source/refine/refine.py thomas     # or herrin, corra, or no name for all three
+```
+Each person's details are in `source/refine/<who>.py`; the eyes and blinks are in `eyes.py`. It reads `source/walk/body/` and writes `page/`, so running it twice is safe. No cut-out drawings needed.
+
 ## Rebuild it
 
 Run `sh tools/setup.sh` once, then follow HANDOVER.md section 3. Known gaps:
 
 - The 819 cut-out drawings (386 MB) aren't here. You need them only to redo the art.
-- `source/walk/body/` holds bigger people than `page/` does: Thomas and Corra have their walks and twice the standing frames. `join.py` would put those in the page, so compare sizes before publishing.
+- `source/walk/body/` holds bigger people than `page/` does: Thomas and Corra have their walks and twice the standing frames. `join.py` would put those in the page without the finishing step. Run `source/refine/refine.py` instead, or after it.
 - The baked room files in `source/walk/pub/` aren't here. `join.py` needs them first; start from a copy of `page/`.
