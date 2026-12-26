@@ -5,6 +5,7 @@ import numpy as np
 
 import collars
 from ink import INK, lay, line, noise, shape
+import stance
 import their_hands
 
 LUM = np.float32([.3, .59, .11])
@@ -74,16 +75,16 @@ def scar(heads, cell):
         r, c = divmod(f, 10)
         q = heads[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw]
         turn = np.arcsin(np.clip((np.interp(f, at, [EAR[k] for k in at]) - 141) / 48, -1, 1))
-        az = turn + np.linspace(-.42, .50, 26)
+        az = turn + np.linspace(-.24, .34, 26)
         t = np.linspace(0, 1, 26)
         pts = np.stack([141 + 48 * np.sin(az), 119.5 - 5 * t + 1.6 * np.sin(t * np.pi)], 1)[np.abs(az) < 1.25]
         if len(pts) < 5:
             continue
         rgb = q[..., :3].astype(np.float32)
         solid = (q[..., 3] > 200).astype(np.float32)
-        lay(rgb, line((ch, cw), pts, 3.4) * solid, [22, 15, 17], .85)
+        lay(rgb, line((ch, cw), pts, 3.0) * solid, [22, 15, 17], .8)
         for i in range(0, len(pts) - 1, 5):                # hair falls across it
-            lay(rgb, line((ch, cw), pts[i:i + 5], 1.5) * solid, [146, 108, 97], .9)
+            lay(rgb, line((ch, cw), pts[i:i + 4], 1.3) * solid, [128, 96, 88], .75)
         q[..., :3] = rgb.clip(0, 255).round()
 
 
@@ -109,15 +110,26 @@ def throat(skin):
     lay(img, np.clip((94 - rows) / 6, 0, 1) * np.ones(size, np.float32), [36, 35, 38])                          # his shirt, in shade
     scrap = np.clip((112 - rows) / 3, 0, 1) * np.clip((rows - 80) / 4, 0, 1) * np.clip((62 - np.abs(cols - 132)) / 4, 0, 1)
     lay(img, scrap, [30, 29, 31])                                                                               # what was left of the square
-    m = shape(size, [(92, 58), (172, 58), (194, 84), (190, 94), (168, 108), (132, 127), (96, 108), (74, 94), (70, 84)])
+    m = shape(size, [(64, 8), (200, 8), (198, 84), (190, 94), (168, 108), (132, 127), (96, 108), (74, 94), (66, 84)])
     lay(img, m, flesh)
-    lay(img, m * np.clip((82 - rows) / 4, 0, 1), shade)                                                         # under his jaw
+    lay(img, m * np.clip((70 - rows) / 4, 0, 1), shade)                                                         # under his jaw
     lay(img, m * shape(size, [(72, 88), (84, 92), (132, 117), (180, 92), (192, 88), (168, 108), (132, 127), (96, 108)]), shade, .6)
     lay(img, line(size, [(74, 94), (96, 108), (132, 127), (168, 108), (190, 94)], 2.4), INK, .9)
 
 
+def stand(body):
+    stance.hang(body, 'rest', 'L', (26, 150, 0), (22, 140, 26))
+    stance.curl(body, 'rest', 'L', .7, .5, .4, .5)
+    stance.hang(body, 'rest', 'R', (-26, 148, 10), (-34, 125, 46))
+    stance.twist(body, 'rest', 'R', 0, (-32, 0, 0))
+    stance.hold(body, 'rest', 'R')
+    stance.slope(body, [(66, 191), (82, 210), (100, 224), (118, 237), (134, 250), (148, 267), (162, 292), (172, 325)])
+    stance.spade(body)
+
+
 def refine(body, skin, heads):
     cell = body.meta['cell']
+    stand(body)
     coat(skin)
     right = their_hands.thomas(body, skin)
     finger(body)
