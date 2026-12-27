@@ -274,7 +274,7 @@ def cap(edge):
 # Each clump below is a real one. Its tip, and most of its line, was found by marking it in two or three of the clip's drawings (front, 45 degrees either side, profile) and solving for the
 # one place in space that fits them all; they agree to about 2.5 units. Points run root to tip; then width.
 CLUMPS = [
-    ([(-6, 95, 46), (-12, 101, 53), (-16, 110, 52.5), (-17, 120, 49), (-13, 131, 43)], 9),                       # the curl left of the peak
+    ([(-6, 95, 46), (-12, 101, 53), (-16, 110, 52.5), (-17, 120, 53), (-13, 131, 52)], 9),                       # the curl left of the peak
     ([(9, 92, 44), (17, 98, 53), (21.5, 108, 56), (21, 120, 57.5), (16, 132, 58)], 9.5),                         # the hook right of it
     ([(16, 92, 42), (23, 99, 50), (26.5, 110, 53), (25, 124, 54)], 5.5),                                         # its thin partner
     ([(-6, 88, 45), (-26, 87, 46), (-42, 95, 38), (-52, 107, 32), (-57, 121, 27)], 17),                          # the sweep to his right, three points of it
