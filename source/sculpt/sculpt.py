@@ -56,6 +56,23 @@ def normals(P, F):
     return unit(n)
 
 
+def fuller(P):
+    """His outline in the drawings stands further out than the measured points do: a shelf of brow, and a deeper, rounder beard. Read off the profiles and both half turns."""
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; o = np.zeros_like(P); face = step(8, 30, z)
+    o[:, 2] += 4.2 * np.exp(-((y - 141) / np.where(y < 141, 9., 5.)) ** 2) * step(50, 20, x) * face          # the shelf, hard underneath
+    chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 5.6 * chin; o[:, 1] += 4.6 * step(192, 206, y) * step(228, 214, y) * step(40, 20, x) * step(-10, 20, z)
+    side = np.exp(-((y - 180) / 20) ** 2) * step(14, 30, x) * step(-26, -8, z) * step(212, 200, y); o[:, 0] += np.sign(P[:, 0]) * 2.0 * side; o[:, 2] += 1.6 * side * face          # cheek and jaw
+    return P + o
+
+
+def settle(P, D):
+    """After the paint is on: the brow sits lower, the nose is broader and was broken once, the lids are heavier. The paint goes along with the skin. Returns the new points, and how much blink is used up."""
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]; o = D['browDown'] * .55 + D['browUp'] * (.20 * step(6, 20, x))[:, None]          # his left brow a shade higher than the right: dry, not angry
+    nose = np.exp(-((y - 166) / 11) ** 2) * step(21, 13, np.abs(x)) * step(44, 54, z); bridge = np.exp(-((y - 155) / 5.5) ** 2) * step(13, 4, np.abs(x)) * step(38, 48, z)
+    o[:, 0] += x * .13 * nose + 1.5 * bridge - .7 * np.exp(-((y - 168) / 6) ** 2) * step(16, 6, np.abs(x)) * step(50, 58, z); o[:, 2] += 1.3 * bridge
+    shut = np.where(x < 0, .15, .10); return P + o + D['blink'] * shut[:, None], shut
+
+
 def outward(P, F, mid):
     """Turn every triangle to face away from the middle."""
     f = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); bad = np.einsum('ij,ij->i', f, P[F].mean(1) - mid) < 0
@@ -95,7 +112,7 @@ def jaw_weight(P, lips=None):
     return w
 
 
-def swing(P, w, deg=17.):
+def swing(P, w, deg=11.):
     o = np.array([0, 160., -12.]); t = np.radians(deg) * w; q = P - o; c, s = np.cos(t), np.sin(t)
     return np.stack([q[:, 0], q[:, 1] * c + q[:, 2] * s, q[:, 2] * c - q[:, 1] * s], 1) + o + np.outer(w, [0, 1.5, 0]) - P
 
@@ -114,8 +131,8 @@ def shapes(P, Q, balls, coarse):
     for c, sx in ((61, -1), (291, 1)):
         w = near([c], 11, 10); o = near([c, 206 if sx < 0 else 426], 10, 13)
         D['smile'] += near([c, 202 if sx < 0 else 422], 12, 10)[:, None] * [sx * 4.0, -5.4, -1.8] + (o * .5)[:, None] * [sx * .6, -3.4, 2.2]; D['frown'] += w[:, None] * [sx * .6, 4.2, -.4]; D['wide'] += w[:, None] * [sx * 5, 0, -2.2]
-        n = 129 if sx < 0 else 358; D['snarl'] += near([n], 8, 9)[:, None] * [sx * 1.2, -3.2, .8]
-    D['snarl'] += near(list(up), 5, 4)[:, None] * [0, -3.4, .9] * (1 - jaw_weight(P, coarse or None))[:, None]
+        n = 129 if sx < 0 else 358; D['snarl'] += near([n], 8, 9)[:, None] * [sx * 1.0, -2.6, .8]
+    D['snarl'] += near(list(up), 5, 4)[:, None] * [0, -1.1, .5] * (1 - jaw_weight(P, coarse or None))[:, None]
     if coarse:
         for e in EYES:                                   # a real smile pushes the lower lids up
             r = e['ring']; [D['smile'].__setitem__(c, D['smile'][c] + .30 * (Q[a] - Q[c])) for a, c in zip(r[1:8], r[:8:-1])]
@@ -201,13 +218,11 @@ def hairline(P):
 
 
 def volume():
-    """How far his hair stands out in every direction, from the outlines of all 60 drawings with the loose spikes ignored."""
-    z = np.load(HERE / 'outline.npz'); r = RegularGridInterpolator((z['ys'].astype(float), np.r_[z['phi'], 2 * np.pi].astype(float)), np.c_[z['rad'], z['rad'][:, :1]], bounds_error=False, fill_value=0)
+    """How far his hair stands out in every direction: the drawn outline of its mass from 43 sides of the turning clip (outline.py)."""
+    g = gaussian_filter(np.load(HERE / 'spikes.npz')['mass'].astype(float), 1.6, mode=['nearest', 'wrap'])
     def far(d):
-        base = reach(d); out = base.copy()
-        for a in np.arange(40, 100, .5):
-            p = MID + d * a; ok = np.hypot(p[:, 0], p[:, 2]) < r(np.stack([p[:, 1], np.arctan2(p[:, 2], p[:, 0]) % (2 * np.pi)], 1)); out = np.where(ok, np.maximum(out, a), out)
-        y = MID[1] + d[:, 1] * base; lim = np.interp(y, [150, 172, 182], [30, 9, 3.5]); return base + np.clip(out - base, 3., lim)
+        base = reach(d); out = map_coordinates(g, [np.degrees(np.arccos(np.clip(-d[:, 1], -1, 1))), np.degrees(np.arctan2(d[:, 0], d[:, 2])) + 180], order=1, mode='nearest')
+        y = MID[1] + d[:, 1] * base; return base + np.clip(out - base, 3., np.interp(y, [142, 160, 174], [30, 10, 3]))          # low down his coat hides it
     return far
 
 
@@ -216,7 +231,7 @@ def cap(edge):
     n = 9000; G = np.pi * (3 - 5 ** .5); k = np.arange(n); y = 1 - 2 * (k + .5) / n; q = np.sqrt(1 - y * y); d = np.stack([q * np.cos(G * k), y, q * np.sin(G * k)], 1); base = MID + d * reach(d)[:, None]; line = hairline(base); d, line = d[line > -.5], line[line > -.5]
     T = ConvexHull(d).simplices; e = np.linalg.norm(d[T] - d[T][:, [1, 2, 0]], axis=2).max(1); T = T[e < .12]; N = len(d); r0 = reach(d); r1 = edge(d)
     E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (N, N)); M.data[:] = 1; M = sp.diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M; up = r1 - r0
-    for _ in range(12): up = .5 * up + .5 * (M @ up)
+    for _ in range(5): up = .5 * up + .5 * (M @ up)
     ahead = step(48, 20, np.degrees(np.abs(np.arctan2(d[:, 0], d[:, 2])))); lift = .5 + up * step(-1, 15 - 10 * ahead, line); P = d * (r0 + lift)[:, None]; return MID + P, outward(MID + P, T, MID)
 
 
@@ -229,18 +244,14 @@ CLUMPS = [
     ([(-6, 88, 45), (-26, 87, 46), (-42, 95, 38), (-52, 107, 32), (-57, 121, 27)], 17),                          # the sweep to his right, three points of it
     ([(-6, 93, 48), (-26, 95, 49), (-40, 106, 45), (-49, 119, 41), (-52, 134, 39)], 16),
     ([(-6, 84, 42), (-30, 81, 42), (-48, 91, 34), (-57, 102, 30), (-60.5, 113, 31)], 14),
-    ([(-20, 91, 44), (-37, 101, 40), (-46, 114, 33), (-49, 128, 27), (-48, 141, 25)], 13),
-    ([(-3, 104, 48), (-1, 100, 58), (1, 92, 66), (3, 86, 69), (7, 80, 67)], 8),                                  # the front, thrown up and back
+    ([(-20, 91, 44), (-37, 101, 40), (-47, 114, 34), (-52, 128, 29), (-52.5, 141, 27)], 13),
+    ([(-3, 104, 48), (-1, 100, 57), (1, 92, 63), (4, 86, 63.5), (9, 80, 59)], 7),                                  # the front, thrown up and back
     ([(3, 94, 55), (6, 83, 53), (10, 74, 44)], 7), ([(9, 86, 42), (12, 78, 36), (15, 70, 26)], 7),
     ([(-3, 101, 48), (-5, 108, 52), (-4, 114, 49), (-3, 119, 44.5)], 12),                                        # the peak itself
     ([(10, 80, 30), (13, 74, 20), (15.5, 67, 6)], 11), ([(6, 73, 2), (7, 68, -11), (7, 64.5, -25)], 7), ([(-12, 78, 22), (-14, 70, 10), (-19, 64, -2)], 10)]
 # the front mass: broad locks thrown up from the peak, then lying back along the crown. Heights over the hair's own surface follow in locks()
 SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
-# short points that break the outline, read off its edge: how far round (0 = front, 90 = his left), how far down, length, width, how far the tip lifts
-TICKS = [(-118, 90, 22, 9, 6), (-95, 98, 20, 9, 5), (-128, 112, 22, 9, 6), (-104, 122, 18, 8, 4), (-118, 138, 20, 8, 5), (178, 112, 24, 9, 6), (-172, 86, 22, 8, 5), (178, 139, 24, 9, 8),
-         (120, 88, 20, 9, 5), (96, 94, 18, 9, 4), (132, 108, 24, 9, 6), (112, 114, 20, 8, 4), (126, 136, 22, 9, 6)]
-
 
 def locks(edge, seed=5):
     """The loose clumps: closed, flattened horns that taper to a point."""
@@ -254,19 +265,22 @@ def locks(edge, seed=5):
         f = np.array([q for i in range(seg - 1) for j in range(8) for q in ((n0 + i * 8 + j, n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + j), (n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + (j + 1) % 8, n0 + i * 8 + 8 + j))]); g = np.array(V); c = p[(f[:, 0] - n0) // 8]
         nrm = np.cross(g[f[:, 1]] - g[f[:, 0]], g[f[:, 2]] - g[f[:, 0]]); bad = np.einsum('ij,ij->i', nrm, g[f].mean(1) - c) < 0; f[bad] = f[bad][:, ::-1]; F.extend(f.tolist()); n0 += seg * 8
     for p, w in SWEPT:
-        q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [6, 3, 1.2, -1.5]))[:, None]; horn(q, w, .2, 18)
+        q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [6, 3, 1.2, -1.5]))[:, None]; horn(q, w, .2, 18, -9)          # -9: painted with the drawn hair at that spot, so the mass reads as one
     for p, w in CLUMPS: horn(p, w)
-    for phi, y, L, w, up in TICKS:
-        L, up, w = (L * 1.6, up * 2.5, w * 1.2) if y < 126 or abs(phi) < 112 else (L * .8, 2.5, w)          # the low ones at the back stay inside his coat collar
-        a = np.radians(phi); pts = []; d = unit(np.array([np.sin(a) * 45, y - 150., np.cos(a) * 50 + 0.])); way = unit(np.array([.25 * np.sin(a), .25 + .9 * step(95, 140, y), np.minimum(0, -.9 * step(150, 90, abs(phi)))]) + [0, 0, -.15])
-        for i in range(5): t = i / 4; r = edge(d[None])[0]; pts.append(MID + d * (r + [-3.2, -1.4, .2, .4 * up, up][i])); d = unit(MID + d * r + (way - d * (way @ d)) * L / 4 - MID)
-        horn(pts, w, .2, 9, 7)
+    z = np.load(HERE / 'spikes.npz')
+    for (base, a, b, tip), w in zip(z['P'].astype(float), z['w']):          # each spike the drawings show against the sky, rooted back in the mass it leaves
+        if base[2] > 38 and tip[1] > 78: continue          # his front, where the hand-solved clumps already are
+        if base[2] < 10: g = 1.4 if tip[1] < 150 else 1.15; a, b, tip = (base + (q - base) * g for q in (a, b, tip))          # a shade longer than drawn: each is a thin blade here and only shows whole from one side
+        L = np.linalg.norm(tip - base); way = (a - base) / (np.linalg.norm(a - base) + 1e-9); root = []
+        for t in (1.7, .8): v = base - way * min(L, 14) * t * .7 - MID; r = np.linalg.norm(v); root.append(MID + v / r * min(r, edge((v / r)[None])[0] - (2.6 if t > 1 else .8)))
+        if min(hairline(np.array(root))) < 3: v = base + [0, 0, -6] - MID; root = [base * .5 + (MID + v * (1 - 2.5 / np.linalg.norm(v))) * .5]          # never rooted in bare skin
+        horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 12.), .22, 9, -9)
     return np.array(V), np.array(F), np.array(UV)
 
 
 # ---- all of it
 def build():
-    z = np.load(HERE / 'measured.npz'); Q, F0 = z['P'][:468].copy(), z['F']; iris = z['P'][468:]
+    z = np.load(HERE / 'measured.npz'); Q, F0 = fuller(z['P'][:468]), z['F']
     F0 = outward(Q, F0, MID - [0, 0, 10]); holes = [set(MOUTH)] + [set(e['ring']) for e in EYES]
     F0 = np.array([f for f in F0 if not any(set(f) <= h for h in holes)])
     # his lips are shut in every drawing: bring the two inner edges together
@@ -296,10 +310,12 @@ def build():
     N = len(allv); e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (N, N)); M.data[:] = 1; M = sp.diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M
     fix = np.linalg.norm(face[ring] - MID, axis=1); R = np.r_[fix, r]; want = R.copy(); near = np.exp(-(cKDTree(rd).query(allv)[0] / .30) ** 2)
     for _ in range(60): R = np.where(np.arange(N) < len(rd), want, (M @ R) * (.25 + .75 * near) + want * (.75 - .75 * near))
-    skull = MID + d * R[len(rd):, None]; ids = np.r_[ring, nf + np.arange(len(d))]; T = ids[T]; skin = np.concatenate([face, skull]); tri = outward(skin, np.concatenate([F2, T]), MID)
+    skull = MID + d * R[len(rd):, None]; pale = cKDTree(rd).query(d)[0]; skull = skull + (fuller(skull) - skull) * step(.0, .12, pale)[:, None]; ids = np.r_[ring, nf + np.arange(len(d))]; T = ids[T]; skin = np.concatenate([face, skull]); tri = outward(skin, np.concatenate([F2, T]), MID)
     e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (len(skin),) * 2); M.data[:] = 1; M = sp.diags(1 / np.asarray(M.sum(1)).ravel()) @ M
     soft = np.exp(-(cKDTree(face[ring]).query(skin)[0] / 8) ** 2)[:, None] * .6
     for _ in range(50): skin = skin + soft * (M @ skin - skin)          # no crease where the measured face stops
+    x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; hollow = (step(26, 34, x) * step(110, 122, y) * step(154, 142, y) * step(-6, 6, z) * .7)[:, None]
+    for _ in range(80): skin = skin + hollow * (M @ skin - skin)          # flat temples: the least dent there comes out as a hard-edged stain in stepped light
     # his beard and sideburns stand off the jaw: out to the width the outlines give
     x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; bush = step(20, 33, x) * step(150, 176, y) * step(216, 200, y) * step(-24, -8, z) * step(34, 20, z); skin = skin + (normals(skin, tri) * [1, .35, .5]) * (4. * bush)[:, None]
     skull = skin[nf:]
@@ -327,7 +343,10 @@ def build():
     for sx in (-1, 1): V, F = collar(sx); parts.append(dict(name='collar', V=V, F=F, D=zero(V)))
     edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); parts.append(dict(name='hair', V=V, F=F, uv=uv, D=zero(V)))
     for p in parts:                      # his lids hang low in every drawing: that is his rest, not wide open
-        b = p['D']['blink']; p['V'] = p['V'] + LIDS * b; p['D']['blink'] = b * (1 - LIDS)
+        b = p['D']['blink']; p['V'] = p['V'] + LIDS * b; b = p['D']['blink'] = b * (1 - LIDS); p['U'] = p['V']          # U: where the paint is put on
+    for p in parts:
+        if p['name'] in ('skin', 'lid', 'mouth'):
+            p['V'], shut = settle(p['V'], p['D']); p['D']['blink'] = p['D']['blink'] * (1 - shut)[:, None]
     return parts, balls
 
 

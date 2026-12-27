@@ -6,14 +6,18 @@ Thomas's head as real geometry with a rig, made from the drawings in `reference/
                                   window.sculpt.on = false puts the drawn head back
                                   window.sculpt.w = { jaw: 1, browDown: .8 } moves it; window.sculpt.look = [.4, 0] turns the eyes
 
-- `measure.py` solves his face in 3D from the drawings (results are saved here, no need to rerun). `outline.npz` is how far the hair stands out, from the outlines of all 60 drawings
-- `sculpt.py` builds the skin, ears, eyes, teeth, neck, shirt collar and hair, and the moves: jaw, blink, browUp, browDown, smile, frown, wide, snarl
+- `measure.py` solves his face in 3D from the drawings (results are saved here, no need to rerun). `cameras.npz` holds the five solved cameras
+- `outline.py` reads his hair's outline off 43 frames of the turning clip: how full the mass is and every spike that breaks it (saved in `spikes.npz`, no need to rerun)
+- `sculpt.py`: `fuller` brings brow, cheeks and beard out to the drawn outline before painting; `settle` lowers the brow, broadens the nose and drops the lids after it, taking the paint along. The rest builds the skin, ears, eyes, teeth, neck, shirt collar and hair, and the moves: jaw, blink, browUp, browDown, smile, frown, wide, snarl
 - `paint.py` paints it from five frames of `Thomas turning clip.mp4`, and from `Thomas full body.jpg` below the chin, and packs it
 - `try_on.py` patches a copy of `page/`, and paints the drawing's throat inside that copy's open shirt. The full-body drawing has a necktie; it is left out, because the book gives him a shirt and a collar and no tie. It fails loudly if `app.js` has changed under it
 
-Hair: the mass is his drawn hair laid on a solid. The loose clumps in `CLUMPS` were marked by hand in two or three drawings and solved into 3D (they agree to about 2.5 units).
+Hair: the mass is his drawn hair laid on a solid. The big front clumps in `CLUMPS` were marked by hand in two or three drawings and solved into 3D (they agree to about 2.5 units). The spikes come from `outline.py`; how deep each sits is worked out, not seen.
+Light on him falls in flat steps with hard edges (in `try_on.py`'s shader), and skin that turns away gets a bold dark edge.
+`blender/` is another go at the hair, made in Blender. It is not used: its outline was further from the drawings in both profiles and from behind.
 
+Pushed past the drawing on purpose, from Skylar's notes: brow a little lower, nose about 13% wider at the wings with a bent bridge, lids lower and uneven, back spikes up to 40% longer.
 Guessed: teeth, mouth lining, eye color, the shape under his hair and collar, how the front locks lie on the crown, the right ear and right temple (the left ones mirrored).
 Fitted to Thomas's body and collar on `skylar/project-thread-md0ye8` (PR 3, 9f6bc30). Pass that branch's `page/` as PAGE to see it.
-Weight: about 37,000 triangles, 700 KB to download (610 KB on phones) against 900 KB for the drawings, lids and moods it would replace. Never tried on a real phone. At phone size without a graphics chip, a frame takes about 12% longer than with the drawn head, and about 50% longer while the face moves.
-Wrong or unfinished: the front tuft is still busier than the drawing's; the back of his hair is rounder and plainer.
+Weight: about 44,000 triangles, 765 KB to download (680 KB on phones) against 900 KB for the drawings, lids and moods it would replace. Never tried on a real phone. At phone size without a graphics chip, a frame takes about 11% longer than with the drawn head, 12% while the face moves.
+Wrong or unfinished: a front curl still reads a little like a horn from his right; the spikes on the crown look like separate thorns up close; the back of his hair is plain and the forge leaves it nearly black; close up the camera makes his face narrower than the drawing does.
