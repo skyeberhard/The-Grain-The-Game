@@ -82,7 +82,7 @@ def flat(pic, pos, on):
     x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]; a = np.clip(pic, 0, 255).astype(np.uint8); base = a
     for _ in range(3): base = cv2.bilateralFilter(base, 9, 26, 7)
     base = base.astype(np.float32); lum = base @ np.array([.3, .59, .11], np.float32); l = cv2.GaussianBlur(lum, (0, 0), 1.5) / 30; g = np.floor(l); step_ = (g + S.step(.44, .56, l - g)) * 30; k = (on * S.step(62, 80, lum) * S.step(206, 198, y) * S.step(134, 142, y) * .85)[..., None]; out = pic * (1 - k) + (base * (step_ / np.maximum(lum, 1))[..., None] + (pic - base)) * k
-    jaw = np.interp(x, [14, 24, 32, 42], [213, 203, 184, 164]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(32.5, 36.5, x) * S.step(134, 144, y) * S.step(206, 196, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; return out * (1 - m) + thick * m
+    jaw = np.interp(x, [14, 24, 32, 42], [211, 200, 181, 162]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(32.5, 36.5, x) * S.step(134, 144, y) * S.step(206, 196, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; return out * (1 - m) + thick * m
 
 
 def brow(pic, pos, on):

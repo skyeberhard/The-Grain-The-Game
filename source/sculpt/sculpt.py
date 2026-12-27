@@ -64,10 +64,10 @@ def forehead(P):
 def fuller(P):
     """His outline in the drawings stands further out than the measured points do: a shelf of brow, and a deeper, rounder beard. His two drawn profiles disagree; this follows his right one (frame 196), the heavier."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; o = np.zeros_like(P); face = step(8, 30, z)
-    o[:, 2] += 10.2 * np.exp(-((y - 143.8) / np.where(y < 143.8, 11., 4.4)) ** 2) * step(50, 20, x) * face          # the shelf, hard underneath
-    o[:, 2] += forehead(P) + step(13, 4, x) * step(36, 46, z) * (4.0 * np.exp(-((y - 150) / 3.6) ** 2) + 4.2 * np.exp(-((y - 157) / 7) ** 2) + 5.2 * np.exp(-((y - 167.5) / 7.5) ** 2))          # forehead, and a nose that isn't dished
+    o[:, 2] += 12.0 * np.exp(-((y - 143.8) / np.where(y < 143.8, 14., 4.4)) ** 2) * step(42, 9, x) * face          # the shelf, hard underneath
+    o[:, 2] += forehead(P) + step(13, 4, x) * step(36, 46, z) * (4.4 * np.exp(-((y - 150) / 3.6) ** 2) + 5.0 * np.exp(-((y - 157) / 7) ** 2) + 6.9 * np.exp(-((y - 167.5) / 7.5) ** 2))          # forehead, and a nose that isn't dished
     o[:, 2] -= 2.6 * np.exp(-((x - 18.5) / 8) ** 2 - ((y - 154) / 6) ** 2) * face          # the eye sits deep under it
-    chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 3.0 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) - 2.4 * np.exp(-((y - 194) / 3.6) ** 2) * step(20, 8, x) * step(24, 36, z); o[:, 1] += 5.4 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
+    chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 1.9 * np.exp(-((y - 204) / 6.5) ** 2) * step(24, 6, x) * step(0, 24, z) + 1.6 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) - 1.0 * np.exp(-((y - 194) / 3.6) ** 2) * step(20, 8, x) * step(24, 36, z); o[:, 1] += 2.8 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
     side = np.exp(-((y - 184) / 21) ** 2) * step(14, 30, x) * step(-26, -8, z) * step(218, 206, y); o[:, 0] += np.sign(P[:, 0]) * 5.2 * side; o[:, 2] += 3.0 * side * face          # cheek and jaw
     return P + o
 
@@ -84,6 +84,16 @@ CLOSE = 610.                                # the page is walked up to: about ho
 def closeup(P, wide=.55, tall=.9):
     """The drawings are flat, as if seen from far off. The page's eye stands a step away, which shrinks whatever lies further back than his face: sideburns, jaw, ears and crown. Give that back: all of the crown's height, and half the width, which is where his jaw measures as wide as drawn."""
     x, y, z = P.T; g = np.clip(44 - z, 0, 72) / CLOSE; o = P.copy(); o[:, 0] = x * (1 + wide * g * step(236, 204, y)); o[:, 1] = y - np.clip(128 - y, 0, None) * tall * g; return o
+
+
+def spread(P):
+    """His eyes a little wider apart, from Skylar's notes. Sideways only: they stay as deep under the brow."""
+    x, y, z = P.T; o = P.copy(); o[:, 0] += 1.3 * np.tanh(x / 8) * np.exp(-((y - 150) / 9) ** 2) * step(42, 30, np.abs(x)) * step(6, 24, z); return o
+
+
+def topheavy(P):
+    """The hair is drawn wider and higher than the jaw under it. Only the hair moves; it eases out above the ears."""
+    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .055 * g; o[:, 1] -= 4.5 * step(112, 74, y) * step(48, 18, z); o[:, 2] -= 2.6 * g * step(0, -36, z); return o
 
 
 def outward(P, F, mid):
@@ -371,6 +381,9 @@ def build():
     for p in parts:
         if p['name'] in ('skin', 'lid', 'mouth'):
             p['V'], shut = settle(p['V'], p['D']); p['D']['blink'] = p['D']['blink'] * (1 - shut)[:, None]
+        if p['name'] in ('skin', 'lid'): p['V'] = spread(p['V'])
+        if p['name'][:3] == 'eye': b = balls[int(p['name'][3])][0]; way = spread(b[None] + [0, 0, 12])[0] - b - [0, 0, 12]; p['V'] = p['V'] + way; b += way          # the whole ball goes, and the point it turns about
+        if p['name'] in ('cap', 'hair'): p['V'] = topheavy(p['V'])
         if p['name'] not in ('shirt', 'collar'): p['V'] = closeup(p['V'])
     return parts, balls
 
