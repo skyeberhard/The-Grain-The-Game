@@ -82,7 +82,7 @@ def flat(pic, pos, on):
     x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]; a = np.clip(pic, 0, 255).astype(np.uint8); base = a
     for _ in range(3): base = cv2.bilateralFilter(base, 9, 26, 7)
     base = base.astype(np.float32); lum = base @ np.array([.3, .59, .11], np.float32); l = cv2.GaussianBlur(lum, (0, 0), 1.5) / 30; g = np.floor(l); step_ = (g + S.step(.44, .56, l - g)) * 30; k = (on * S.step(62, 80, lum) * S.step(206, 198, y) * S.step(134, 142, y) * .85)[..., None]; out = pic * (1 - k) + (base * (step_ / np.maximum(lum, 1))[..., None] + (pic - base)) * k
-    jaw = np.interp(x, [16, 26, 34, 42], [208, 200, 188, 176]); m = on * np.maximum(S.step(-4, 4, y - jaw) * S.step(16, 25, x), S.step(35, 39, x) * S.step(136, 146, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2)[..., None]; return out * (1 - m) + thick * m
+    jaw = np.interp(x, [14, 24, 32, 42], [207, 197, 184, 170]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(34, 38, x) * S.step(136, 146, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; return out * (1 - m) + thick * m
 
 
 def brow(pic, pos, on):
@@ -93,7 +93,7 @@ def brow(pic, pos, on):
     strand = zone & ((soft < 176) & (y < 131) | (y < line + 3)); strand = cv2.dilate(strand.astype(np.uint8), np.ones((7, 7))) & zone; skin = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), strand, 5, cv2.INPAINT_TELEA).astype(np.float32); s = cv2.GaussianBlur(strand.astype(np.float32), (0, 0), 2)[..., None]; skin = skin * (1 - s) + cv2.GaussianBlur(skin, (0, 0), 5) * s; hair = np.where((lum < 75)[..., None], pic, np.array([22, 21, 26.]))
     e = (S.step(.35, -.35, y - line) * S.step(37, 35, a))[..., None]; clear = (zone * S.step(37, 34, a) * S.step(134, 128, y))[..., None]; pic = pic * (1 - clear) + skin * clear; pic = np.where((zone & (y < line + .4))[..., None], pic * (1 - e) + hair * e, pic)
     shade = on & (phi < -18 - 1.1 * (y - 97)) & (phi > -66) & (y < 124); pic[shade] *= (.66, .62, .62)          # under the sweep
-    neck = on & (np.abs(x) > 26) & (y > 170) & (z < -8) & (z > -44); pic[neck] *= .68                    # behind the beard, inside the collar
+    neck = on & (z < -8) & (y > 158) & ~((np.abs(x) < 20) & (z > -20)); fringe = -31 + 9 * (np.abs((y * .16 + np.abs(x) * .05) % 1 - .5) - .25) + .12 * (y - 170); pic[neck] = np.where((z < fringe)[..., None], np.array([26, 24, 29.]), np.array([112, 82, 67.]))[neck]          # behind the beard: shaded neck, with the ragged edge of his hair over it
     tip = cv2.GaussianBlur(cv2.ellipse(np.zeros((D, D), np.float32), (604, 650), (44, 30), 0, 0, 360, 1, -1), (0, 0), 5)[..., None]; pic = pic * (1 - tip) + pic[:, ::-1] * tip          # the tip of a drawn lock left on his right temple
     crown = on & (S.hairline(pos.reshape(-1, 3)).reshape(D, D) > 6) & (a < 60) & (y < 104); pic[crown] = np.minimum(pic[crown], (37, 34, 38))
     m = np.zeros((D, D), np.uint8); cv2.circle(m, (757, 859), 10, 1, -1); pic = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), m, 5, cv2.INPAINT_TELEA).astype(np.float32)          # a lit speck inside the nostril
@@ -195,7 +195,7 @@ def throat_art(p, sheet):
     """Neck base and shirt collar, straight from the full-body drawing. What faces away from us takes the cloth at the drawing's edge."""
     x0, y0, w, h = BIB; X = np.stack(np.meshgrid(np.linspace(-56, 48, w), np.linspace(196, 266, h)), -1).reshape(-1, 2)
     if not sheet[y0 + 5, x0 + 5].any(): px, a = front(np.c_[X, X[:, 0] * 0]); sheet[y0:y0 + h, x0:x0 + w] = untied(X, warm(pick(a, px.astype(np.float32)))).reshape(h, w, 3)
-    V = p['V']; t = np.stack([x0 + (V[:, 0] + 56) / 104 * (w - 1), y0 + (V[:, 1] - 196) / 70 * (h - 1)], 1); back = S.step(14, 2, V[:, 2]); side = np.where(V[:, 0] > 0, 38., -46.); x = np.clip(V[:, 0] * (1 - back) + side * back, -46, 38); t[:, 0] = x0 + (x + 56) / 104 * (w - 1); return t
+    V = p['V']; t = np.stack([x0 + (V[:, 0] + 56) / 104 * (w - 1), y0 + (V[:, 1] - 196) / 70 * (h - 1)], 1); back = S.step(14, 2, V[:, 2]); side = np.where(V[:, 0] > 0, 38., -46.); x = np.clip(V[:, 0] * (1 - back) + side * back, -46, 38); t[:, 0] = x0 + (x + 56) / 104 * (w - 1); sheet[y0 + h - 12:y0 + h, x0:x0 + 12] = (30, 29, 34); t[V[:, 2] < -4] = (x0 + 6, y0 + h - 6); return t          # round the back it is plain dark shirt
 
 
 _ears = {}
