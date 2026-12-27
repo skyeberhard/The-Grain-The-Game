@@ -82,7 +82,7 @@ def flat(pic, pos, on):
     x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]; a = np.clip(pic, 0, 255).astype(np.uint8); base = a
     for _ in range(3): base = cv2.bilateralFilter(base, 9, 26, 7)
     base = base.astype(np.float32); lum = base @ np.array([.3, .59, .11], np.float32); l = cv2.GaussianBlur(lum, (0, 0), 1.5) / 30; g = np.floor(l); step_ = (g + S.step(.44, .56, l - g)) * 30; k = (on * S.step(62, 80, lum) * S.step(206, 198, y) * S.step(134, 142, y) * .85)[..., None]; out = pic * (1 - k) + (base * (step_ / np.maximum(lum, 1))[..., None] + (pic - base)) * k
-    jaw = np.interp(x, [14, 24, 32, 42], [207, 197, 184, 170]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(34, 38, x) * S.step(136, 146, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; return out * (1 - m) + thick * m
+    jaw = np.interp(x, [14, 24, 32, 42], [206, 195, 181, 165]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(32.5, 36.5, x) * S.step(134, 144, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; return out * (1 - m) + thick * m
 
 
 def brow(pic, pos, on):
@@ -157,7 +157,7 @@ def strip():
 def main(out):
     parts, balls = S.build(); Q = S.fuller(np.load(HERE / 'measured.npz')['P'][:468]); sk = parts[0]; NS = S.normals(sk['U'], sk['F']); pic = None
     for k, r in skin_art(sk['U'], NS, sk['F'], Q, parts): pic = r if k == 'done' else pic
-    sheet = np.zeros((H, W, 3), np.float32); sheet[:D, :D] = pic; sheet[:D, D:] = strip(); hc = [q for q in parts if q['name'] == 'cap'][0]; sheet[D:D + C, :C] = hair_art(hc['V'], hc['F']); sheet[D:D + EASE[2], C:C + EASE[2]] = eased(pic); V, F, M, n = [], [], {k: [] for k in S.SHAPES}, 0
+    sheet = np.zeros((H, W, 3), np.float32); sheet[:D, :D] = pic; sheet[:D, D:] = strip(); hc = [q for q in parts if q['name'] == 'cap'][0]; sheet[D:D + C, :C] = hair_art(hc['U'], hc['F']); sheet[D:D + EASE[2], C:C + EASE[2]] = eased(pic); V, F, M, n = [], [], {k: [] for k in S.SHAPES}, 0
     for p in parts:
         N = S.normals(p['V'], p['F']); name = p['name']; uv = p.get('uv')
         if name == 'skin': t = disc(p['U'])
@@ -167,8 +167,8 @@ def main(out):
         elif name[:3] == 'eye': t = np.stack([D + 192 + uv[:, 0] * 192 / .62 * 1., 960 + uv[:, 1] * 192 / .62], 1)
         elif name == 'teeth': t = np.stack([D + 6 + uv[:, 0] * 372, 1166 + uv[:, 1] * 188], 1)
         elif name in ('shirt', 'collar'): t = throat_art(p, sheet)
-        elif name == 'cap': t = disc(p['V'], C) + [0, D]
-        elif name == 'hair': t = np.where(uv[:, :1] < -.5, disc(p['V'], C) + [0, D], np.stack([D + uv[:, 0] * 512, uv[:, 1] * 766], 1))
+        elif name == 'cap': t = disc(p['U'], C) + [0, D]
+        elif name == 'hair': t = np.where(uv[:, :1] < -.5, disc(p['U'], C) + [0, D], np.stack([D + uv[:, 0] * 512, uv[:, 1] * 766], 1))
         if t is None: t = ear_art(p, sheet, S.unit(N)); 
         # hold: how much a point goes with the chest instead of the head
         kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name in ('hair', 'cap') else 4 if name in ('shirt', 'collar') else 0; hold = np.ones(len(N)) if kind == 4 else S.step(206, 236, p['V'][:, 1]) * (p['V'][:, 1] > 206) if name == 'skin' else np.zeros(len(N)); V.append(np.c_[p['V'], t / [W, H], N, kind * 100 + np.round(hold * 90)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
@@ -201,7 +201,7 @@ def throat_art(p, sheet):
 _ears = {}
 def ear_art(p, sheet, N):
     """Each ear gets its own patch, lifted from his left profile, where nothing covers it."""
-    sx = 1 if p['V'][:, 0].mean() > 0 else -1; k = '64'; cams = np.load(HERE / 'cameras.npz'); art = _ears.setdefault('f', frames()); q = np.load(HERE / 'measured.npz')['P'][:468]; pf = camera(cams['248'], q)[0].astype(int); img = grade(art[k], art['248'][pf[:, 1], pf[:, 0]]); px = camera(cams[k], p['V'] * [sx, 1, 1])[0]; A = 36; px[8 * A:] = np.tile(px[7 * A:8 * A], (len(px) // A - 8, 1)); lo, hi = px.min(0) - 4, px.max(0) + 4; cut = img[int(lo[1]):int(hi[1]) + 1, int(lo[0]):int(hi[0]) + 1]; h, w = cut.shape[:2]; f = min(122 / w, 370 / h); cut = cv2.resize(cut, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC); x0 = D + 388; y0 = 772 + (0 if sx > 0 else 384); sheet[y0:y0 + cut.shape[0], x0:x0 + cut.shape[1]] = cut * (.80, .75, .73); sheet[1400:1430, D + 400:D + 430] = (120, 86, 70); t = (px - np.floor(lo)) * f + [x0, y0]; t[9 * A:] = [D + 415, 1415]; return t
+    sx = 1 if p['V'][:, 0].mean() > 0 else -1; k = '64'; cams = np.load(HERE / 'cameras.npz'); art = _ears.setdefault('f', frames()); q = np.load(HERE / 'measured.npz')['P'][:468]; pf = camera(cams['248'], q)[0].astype(int); img = grade(art[k], art['248'][pf[:, 1], pf[:, 0]]); px = camera(cams[k], p['U'] * [sx, 1, 1])[0]; A = 36; px[8 * A:] = np.tile(px[7 * A:8 * A], (len(px) // A - 8, 1)); lo, hi = px.min(0) - 4, px.max(0) + 4; cut = img[int(lo[1]):int(hi[1]) + 1, int(lo[0]):int(hi[0]) + 1]; h, w = cut.shape[:2]; f = min(122 / w, 370 / h); cut = cv2.resize(cut, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC); x0 = D + 388; y0 = 772 + (0 if sx > 0 else 384); sheet[y0:y0 + cut.shape[0], x0:x0 + cut.shape[1]] = cut * (.80, .75, .73); sheet[1400:1430, D + 400:D + 430] = (120, 86, 70); t = (px - np.floor(lo)) * f + [x0, y0]; t[9 * A:] = [D + 415, 1415]; return t
 
 
 if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else HERE / 'out')
