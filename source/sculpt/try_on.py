@@ -17,7 +17,7 @@ void main(){ int j = bone * 3; float hold = fract(m) / .9; vec4 v = vec4(p, 1.),
   `${V}
 in vec2 uv; in vec3 nn, rest, ww; flat in float made; uniform vec3 eye; uniform sampler2D tex; uniform float t, dusk; uniform vec2 ease; uniform vec4 sq; uniform vec2 to; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;
-void main(){ vec3 c = texture(tex, uv).rgb; vec2 q = uv - sq.xy; float soft = made > 1.5 && made < 2.5 ? mix(ease.y, ease.x, smoothstep(158., 172., rest.y)) : 0.; if (soft > 0. && q.x > 0. && q.y > 0. && q.x < sq.z && q.y < sq.w) c = mix(c, texture(tex, to + q).rgb, soft); float mk = made; if (made > 3.5) { float hi = max(c.r, max(c.g, c.b)); mk = (hi - min(c.r, min(c.g, c.b))) / max(hi, .01) > .22 && hi > .40 ? 2. : 0.; } vec3 k = normalize(nn); float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); sh = shade(ww + k * .012, k); o = vec4(min(person(c, ww, k, eye, rest, mk, fl, t), 1.), 1.); n = vec4(.5, .5, 1., (made > 3.5 ? 200. : 212.) / 255.); }`],
+void main(){ vec3 c = texture(tex, uv).rgb; vec2 q = uv - sq.xy; float soft = made > 1.5 && made < 2.5 ? mix(ease.y, ease.x, smoothstep(158., 172., rest.y)) : 0.; if (soft > 0. && q.x > 0. && q.y > 0. && q.x < sq.z && q.y < sq.w) c = mix(c, texture(tex, to + q).rgb, soft); float mk = made; if (made > 3.5) { float hi = max(c.r, max(c.g, c.b)); mk = (hi - min(c.r, min(c.g, c.b))) / max(hi, .01) > .22 && hi > .40 ? 2. : 0.; } vec3 k = normalize(nn); float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); { vec3 a = normalize(cross(k, vec3(.3, .2, .9))), b = cross(k, a), q = ww + k * .012; float u = 0.; for (int i = 0; i < ${matchMedia('(pointer: coarse)').matches ? 4 : 8}; i++) { float g = float(i) * ${matchMedia('(pointer: coarse)').matches ? 1.5708 : .7854}, r = ${matchMedia('(pointer: coarse)').matches ? '.009' : 'i % 2 == 0 ? .005 : .011'}; u += shade(q + (a * cos(g) + b * sin(g)) * r, k); } sh = smoothstep(.32, .68, u * ${matchMedia('(pointer: coarse)').matches ? .25 : .125}); } o = vec4(min(person(c, ww, k, eye, rest, mk, fl, t), 1.), 1.); n = vec4(.5, .5, 1., (made > 3.5 ? 200. : 212.) / 255.); }`],
 """
 
 SHADOW = SHADER.replace("  sculpt: [", "  sculptShadow: [").split("`,\n  `")[0] + "`, `${V}\nvoid main(){}`],\n"          # the same shape, seen from the light
@@ -51,16 +51,16 @@ def swap(s, old, new):
     assert s.count(old) == 1, (s.count(old), old[:70]); return s.replace(old, new)
 
 
-def scarf(out):
-    """The scarf and shirt from his full-body drawing, painted onto the copy's body between the coat's edges. The body it came with has them missing."""
+def throat(out):
+    """His body's own open shirt has flat skin in it. Paint the drawing's throat there, so it runs on from the neck. The shirt front stays as it is."""
     m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); raw = (out / 'thomas.bin').read_bytes(); v = np.frombuffer(raw, kind, m['verts']); s, n = m['range']['trunk']; F = np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3); P = v['p'][:, :3] / 16.
     pic = np.array(Image.open(out / 'thomas-skin.webp').convert('RGB')).astype(np.float32); h, w = pic.shape[:2]; uv = v['t'] / 65535. * [w, h]; F = F[(P[F][..., 2].mean(1) > 5) & (P[F][..., 1].max(1) > 225) & (P[F][..., 1].min(1) < 480) & (np.abs(P[F][..., 0] + 4).min(1) < 50)]
-    g, Z = paint.raster(uv, F, np.c_[P, P[:, 2]], w, h); on = Z > -1e8; X = g[on][:, :3]; px, a = paint.front(X); new = paint.warm(paint.pick(a, px.astype(np.float32))); x, y = X[:, 0] + 4.5, X[:, 1]; edge = np.interp(y, [236, 262, 300, 470], [46, 42.5, 42, 42]); k = (S.step(edge, edge - 2.5, np.abs(x)) * S.step(470, 462, y))[:, None]; pic[on] = pic[on] * (1 - k) + new * k
+    g, Z = paint.raster(uv, F, np.c_[P, P[:, 2]], w, h); on = Z > -1e8; X = g[on][:, :3]; px, a = paint.front(X); new = paint.warm(paint.pick(a, px.astype(np.float32))); x, y = X[:, 0] + 4.5, X[:, 1]; edge = np.interp(y, [236, 246, 264], [21, 17, 0]); k = (S.step(edge + .6, edge - .6, np.abs(x)) * S.step(265, 263, y))[:, None]; pic[on] = pic[on] * (1 - k) + new * k
     Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
 
 
 def main(out, page=PAGE):
-    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); scarf(out); s = (out / 'app.js').read_text()
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); throat(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + '/* ---- drawing a frame ---- */')
     s = swap(s, 'for (const p of cast) if (p.body) drawBody(p, vp, eye, t);', 'for (const p of cast) if (p.body) { drawBody(p, vp, eye, t); if (sculpt.on && p === sculpt.p) drawSculpt(p, vp, eye, t); }')

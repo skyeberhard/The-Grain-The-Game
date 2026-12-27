@@ -238,17 +238,17 @@ CLUMPS = [
 SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
 # short points that break the outline, read off its edge: how far round (0 = front, 90 = his left), how far down, length, width, how far the tip lifts
-TICKS = [(-150, 84, 22, 9, 6), (-118, 90, 22, 9, 6), (-95, 98, 20, 9, 5), (-128, 112, 22, 9, 6), (-104, 122, 18, 8, 4), (-160, 104, 22, 9, 5), (-146, 128, 24, 9, 7), (-118, 138, 20, 8, 5), (178, 118, 24, 9, 7), (-172, 142, 24, 9, 8), (-140, 152, 20, 8, 6),
-         (150, 84, 22, 9, 5), (120, 88, 20, 9, 5), (96, 94, 18, 9, 4), (140, 108, 24, 9, 6), (112, 114, 20, 8, 4), (160, 130, 24, 9, 9), (134, 132, 22, 9, 6), (150, 150, 22, 9, 8), (126, 152, 18, 8, 5), (172, 160, 20, 9, 6), (-166, 162, 20, 9, 6)]
+TICKS = [(-118, 90, 22, 9, 6), (-95, 98, 20, 9, 5), (-128, 112, 22, 9, 6), (-104, 122, 18, 8, 4), (-118, 138, 20, 8, 5), (178, 112, 24, 9, 6), (-172, 86, 22, 8, 5), (178, 139, 24, 9, 8),
+         (120, 88, 20, 9, 5), (96, 94, 18, 9, 4), (132, 108, 24, 9, 6), (112, 114, 20, 8, 4), (126, 136, 22, 9, 6)]
 
 
 def locks(edge, seed=5):
     """The loose clumps: closed, flattened horns that taper to a point."""
     rng = np.random.default_rng(seed); V, F, UV = [], [], []; n0 = 0
-    def horn(pts, width, thick=.24, seg=14):
+    def horn(pts, width, thick=.24, seg=14, tone=None):
         nonlocal n0
         pts = np.array(pts, float); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; t = np.linspace(0, 1, seg); p = CubicSpline(k / k[-1], pts)(t); tan = unit(np.gradient(p, axis=0)); nor = unit(p - np.array([0, 128., -6])); side = unit(np.cross(tan, nor)); nor = np.cross(side, tan); nor *= np.sign(np.einsum('ij,ij->i', nor, p - [0, 128., -6]))[:, None]
-        w = width * np.interp(t, [0, .25, .6, .85, 1], [.8, 1, .84, .42, .02]); tone = rng.integers(0, 8); a = np.arange(8) * np.pi / 4; u = np.array([1, .75, .5, .25, 0, .25, .5, .75])
+        w = width * np.interp(t, [0, .25, .6, .85, 1], [.8, 1, .84, .42, .02]); tone = rng.integers(0, 7) if tone is None else tone; a = np.arange(8) * np.pi / 4; u = np.array([1, .75, .5, .25, 0, .25, .5, .75])
         for i in range(seg):
             for j in range(8): V.append(p[i] + side[i] * w[i] * .5 * np.cos(a[j]) + nor[i] * w[i] * thick * np.sin(a[j]) * (1 if a[j] < np.pi else .6)); UV.append([(tone + u[j] * .94 + .03) / 8, .02 + .96 * t[i]])
         f = np.array([q for i in range(seg - 1) for j in range(8) for q in ((n0 + i * 8 + j, n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + j), (n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + (j + 1) % 8, n0 + i * 8 + 8 + j))]); g = np.array(V); c = p[(f[:, 0] - n0) // 8]
@@ -257,10 +257,10 @@ def locks(edge, seed=5):
         q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [6, 3, 1.2, -1.5]))[:, None]; horn(q, w, .2, 18)
     for p, w in CLUMPS: horn(p, w)
     for phi, y, L, w, up in TICKS:
-        L, up = (L * 1.25, up * 1.7) if y < 126 or abs(phi) < 112 else (L * .8, 2.5)          # the low ones at the back stay inside his coat collar
+        L, up, w = (L * 1.6, up * 2.5, w * 1.2) if y < 126 or abs(phi) < 112 else (L * .8, 2.5, w)          # the low ones at the back stay inside his coat collar
         a = np.radians(phi); pts = []; d = unit(np.array([np.sin(a) * 45, y - 150., np.cos(a) * 50 + 0.])); way = unit(np.array([.25 * np.sin(a), .25 + .9 * step(95, 140, y), np.minimum(0, -.9 * step(150, 90, abs(phi)))]) + [0, 0, -.15])
         for i in range(5): t = i / 4; r = edge(d[None])[0]; pts.append(MID + d * (r + [-3.2, -1.4, .2, .4 * up, up][i])); d = unit(MID + d * r + (way - d * (way @ d)) * L / 4 - MID)
-        horn(pts, w, .2, 9)
+        horn(pts, w, .2, 9, 7)
     return np.array(V), np.array(F), np.array(UV)
 
 
