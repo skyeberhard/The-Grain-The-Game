@@ -16,4 +16,4 @@ Hair: the mass is his drawn hair laid on a solid. The loose clumps in `CLUMPS` w
 Guessed: teeth, mouth lining, eye color, the shape under his hair and collar, how the front locks lie on the crown, the right ear and right temple (the left ones mirrored).
 Fitted to Thomas's body and collar on `skylar/project-thread-md0ye8` (PR 3, 9f6bc30). Pass that branch's `page/` as PAGE to see it.
 Weight: about 37,000 triangles, 700 KB to download (610 KB on phones) against 900 KB for the drawings, lids and moods it would replace. Never tried on a real phone. At phone size without a graphics chip, a frame takes about 12% longer than with the drawn head, and about 50% longer while the face moves.
-Wrong or unfinished: the front tuft is still busier than the drawing's; the back of his hair is rounder and plainer; his half smile looks smug; seams show inside the mouth corners when he shouts.
+Wrong or unfinished: the front tuft is still busier than the drawing's; the back of his hair is rounder and plainer.

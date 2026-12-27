@@ -91,7 +91,7 @@ def reach(d):
 def jaw_weight(P, lips=None):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; a = np.degrees(np.arctan2(y - 160, z + 12)); m = np.interp(x, [0, 9, 15, 30], [26.4, 27.2, 29.8, 31]); s = np.interp(x, [0, 9, 15, 30, 42], [.9, 1.8, 6, 12, 16])
     w = step(m - s, m + s, a) * step(-26, 14, z) * step(258, 216, y - .35 * z + 8)
-    if lips is not None: mid = (x < 11.5) & (y > 178) & (y < 200) & (z > 30); w[mid] = (y[mid] > 185.8) * 1.; w[UP] = 0; w[LOW] = 1; w[[78, 308]] = .42
+    if lips is not None: mid = (x < 11.5) & (y > 178) & (y < 200) & (z > 30); w[mid] = (y[mid] > 185.8) * 1.; w[UP] = [.17, .05, 0, 0, 0, 0, 0, .05, .17]; w[LOW] = [.70, .90, .98, 1, 1, 1, .98, .90, .70]; w[[78, 308]] = .42
     return w
 
 
@@ -113,7 +113,7 @@ def shapes(P, Q, balls, coarse):
     up = np.r_[UP, 185, 40, 39, 37, 0, 267, 269, 270, 409]
     for c, sx in ((61, -1), (291, 1)):
         w = near([c], 11, 10); o = near([c, 206 if sx < 0 else 426], 10, 13)
-        D['smile'] += near([c, 202 if sx < 0 else 422], 9, 8)[:, None] * [sx * 4.4, -7.2, -1.6] + (o * .5)[:, None] * [sx * .6, -3.4, 2.2]; D['frown'] += w[:, None] * [sx * .6, 4.2, -.4]; D['wide'] += w[:, None] * [sx * 5, 0, -2.2]
+        D['smile'] += near([c, 202 if sx < 0 else 422], 12, 10)[:, None] * [sx * 4.0, -5.4, -1.8] + (o * .5)[:, None] * [sx * .6, -3.4, 2.2]; D['frown'] += w[:, None] * [sx * .6, 4.2, -.4]; D['wide'] += w[:, None] * [sx * 5, 0, -2.2]
         n = 129 if sx < 0 else 358; D['snarl'] += near([n], 8, 9)[:, None] * [sx * 1.2, -3.2, .8]
     D['snarl'] += near(list(up), 5, 4)[:, None] * [0, -3.4, .9] * (1 - jaw_weight(P, coarse or None))[:, None]
     if coarse:
