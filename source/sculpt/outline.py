@@ -29,13 +29,13 @@ def cut(img):
 def main():
     parts = [p for p in S.build()[0] if p['name'] in ('skin', 'ear', 'cap')]; cap = parts[-1]['V']; clip = cv2.VideoCapture(str(P.ROOT / 'reference/Thomas turning clip.mp4')); cam = track(); found, cams = [], {}
     a, b = np.meshgrid(np.linspace(0, np.pi, 181), np.linspace(-np.pi, np.pi, 361), indexing='ij'); d = np.stack([np.sin(a) * np.sin(b), -np.cos(a), np.sin(a) * np.cos(b)], -1).reshape(-1, 3); T = np.arange(30, 112, .5); out = np.zeros((len(d), len(T)), np.int16)
-    for f in range(28, 249, 5):
+    for f in sorted({*range(28, 249, 5), *SOLVED}):
         clip.set(1, f); him, bulk = cut(clip.read()[1][..., ::-1]); s = cam(f); px = P.camera(s, cap)[0]; m = np.zeros_like(him); y1 = int(min(px[:, 1].max() - 40, 230))
         for p in parts:
             for t in P.camera(s, p['V'])[0].astype(np.int32)[p['F'][::2]]: cv2.fillConvexPoly(m, t, 1)
-        miss, dx, dy = min(((np.roll(np.roll(m, dy, 0), dx, 1)[8:y1 + dy] != bulk[8:y1 + dy]).sum(), dx, dy) for dy in range(-24, 25, 4) for dx in range(-36, 37, 3)); s[4:6] += dx, dy; cams[f] = s; px, z, R = P.camera(s, cap)
-        if miss > 14000: print('frame', f, 'left out: it does not line up'); continue
-        for j, t in enumerate(T): q = np.round(P.camera(s, S.MID + d * t)[0]).astype(int); x, y = q.T; out[:, j] += (y >= 0) & ((x < 0) | (x >= him.shape[1]) | (bulk[np.clip(y, 0, him.shape[0] - 1), np.clip(x, 0, him.shape[1] - 1)] == 0))
+        miss, dx, dy = min(((np.roll(np.roll(m, dy, 0), dx, 1)[8:y1 + dy] != bulk[8:y1 + dy]).sum(), dx, dy) for dy in range(-24, 25, 4) for dx in range(-36, 37, 3)); dx, dy = (0, 0) if f in SOLVED else (dx, dy); s[4:6] += dx, dy; cams[f] = s; px, z, R = P.camera(s, cap)
+        if miss > 14000 and f not in SOLVED: print('frame', f, 'left out: it does not line up'); continue
+        for j, t in enumerate(T): q = np.round(P.camera(s, S.MID + d * t)[0]).astype(int); x, y = q.T; out[:, j] += (9 if f in SOLVED else 1) * ((y >= 0) & ((x < 0) | (x >= him.shape[1]) | (bulk[np.clip(y, 0, him.shape[0] - 1), np.clip(x, 0, him.shape[1] - 1)] == 0)))          # a solved camera is believed outright
         loose = (him > 0) & (bulk == 0); loose[int(px[:, 1].max() - 30):] = 0; lab, n = nd.label(loose); far = cv2.distanceTransform((bulk == 0).astype(np.uint8), cv2.DIST_L2, 5); mid = px.mean(0); hull = cv2.convexHull(px.astype(np.float32)); back = lambda p, z: (np.r_[(np.array(p) - s[4:6]) / s[3], z] @ R) + [0, 150, 0]
         for i in range(1, n + 1):
             yy, xx = np.nonzero(lab == i); k = far[yy, xx]; j = k.argmax(); area = len(xx); low = k < 3

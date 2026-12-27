@@ -68,13 +68,21 @@ def skin_art(P, N, F, Q, parts):
         yield k, w.max()
     out = np.zeros((D, D, 3), np.float32); c = tot / wt[:, None]; none = wt < 1e-3 ** 2.2; x, y, z = X.T
     hair, tan = np.array([37, 34, 38.]), np.array([176, 134, 112.]); nape = S.step(-18, -34, z) * S.step(180, 170, y); c[none] = (tan * .76 * (1 - nape[:, None]) + hair * nape[:, None])[none]
-    fp, fa = front(X); fc = warm(pick(fa, fp.astype(np.float32))); m = S.step(210, 216, y + .25 * np.abs(x)) * S.step(-8, 6, z); c = c * (1 - m[:, None]) + fc * m[:, None]
+    c = np.where((S.step(-24, -32, z) * S.step(196, 188, y) > .5)[:, None], hair * .8, c); fp, fa = front(X); fc = warm(pick(fa, fp.astype(np.float32))); m = S.step(210, 216, y + .25 * np.abs(x)) * S.step(-8, 6, z); c = c * (1 - m[:, None]) + fc * m[:, None]
     under = none & (np.abs(x) < 16) & (y > 160) & (y < 184) & (z > 25); c[under] = (52, 32, 28)
     out[on] = c; pos = np.zeros((D, D, 3), np.float32); pos[on] = X
-    pic = brow(np.clip(out, 0, 255), pos, on)
+    pic = flat(brow(np.clip(out, 0, 255), pos, on), pos, on)
     for _ in range(14):                                                    # bleed past the seams
         k = cv2.dilate(pic.astype(np.float32), np.ones((3, 3))); g0 = ~on; pic[g0] = k[g0]; on = cv2.dilate(on.astype(np.uint8), np.ones((3, 3))) > 0
     yield 'done', pic
+
+
+def flat(pic, pos, on):
+    """Flat color with hard edges, and a sideburn that runs unbroken into the beard. The clip's paint has soft falloff in it that the drawings don't: step it, and put the ink lines back on top."""
+    x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]; a = np.clip(pic, 0, 255).astype(np.uint8); base = a
+    for _ in range(3): base = cv2.bilateralFilter(base, 9, 26, 7)
+    base = base.astype(np.float32); lum = base @ np.array([.3, .59, .11], np.float32); l = cv2.GaussianBlur(lum, (0, 0), 1.5) / 30; g = np.floor(l); step_ = (g + S.step(.44, .56, l - g)) * 30; k = (on * S.step(62, 80, lum) * S.step(206, 198, y) * S.step(134, 142, y) * .85)[..., None]; out = pic * (1 - k) + (base * (step_ / np.maximum(lum, 1))[..., None] + (pic - base)) * k
+    jaw = np.interp(x, [16, 26, 34, 42], [208, 200, 188, 176]); m = on * np.maximum(S.step(-4, 4, y - jaw) * S.step(16, 25, x), S.step(35, 39, x) * S.step(136, 146, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2)[..., None]; return out * (1 - m) + thick * m
 
 
 def brow(pic, pos, on):
@@ -116,7 +124,8 @@ def hair_art(P, F):
         else: s = turn['cam'][list(turn['at']).index(k)]
         px, z, R = camera(s, X); f = (n @ R.T)[:, 2]; w = np.clip(f - .15, 0, 1) ** 4 * (px[:, 1] > 3) * (px[:, 0] > 3) * (px[:, 0] < 860); c = pick(img, px); lum = c @ np.array([.3, .59, .11]); sat = (c.max(1) - c.min(1)) / np.maximum(c.max(1), 1)
         w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** 2.5; tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
-    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 2.5; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([52, 52, 61.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
+    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 2.5; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = t * (1 - .8 * S.step(150, 162, X[:, 1]) * S.step(-20, -34, X[:, 2]));          # his coat collar hides the nape in every frame: plain dark hair there, not coat
+    t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([52, 52, 61.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
 
 
 def eased(pic):
@@ -140,7 +149,8 @@ def strip():
         for q in range(5): cx = rng.uniform(.14, .86); s0 = rng.uniform(-.1, .55); s1 = s0 + rng.uniform(.25, .6); on = np.abs(x[None] - cx - .05 * np.sin(Y * 3 + q)) < .030 * np.sqrt(np.clip((Y - s0) * (s1 - Y), 0, 1)) / (s1 - s0) * 2; a = np.where(on[..., None], ink, a)
         edge = (np.minimum(x, 1 - x)[None] < (.07 + .11 * S.step(.6, 1., Y)) * S.step(.10, .35, Y)) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a if t < 7 else (19, 19, 25)
     yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([132, 121, 110.]), (384, 384, 1)); e[r < .305] = (16, 13, 14); e[r < .262] = (84, 88, 86); e[(r < .262) & (yy < -.02)] = (50, 53, 54); e[r < .12] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .045] = (214, 208, 196); e[yy < -.12] *= .55; o[768:1152, :384] = e
-    t = np.tile(np.array([196, 182, 154.]), (200, 384, 1)); u = np.linspace(0, 1, 384); t[:, np.abs((u * 9) % 1 - .5) > .455] = (74, 56, 46); t[:8] *= .7; t[-96:-60] *= .72; t[-60:] = (96, 46, 42); o[1160:1360, :384] = t; o[1370:1530, :384] = (36, 16, 16); 
+    t = np.tile(np.array([188, 172, 146.]), (200, 384, 1)); u = np.linspace(0, 1, 384); t[:, np.abs((u * 9) % 1 - .5) > .47] = (96, 74, 60); t[-74:-60] = (16, 11, 12);          # one flat band with an ink edge
+    t[-60:] = (96, 46, 42); o[1160:1360, :384] = t; o[1370:1530, :384] = (36, 16, 16); 
     o[1371:1379] = (36, 16, 16); return o
 
 

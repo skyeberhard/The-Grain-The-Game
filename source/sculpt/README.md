@@ -16,8 +16,10 @@ Hair: the mass is his drawn hair laid on a solid. The big front clumps in `CLUMP
 Light on him falls in flat steps with hard edges (in `try_on.py`'s shader), and skin that turns away gets a bold dark edge.
 `blender/` is another go at the hair, made in Blender. It is not used: its outline was further from the drawings in both profiles and from behind.
 
-Pushed past the drawing on purpose, from Skylar's notes: brow a little lower, nose about 13% wider at the wings with a bent bridge, lids lower and uneven, back spikes up to 40% longer.
+Pushed past the drawing on purpose, from Skylar's notes: brow a little lower, nose about 13% wider at the wings with a bent bridge, cheeks and jaw wider than the front drawing, lids lower and uneven, spikes up to 75% longer behind, crown spikes leaning back.
+His two drawn profiles disagree by about 5 units at the brow and nose. The sculpt sits between them: within about 3 units of both from the brow down.
 Guessed: teeth, mouth lining, eye color, the shape under his hair and collar, how the front locks lie on the crown, the right ear and right temple (the left ones mirrored).
+`paint.py`'s `flat` steps the soft falloff in the clip's paint into hard edges on the cheek, under the eye and round the mouth, and thickens the sideburn into the beard.
 Fitted to Thomas's body and collar on `skylar/project-thread-md0ye8` (PR 3, 9f6bc30). Pass that branch's `page/` as PAGE to see it.
-Weight: about 44,000 triangles, 765 KB to download (680 KB on phones) against 900 KB for the drawings, lids and moods it would replace. Never tried on a real phone. At phone size without a graphics chip, a frame takes about 11% longer than with the drawn head, 12% while the face moves.
-Wrong or unfinished: a front curl still reads a little like a horn from his right; the spikes on the crown look like separate thorns up close; the back of his hair is plain and the forge leaves it nearly black; close up the camera makes his face narrower than the drawing does.
+Weight: about 45,000 triangles, 765 KB to download (680 KB on phones) against 900 KB for the drawings, lids and moods it would replace. Never tried on a real phone. At phone size without a graphics chip, a frame takes about 10% longer than with the drawn head, still or moving.
+Wrong or unfinished: a front curl still reads a little like a horn from his right; the back of his hair is plain and the forge leaves it nearly black; close up the camera makes his face narrower than the drawing does.
