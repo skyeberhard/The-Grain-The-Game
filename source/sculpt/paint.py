@@ -96,6 +96,10 @@ def brow(pic, pos, on):
     neck = on & (z < -11 + .42 * np.clip(y - 172, 0, 40) + 4 * (np.abs((y * .19) % 1 - .5) - .25)) & (y > 158) & ~((np.abs(x) < 20) & (z > -20)); fringe = -31 + 9 * (np.abs((y * .16 + np.abs(x) * .05) % 1 - .5) - .25) + .12 * (y - 170); pic[neck] = np.where((z < fringe)[..., None], np.array([26, 24, 29.]), np.array([104, 76, 62.]) * (1 - .45 * (np.abs(z + 17 - .34 * (y - 176)) < .7) - .40 * (np.abs(z + 24 - .22 * (y - 176)) < .5) - .3 * (y < 177 + .2 * (z + 20)))[..., None])[neck]          # behind the beard: shaded neck, with the ragged edge of his hair over it
     tip = cv2.GaussianBlur(cv2.ellipse(np.zeros((D, D), np.float32), (604, 650), (44, 30), 0, 0, 360, 1, -1), (0, 0), 5)[..., None]; pic = pic * (1 - tip) + pic[:, ::-1] * tip          # the tip of a drawn lock left on his right temple
     smudge = cv2.GaussianBlur(cv2.ellipse(np.zeros((D, D), np.float32), (660, 692), (60, 27), 0, 0, 360, 1, -1), (0, 0), 4)[..., None]; pic = pic * (1 - smudge) + pic[:, ::-1] * smudge          # scraps of drawn locks left over his right brow
+    under = cv2.GaussianBlur((on & (x < -3.5) & (x > -22) & (y > 138.5) & (y < 150) & (z > 30)).astype(np.float32), (0, 0), 3)[..., None]; pic = pic * (1 - under) + np.minimum(pic, pic[:, ::-1]) * under          # under the shelf of his right brow the paint was smeared: the left side's solid black
+    b = np.abs(x); low = 143.8 - 4.6 * np.exp(-((b - 18.5) / 9.5) ** 2) + np.interp(b, [6, 12, 20, 26], [7.6, 6.0, 3.9, 1.8]); lit = cv2.GaussianBlur((on & (y > low) & (y < 151) & (y < 146.6 + .35 * np.clip(16 - b, 0, 9)) & (b > 7 + .5 * np.clip(y - 146, 0, 9)) & (b < 25) & (z > 24)).astype(np.float32), (0, 0), 1.2)[..., None]
+    pic = pic * (1 - lit) + np.maximum(pic, np.array([88, 65, 54.]) * (1 - .45 * np.exp(-((y - 144.6 - .12 * np.clip(16 - b, 0, 9)) / .45) ** 2))[..., None]) * lit          # the drawn brow is a black band with shaded skin and a lid crease under it, not black all the way down to the eye
+    ink = (on & (np.abs(x) < 6.5) & (y > 152) & (y < 167.5) & (z > 46) & (cv2.GaussianBlur(pic.max(2).astype(np.float32), (0, 0), 1) < 168)).astype(np.uint8); pic = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), cv2.dilate(ink, np.ones((7, 7))), 5, cv2.INPAINT_TELEA).astype(np.float32)          # the profile drawings' outline, caught down the ridge of his nose
     crown = on & (S.hairline(pos.reshape(-1, 3)).reshape(D, D) > 6) & (a < 60) & (y < 104); pic[crown] = np.minimum(pic[crown], (37, 34, 38))
     m = np.zeros((D, D), np.uint8); cv2.circle(m, (757, 859), 10, 1, -1); pic = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), m, 5, cv2.INPAINT_TELEA).astype(np.float32)          # a lit speck inside the nostril
     return pic
@@ -149,7 +153,7 @@ def strip():
             cx = rng.uniform(.3, .7); wd = rng.uniform(.10, .18); s0, s1 = sorted(rng.uniform(.05, .9, 2)); on = np.exp(-((x[None] - cx - .06 * np.sin(Y * 4 + q)) / wd) ** 2) * S.step(s0, s0 + .1, Y) * S.step(s1 + .12, s1, Y); a = a + (on > .5)[..., None] * (np.array([40, 41, 50.]) - a) * .8
         for q in range(5): cx = rng.uniform(.14, .86); s0 = rng.uniform(-.1, .55); s1 = s0 + rng.uniform(.25, .6); on = np.abs(x[None] - cx - .05 * np.sin(Y * 3 + q)) < .030 * np.sqrt(np.clip((Y - s0) * (s1 - Y), 0, 1)) / (s1 - s0) * 2; a = np.where(on[..., None], ink, a)
         edge = (np.minimum(x, 1 - x)[None] < (.07 + .11 * S.step(.6, 1., Y)) * S.step(.10, .35, Y)) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a if t < 7 else (19, 19, 25)
-    yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([132, 121, 110.]), (384, 384, 1)); e[r < .305] = (16, 13, 14); e[r < .262] = (84, 88, 86); e[(r < .262) & (yy < -.02)] = (50, 53, 54); e[r < .12] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .045] = (214, 208, 196); e[yy < -.12] *= .55; o[768:1152, :384] = e
+    yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([132, 121, 110.]), (384, 384, 1)); e[r < .305] = (16, 13, 14); e[r < .262] = (70, 74, 73); e[(r < .262) & (yy < -.02)] = (38, 40, 42); e[r < .12] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .062] = (214, 208, 196); e[yy < -.105] *= .22; o[768:1152, :384] = e
     t = np.tile(np.array([188, 172, 146.]), (200, 384, 1)); u = np.linspace(0, 1, 384); t[:, np.abs((u * 9) % 1 - .5) > .47] = (96, 74, 60); t[-74:-60] = (16, 11, 12);          # one flat band with an ink edge
     t[-60:] = (96, 46, 42); o[1160:1360, :384] = t; o[1370:1530, :384] = (36, 16, 16); 
     o[1371:1379] = (36, 16, 16); return o
@@ -179,9 +183,10 @@ def main(out):
     (out / 'head.bin').write_bytes(blob)
     at, eyes = 0, []
     for p in parts:
-        if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), *map(float, balls[int(p['name'][3])][0])])
+        if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), p['turn'] * 192 / .62 / W, p['turn'] * 192 / .62 / H, (D + 6) / W, (D + 378) / W, 774 / H, 1146 / H])          # how far the paint slides for a glance, and the box it stays in
         at += len(p['V'])
-    json.dump(dict(moves=moves, verts=len(V), idx=int(F.size), solid=int(F.size - parts[-1]['F'].size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); im = Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)); im.save(out / 'head.webp', quality=88, method=4); im.resize((W // 2, H // 2), Image.LANCZOS).save(out / 'head-half.webp', quality=88, method=4); print(len(V), 'points', F.size // 3, 'triangles')
+    json.dump(dict(moves=moves, verts=len(V), idx=int(F.size), solid=int(F.size - parts[-1]['F'].size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); b = np.s_[720:750, 655:718]; sheet[b] = cv2.morphologyEx(sheet[b].astype(np.float32), cv2.MORPH_OPEN, np.ones((7, 7)));          # a light hairline in the black of one brow
+    im = Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)); im.save(out / 'head.webp', quality=88, method=4); im.resize((W // 2, H // 2), Image.LANCZOS).save(out / 'head-half.webp', quality=88, method=4); print(len(V), 'points', F.size // 3, 'triangles')
 
 
 def untied(X, c):

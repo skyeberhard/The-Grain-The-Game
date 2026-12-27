@@ -64,7 +64,7 @@ def forehead(P):
 def fuller(P):
     """His outline in the drawings stands further out than the measured points do: a shelf of brow, and a deeper, rounder beard. His two drawn profiles disagree; this follows his right one (frame 196), the heavier."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; o = np.zeros_like(P); face = step(8, 30, z)
-    o[:, 2] += 12.0 * np.exp(-((y - 143.8) / np.where(y < 143.8, 14., 4.4)) ** 2) * step(42, 9, x) * face          # the shelf, hard underneath
+    ridge = 143.8 - 4.6 * np.exp(-((x - 18.5) / 9.5) ** 2); o[:, 2] += 12.0 * np.exp(-((y - ridge) / np.where(y < ridge, 14., 3.2)) ** 2) * step(42, 9, x) * face          # the shelf, hard underneath. It arches over the eye and stops above the lids: carry the upper lid out with it and the eye sinks into a hole, black from the side
     o[:, 2] += forehead(P) + step(13, 4, x) * step(36, 46, z) * (4.4 * np.exp(-((y - 150) / 3.6) ** 2) + 5.0 * np.exp(-((y - 157) / 7) ** 2) + 6.9 * np.exp(-((y - 167.5) / 7.5) ** 2))          # forehead, and a nose that isn't dished
     o[:, 2] -= 2.6 * np.exp(-((x - 18.5) / 8) ** 2 - ((y - 154) / 6) ** 2) * face          # the eye sits deep under it
     chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 1.9 * np.exp(-((y - 204) / 6.5) ** 2) * step(24, 6, x) * step(0, 24, z) + 1.6 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) - 1.0 * np.exp(-((y - 194) / 3.6) ** 2) * step(20, 8, x) * step(24, 36, z); o[:, 1] += 2.8 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
@@ -193,7 +193,18 @@ def ear(sx):
     F = np.array(F); return V, F if sx > 0 else F[:, ::-1]
 
 
-def ball(c, r, n=14, m=24):
+def seat(p, rim, skin, behind=.9):
+    """A round ball only meets his lids in the middle: from the side you looked past it into a black hole. Bring the front of it up to just behind the lids. It stands still from then on, and a glance slides the paint instead."""
+    V = p['V']; mx = rim[:, 0].mean(); lay = lambda x: np.stack([np.ones_like(x), x - mx, (x - mx) ** 2], 1); fit = np.linalg.lstsq(lay(rim[:, 0]), rim[:, 2], rcond=None)[0]
+    lo, hi = rim.min(0), rim.max(0); off = np.hypot(np.clip(np.maximum(lo[0] - V[:, 0], V[:, 0] - hi[0]), 0, None), np.clip(np.maximum(lo[1] - V[:, 1], V[:, 1] - hi[1]), 0, None))
+    to = lay(np.clip(V[:, 0], lo[0], hi[0])) @ fit - behind - .45 * off ** 1.3
+    for n, s in enumerate(skin):                       # never through the lids, open, shut or smiling
+        s = s[(np.abs(s[:, 0] - mx) < 20) & (np.abs(s[:, 1] - rim[:, 1].mean()) < 16) & (s[:, 2] > 10)]; d, i = cKDTree(s[:, :2]).query(V[:, :2], 6); w = 1 / (d + .15) ** 2; q = (w * s[i, 2]).sum(1) / w.sum(1) - behind; to = np.minimum(to, q if n < 4 else np.where((V[:, 1] > rim[:, 1].mean() + .9) | (off > .1), q, 99))          # raised brows only drag the skin under the eye
+    g = np.exp(-((V[:, None, :2] - V[None, :, :2]) ** 2).sum(2) / 5.) * (off < 6); to = np.minimum(to + .35, (g @ to) / (g.sum(1) + 1e-9))          # smooth, or the iris comes out crooked
+    V[:, 2] = np.maximum(V[:, 2], np.where(off < 6, to, -99)); p['uv'] = np.clip(p['uv'], -.60, .60)
+
+
+def ball(c, r, n=22, m=32):
     th = np.linspace(0, np.pi * .62, n); ph = np.arange(m) * 2 * np.pi / m
     V = np.array([[c[0] + r * np.sin(a) * np.cos(b), c[1] + r * np.sin(a) * np.sin(b), c[2] + r * np.cos(a)] for a in th for b in ph])
     F = np.array([t for i in range(n - 1) for j in range(m) for t in ((i * m + j, i * m + (j + 1) % m, i * m + m + j), (i * m + (j + 1) % m, i * m + m + (j + 1) % m, i * m + m + j))])
@@ -322,10 +333,16 @@ def build():
     A1, F1 = loop(F0, 468); A2, F2 = loop(F1, A1.shape[0]); S = A2 @ A1; ctl = Q.copy()
     for _ in range(6): ctl += .9 * (Q - (S @ ctl)[:468])
     face = S @ ctl; nf = len(face)
-    balls = []
+    balls, gaze = [], []
     for e in EYES:                       # as far forward as it can sit without pushing through a lid
-        r = face[np.linalg.norm(face[:, :2] - Q[e['ring']].mean(0)[:2], axis=1) < 11]; R = 7.4; c = Q[e['ring']].mean(0) + [0, .2, 0]; g = (R + .35) ** 2 - ((r[:, :2] - c[:2]) ** 2).sum(1)
-        c[2] = (r[:, 2] - np.sqrt(np.maximum(g, 0)))[g > 4].min(); balls.append((c, R))
+        rim = Q[e['ring']]; m = rim.mean(0) + [0, .2, 0]; r = face[np.linalg.norm(face[:, :2] - m[:2], axis=1) < 11]; best = None
+        for R in np.arange(8., 13.1, .5):                 # his lids slope back toward the ear: a ball a little nearer the nose fills them right to the corner, so there is an eye to see from the side
+            for dx in np.arange(0, 5.1, .5):
+                c = m - [np.sign(m[0]) * dx, 0, 0]; far = R ** 2 - ((rim[:, :2] - c[:2]) ** 2).sum(1)
+                if far.min() < 2: continue
+                g = (R + .25) ** 2 - ((r[:, :2] - c[:2]) ** 2).sum(1); c[2] = (r[:, 2] - np.sqrt(np.maximum(g, 0)))[g > 4].min(); gap = (rim[:, 2] - c[2] - np.sqrt(far)).mean()
+                if best is None or gap < best[0]: best = (gap, c, R)
+        balls.append(best[1:]); gaze.append(m[0])
     # the rest of the skin: points spread over every other direction, sewn to the edge of the face
     rim = [i for i in range(nf)]; cnt = {}
     for f in F2:
@@ -348,7 +365,7 @@ def build():
     e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (len(skin),) * 2); M.data[:] = 1; M = sp.diags(1 / np.asarray(M.sum(1)).ravel()) @ M
     soft = np.exp(-(cKDTree(face[ring]).query(skin)[0] / 8) ** 2)[:, None] * .6
     for _ in range(50): skin = skin + soft * (M @ skin - skin)          # no crease where the measured face stops
-    x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; hollow = (step(26, 34, x) * step(110, 122, y) * step(154, 142, y) * step(-6, 6, z) * .7)[:, None]
+    x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; hollow = (step(26, 34, x) * step(110, 122, y) * step(162, 150, y) * step(-6, 6, z) * .7)[:, None]
     for _ in range(80): skin = skin + hollow * (M @ skin - skin)          # flat temples: the least dent there comes out as a hard-edged stain in stepped light
     # his beard and sideburns stand off the jaw: out to the width the outlines give
     x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; bush = step(20, 33, x) * step(150, 176, y) * step(216, 200, y) * step(-24, -8, z) * step(34, 20, z); skin = skin + (normals(skin, tri) * [1, .35, .5]) * (4. * bush)[:, None]
@@ -367,7 +384,7 @@ def build():
     tuck(78, [(.98, 1, 0, -2.2), (.96, 1, 0, -6), (.9, 2.2, 0, -16), (.35, 2.0, 0, -26), (0, 0, 0, -27)], 'mouth')
     for e in EYES: tuck(e['ring'][0], [(1.0, 1.02, 0, -1.6), (1.06, 1.25, 0, -4.5)], 'lid')
     zero = lambda V: {k: np.zeros_like(V) for k in SHAPES}
-    for i, b in enumerate(balls): V, F, uv = ball(*b); parts.append(dict(name=f'eye{i}', V=V, F=outward(V, F, b[0]), uv=uv, D=zero(V)))
+    for i, b in enumerate(balls): V, F, uv = ball(*b); k = 1.26 * b[1] / 7.4; uv = uv * k - [np.arcsin((gaze[i] - b[0][0]) / b[1]) / np.pi * k, 0]; parts.append(dict(name=f'eye{i}', V=V, F=outward(V, F, b[0]), uv=uv, turn=.75 * k / np.pi, D=zero(V)))
     for u in (True, False):
         V, F, uv = teeth(Q[MOUTH], u); D_ = zero(V)
         if not u: D_['jaw'] = swing(V, np.ones(len(V)))
@@ -385,6 +402,9 @@ def build():
         if p['name'][:3] == 'eye': b = balls[int(p['name'][3])][0]; way = spread(b[None] + [0, 0, 12])[0] - b - [0, 0, 12]; p['V'] = p['V'] + way; b += way          # the whole ball goes, and the point it turns about
         if p['name'] in ('cap', 'hair'): p['V'] = topheavy(p['V'])
         if p['name'] not in ('shirt', 'collar'): p['V'] = closeup(p['V'])
+    skin = parts[0]['V']
+    for p in parts:
+        if p['name'][:3] == 'eye': seat(p, skin[EYES[int(p['name'][3])]['ring']], [skin, skin + parts[0]['D']['blink'], skin + parts[0]['D']['smile'], skin + parts[0]['D']['smile'] + .5 * parts[0]['D']['blink'], skin + parts[0]['D']['browUp'], skin + .5 * parts[0]['D']['browUp']])
     return parts, balls
 
 
