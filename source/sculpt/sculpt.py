@@ -3,7 +3,7 @@
 Units are the page's own (one unit = one pixel of the head drawings), x right, y down, z forward.
 measured.npz holds 478 points of his face solved from the drawings (see measure.py).
 """
-import numpy as np, scipy.sparse as sp
+import os, numpy as np, scipy.sparse as sp
 from scipy.spatial import ConvexHull, cKDTree
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.interpolate import RegularGridInterpolator, CubicSpline
@@ -61,14 +61,22 @@ def forehead(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; return 9.4 * np.exp(-((y - 109) / np.where(y < 109, 24., 19.)) ** 2) * step(50, 16, x) * step(4, 34, z) + 2.2 * np.exp(-((y - 125) / 8.5) ** 2) * step(44, 14, x) * step(8, 34, z)          # and rounded, not dished, above the brow
 
 
+DRAWN = os.environ.get('THOMAS') == 'drawn'          # the second version: brow and nose on the drawn line, in the drawn shapes, instead of heavier
+TRIM = np.array([[96, 0], [108, 1.6], [120, 2.2], [132, 3.], [138, 4.2], [142, 6.8], [146, 5.2], [150, .6], [154, 2.7], [158, 4.], [163, 5.2], [167, 4.6], [171, 1.6], [173.5, 1.4], [177, 1.], [180, 0]], float)          # height on his head, and how far the heavy version stands past the drawn profiles there
+def trim(P):
+    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; t = np.interp(y, TRIM[:, 0], TRIM[:, 1]); up = step(149, 144, y)
+    return t * (up * step(46, 14, x) * step(4, 34, z) + (1 - up) * step(20, 11, x) * np.clip((z - 34) / 20, 0, 1.1))
+
+
 def fuller(P):
     """His outline in the drawings stands further out than the measured points do: a shelf of brow, and a deeper, rounder beard. His two drawn profiles disagree; this follows his right one (frame 196), the heavier."""
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; o = np.zeros_like(P); face = step(8, 30, z)
     ridge = 143.8 - 4.6 * np.exp(-((x - 18.5) / 9.5) ** 2); o[:, 2] += 12.0 * np.exp(-((y - ridge) / np.where(y < ridge, 14., 3.2)) ** 2) * step(42, 9, x) * face          # the shelf, hard underneath. It arches over the eye and stops above the lids: carry the upper lid out with it and the eye sinks into a hole, black from the side
     o[:, 2] += forehead(P) + step(13, 4, x) * step(36, 46, z) * (4.4 * np.exp(-((y - 150) / 3.6) ** 2) + 5.0 * np.exp(-((y - 157) / 7) ** 2) + 6.9 * np.exp(-((y - 167.5) / 7.5) ** 2))          # forehead, and a nose that isn't dished
     o[:, 2] -= 2.6 * np.exp(-((x - 18.5) / 8) ** 2 - ((y - 154) / 6) ** 2) * face          # the eye sits deep under it
-    chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 1.9 * np.exp(-((y - 204) / 6.5) ** 2) * step(24, 6, x) * step(0, 24, z) + 1.6 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) - 1.0 * np.exp(-((y - 194) / 3.6) ** 2) * step(20, 8, x) * step(24, 36, z); o[:, 1] += 2.8 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
+    chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 1.9 * np.exp(-((y - 204) / 6.5) ** 2) * step(24, 6, x) * step(0, 24, z) + 1.6 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) + .5 * np.exp(-((y - 193) / 5.) ** 2) * step(24, 8, x) * step(20, 34, z); o[:, 1] += 2.6 * step(204, 211, y) * step(232, 216, y) * step(38, 22, x) * step(-14, 0, z) * step(34, 20, z); o[:, 1] += 2.8 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
     side = np.exp(-((y - 184) / 21) ** 2) * step(14, 30, x) * step(-26, -8, z) * step(218, 206, y); o[:, 0] += np.sign(P[:, 0]) * 5.2 * side; o[:, 2] += 3.0 * side * face          # cheek and jaw
+    if DRAWN: o[:, 2] -= trim(P)
     return P + o
 
 
@@ -76,7 +84,7 @@ def settle(P, D):
     """After the paint is on: the brow sits lower, the nose is broader and was broken once, the lids are heavier. The paint goes along with the skin. Returns the new points, and how much blink is used up."""
     x, y, z = P[:, 0], P[:, 1], P[:, 2]; o = D['browDown'] * .8 + D['browUp'] * (.20 * step(6, 20, x))[:, None]          # his left brow a shade higher than the right: dry, not angry
     nose = np.exp(-((y - 166) / 11) ** 2) * step(21, 13, np.abs(x)) * step(44, 54, z); bridge = np.exp(-((y - 155) / 5.5) ** 2) * step(13, 4, np.abs(x)) * step(38, 48, z)
-    o[:, 0] += x * .20 * nose + x * .30 * np.exp(-((y - 155) / 8) ** 2) * step(16, 9, np.abs(x)) * step(36, 46, z) + 1.7 * bridge - .7 * np.exp(-((y - 168) / 6) ** 2) * step(16, 6, np.abs(x)) * step(50, 58, z); o[:, 2] += 1.8 * bridge
+    o[:, 0] += x * (.05 if DRAWN else .20) * nose + x * .30 * np.exp(-((y - 155) / 8) ** 2) * step(16, 9, np.abs(x)) * step(36, 46, z) + 1.7 * bridge - .7 * np.exp(-((y - 168) / 6) ** 2) * step(16, 6, np.abs(x)) * step(50, 58, z); o[:, 2] += (.6 if DRAWN else 1.8) * bridge
     shut = np.where(x < 0, .15, .10); return P + o + D['blink'] * shut[:, None], shut
 
 
@@ -290,7 +298,8 @@ SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8,
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
 
 # the strongest spikes behind, placed by hand so that from the back and from either pure side something always breaks the outline: two on his right, one on his left, one on the crown
-FLICKS = [([(-22, 84, -34), (-33, 81, -43), (-43, 80, -50), (-52, 80, -54)], 13), ([(-32, 108, -36), (-45, 109, -44), (-54, 113, -49), (-63, 119, -51)], 12.5), ([(30, 99, -40), (41, 98, -48), (49, 101, -54), (55, 107, -58)], 12), ([(3, 74, -22), (5, 67, -36), (7, 64, -50), (10, 66, -63)], 13)]
+FLICKS = [([(-22, 84, -34), (-33, 81, -43), (-43, 80, -50), (-52, 80, -54)], 13), ([(-32, 108, -36), (-45, 109, -44), (-54, 113, -49), (-63, 119, -51)], 12.5), ([(30, 99, -40), (41, 98, -48), (49, 101, -54), (55, 107, -58)], 12), ([(3, 74, -22), (5, 67, -36), (7, 64, -50), (10, 66, -63)], 13),
+          ([(-8, 74, -8), (-12, 65, -20), (-17, 59, -34), (-23, 58, -47)], 13), ([(26, 128, -52), (30, 131, -62), (35, 137, -70), (41, 146, -76)], 13)]          # the last two are drawn: the crown spike and the one at his nape in both profiles
 
 def locks(edge, seed=5):
     """The loose clumps: closed, flattened horns that taper to a point."""
