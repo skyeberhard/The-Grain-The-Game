@@ -40,7 +40,7 @@ The three expressions, made by moving the drawn face; his left corner lifts more
 - Never tried on a real phone.
 
 ## The sculpted head (`head/`, started 28 December 2026)
-Skylar: "I think we need to sculpt Herrin fully. Just like Thomas." Shape and a first coat of paint so far: no rig, and not in the trial page yet. Skylar gave a thumbs-up to the face, nose and jaw on 28 December 2026, so keep those proportions.
+Skylar: "I think we need to sculpt Herrin fully. Just like Thomas." It is on his body in the trial page, and it moves. Skylar gave a thumbs-up to the face, nose and jaw on 28 December 2026, so keep those proportions.
 Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`, `sculpt.py`, `paint.py`, `relief.py`, then `sculpt.py` again (the first pass gives the paint a face to land on; the second lines the locks up with the paint). Everything lands in /home/user/forge/face.
 
 | File | What it does |
