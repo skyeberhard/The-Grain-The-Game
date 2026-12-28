@@ -9,8 +9,9 @@ void main(){ float hold = fract(m) / .9; int j = bone * 3, k = chest * 3; vec4 v
 `${V}
 in vec2 uv, uw; in vec3 us, nn, rest, ww; in float soft; flat in float made; uniform vec3 eye, amb, fire, fdir; uniform sampler2D tex; uniform float t, dusk, open; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;
-void main(){ vec4 c4 = texture(tex, uv); if (c4.a < .5) discard; vec3 c = c4.rgb; if (us.z > .003) c = mix(c, texture(tex, us.xy).rgb, us.z); if (open * soft > .003) c = mix(c, texture(tex, uw).rgb, open * soft);          /* wide open, the paint round his mouth is the open drawing's */
-  vec3 k = normalize(nn); if (made > 2.5 && dot(k, eye - ww) < -.1 * length(eye - ww)) c *= .35;          /* the inside of his hanging hair */
+void main(){ vec4 c4 = texture(tex, uv); if (c4.a < .5) discard; vec3 k = normalize(nn); if (made > 3.5) { vec2 g = normalize((eye - ww).xy); float q = dot(normalize(k.xy), g); if (abs(q) < .962) discard; k = vec3(g, 0.); }          /* loose curls: only the set cut for about this direction */
+  vec3 c = c4.rgb; if (us.z > .003) c = mix(c, texture(tex, us.xy).rgb, us.z); if (open * soft > .003) c = mix(c, texture(tex, uw).rgb, open * soft);          /* wide open, the paint round his mouth is the open drawing's */
+  if (made > 2.5 && dot(k, eye - ww) < -.1 * length(eye - ww)) c *= .35;          /* the inside of his hanging hair */
   float fl = .94 + .06 * sin(t * 9.1) * sin(t * 5.3 + 1.); bool ball = made < .5 && rest.y < 125.; if (ball) k = normalize(eye - ww); n = vec4(.5, .5, 1., 230. / 255.);
   if (dusk < .5) { float l = smoothstep(-.9, .9, dot(k, fdir) * 1.5 + .12); o = vec4(min(c * (amb + fire * l * fl), 1.), 1.); return; }
   /* the shadow's edge is read from a ring of points, or it shows the shadow picture's squares */

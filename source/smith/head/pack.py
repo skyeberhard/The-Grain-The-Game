@@ -20,7 +20,7 @@ from sculpt import CENTER, EARS, normals, seen, step
 SCALE, AT = 3.85, np.array([-5., 12., 15.])                         # the head's units to the body's
 W, H, PAD = 2048, 1024, 64                                           # one map, and how far it runs on past its own seam
 CAP, EDGE, SIZE = 38., 50., 452                                      # a round picture reaches this many degrees from the pole; triangles above EDGE use it
-FUR = ('hair', 'beard', 'moustache', 'hem')
+FUR = ('hair', 'beard', 'moustache', 'hem', 'fringe')
 
 
 def angles(d):
@@ -209,6 +209,8 @@ def main(out):
     curls = cv2.imread(str(FACE / 'hem.png'), -1)
     ends = np.zeros((len(curls), W + PAD, 4), np.uint8)
     ends[:, :curls.shape[1]] = curls
+    loose = cv2.imread(str(FACE / 'fringe.png'), -1)
+    ends = np.concatenate([ends, np.pad(loose, ((0, 0), (0, W + PAD - loose.shape[1]), (0, 0)))])
     held = bald.copy()
     for sx, (l, t, w, h) in SIDE.items():
         side, solid = (cv2.imread(str(FACE / f'{d}/{EARS[sx][0]:04d}.png'), -1)[t:t + h, l:l + w] for d in ('up', 'fq'))
@@ -238,7 +240,7 @@ def main(out):
     first = np.cumsum([0] + [len(p['V']) for p in parts])
     T = np.concatenate([p['F'] + n for p, n in zip(parts, first)]).astype(np.int64)
     keep = in_sight([Vs, Vs + .35 * jaw, Vs + jaw], T)
-    always = np.concatenate([np.full(len(p['F']), p['name'] in ('eye', 'hem', 'lid', 'teeth', 'tongue', 'cave', 'mouth')) for p in parts])
+    always = np.concatenate([np.full(len(p['F']), p['name'] in ('eye', 'hem', 'fringe', 'lid', 'teeth', 'tongue', 'cave', 'mouth')) for p in parts])
     keep |= always
     cut = np.cumsum([0] + [len(p['F']) for p in parts])
     # ---- points
@@ -247,12 +249,14 @@ def main(out):
         name, F = p['name'], p['F'][keep[cut[i]:cut[i + 1]]]
         V, d = p['V'], p.get('wear', p['V']) - skin.MID
         N = p['N'] if 'N' in p and name in FUR else normals(V, p['F'])
-        kind = 3 if name in FUR + ('brow',) else 2 if name in ('skin', 'ear', 'lid') else 0
+        kind = 4 if name == 'fringe' else 3 if name in FUR + ('brow',) else 2 if name in ('skin', 'ear', 'lid') else 0
         hold = 1 - step(188, 146, V[:, 1] / SCALE + AT[1]) if name == 'skin' else np.zeros(len(V))          # as the neck itself does
         if name in ('cave', 'mouth'):
             chart, uv = np.zeros(len(F), int), [flesh(p['tone'])]
         elif name == 'hem':
             chart, uv = np.zeros(len(F), int), [np.clip(p['at'], 1, np.array(curls.shape[1::-1]) - 1) + spot['hem']]
+        elif name == 'fringe':
+            chart, uv = np.zeros(len(F), int), [p['at'] + spot['hem'] + [0, len(curls)]]
         elif 'at' in p:
             chart, uv = np.zeros(len(F), int), [p['at'] - box.get(i, box['open']) + spot.get(i, spot['open'])]
             if 'tone' in p:                                           # gums, and the sides of his tongue

@@ -190,7 +190,7 @@ def tongue(rows=16, cols=19):
 def main():
     lay_over()
     parts = list(np.load(FACE / 'parts.npy', allow_pickle=True))
-    parts = [p for p in parts if p['name'] not in ('teeth', 'tongue', 'cave')]
+    parts = [p for p in parts if p['name'] not in ('teeth', 'tongue', 'cave', 'fringe')]
     m = sculpt.Map()
     skin, F, Q, S, rims = sculpt.bare(m)
     n = S.shape[0]
@@ -225,6 +225,11 @@ def main():
                 p['D']['jaw'][:, :2] += (q / (far[:, None] + 1e-6) * (out - far)[:, None]) * [68, 72]
         else:
             p['D'] = {s: np.zeros_like(V) for s in SHAPES}
+    # the loose curls and beard hairs cut from the drawings go wherever the fur under them goes
+    loose = np.load(FACE / 'fringe.npz')
+    under = [p for p in parts if p['name'] in ('beard', 'hair')]
+    i = cKDTree(np.concatenate([p['V'] for p in under])).query(loose['V'])[1]
+    parts.append(dict(name='fringe', V=loose['V'], F=loose['F'], at=loose['at'], N=loose['N'], D={s: np.concatenate([p['D'][s] for p in under])[i] for s in SHAPES}))
     # his beard was one sheet right across his lips: cut it there
     for p in parts:
         if p['name'] in ('beard', 'moustache'):
