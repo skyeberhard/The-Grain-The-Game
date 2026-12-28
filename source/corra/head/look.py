@@ -41,7 +41,7 @@ def normals(V, F):
     return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
 
 
-BARE = dict(hair=(118, 120, 124), bun=(118, 120, 124), curls=(105, 107, 112), brow=(110, 112, 116), eye=(235, 235, 232))
+BARE = dict(hair=(118, 120, 124), bun=(118, 120, 124), curls=(105, 107, 112), locks=(118, 120, 124), brow=(110, 112, 116), eye=(235, 235, 232))
 
 
 def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):

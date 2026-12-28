@@ -25,6 +25,7 @@ def cameras():
     f = np.arange(1, len(cam) + 1)
     cam[:, 2] += 13 * np.abs(np.sin(cam[:, 0]))
     cam[:, 3] += np.interp(f, [40, 85, 125], [0, -8, 0])
+    cam[:, 1] -= np.radians(2.8) * np.interp(f, [30, 60], [1, 0])          # head on she looks down a little: nose, brow and mouth sit 11 to 18 lower than from the side, her chin does not
     return cam, float(c['dc']), float(c['yc'])
 
 
@@ -37,7 +38,12 @@ def ridge():
     zr, yr = (RIGHT[:, 0] - b[2]) / b[4], RIGHT[:, 1]
     l, r = np.interp(y, yl, zl), np.interp(y, yr, zr)
     k = step(345, 365, y) * .5
-    return y, l * (1 - k) + r * k
+    z = l * (1 - k) + r * k
+    z -= 4 * np.exp(-((y - 468) / 16) ** 2)                          # the tip of her nose came out this much longer than either drawing
+    seam = np.abs(y - 541) < 15                                      # her lips are shut: the drawn line between them is ink, not a gap
+    z = np.where(seam, np.maximum(z, np.interp(y, y[~seam], z[~seam]) - 5), z)
+    at = y + np.interp(y, [215, 340, 378, 467, 498, 545, 580, 640], [0, 7, 8, 1, 0, 0, -2, 0])          # what is left of that difference
+    return at, z
 
 
 def table(rows):
@@ -48,7 +54,7 @@ def table(rows):
 # height, half width, back, front of her hair as one mass, without the bun; and of the bare head under it
 HAIR = table([(40, 4, -40, 0), (44, 40, -76, 34), (52, 70, -106, 66), (65, 106, -138, 100), (90, 146, -172, 142), (115, 174, -196, 168), (140, 194, -212, 188), (165, 210, -230, 208), (190, 222, -248, 226), (215, 234, -260, 238), (240, 243, -270, 246), (265, 251, -278, 252), (290, 256, -280, 256),
               (315, 259, -278, 258), (340, 257, -270, 256), (365, 251, -258, 250), (400, 238, -240, 240), (450, 214, -212, 220), (500, 186, -188, 200), (540, 160, -170, 180), (575, 136, -156, 160), (620, 120, -146, 140)])
-HEAD = table([(66, 4, -36, 4), (72, 50, -84, 44), (84, 82, -114, 82), (100, 112, -142, 112), (140, 150, -180, 150), (180, 178, -212, 190), (220, 194, -232, 214), (260, 202, -244, 226), (300, 203, -246, 230), (340, 196, -238, 230), (380, 184, -222, 225), (430, 173, -198, 215), (480, 164, -172, 205), (530, 148, -150, 190), (570, 126, -140, 186), (600, 114, -136, 184), (618, 108, -134, 172), (630, 104, -134, 138), (642, 101, -134, 104), (656, 100, -136, 82), (700, 103, -146, 56), (760, 116, -160, 34), (800, 130, -172, 22)])
+HEAD = table([(66, 4, -36, 4), (72, 50, -84, 44), (84, 82, -114, 82), (100, 112, -142, 112), (140, 150, -180, 150), (180, 178, -212, 190), (220, 194, -232, 214), (260, 202, -244, 226), (300, 203, -246, 230), (340, 196, -238, 230), (380, 184, -222, 225), (430, 173, -198, 215), (480, 164, -172, 205), (530, 148, -150, 190), (570, 126, -140, 186), (600, 114, -136, 204), (622, 106, -134, 208), (632, 103, -134, 196), (641, 101, -134, 104), (656, 100, -136, 82), (700, 103, -146, 56), (760, 116, -160, 34), (800, 130, -172, 22)])
 BUN = dict(mid=np.array([0., 448., -240.]), size=np.array([92., 100., 88.]))
 
 
@@ -59,6 +65,8 @@ def fits(P, form, power=2.2, mid=-30.):
     c = np.minimum(mid, f - 1)
     deep = np.where(z < c, c - b, f - c)
     lo = 40 if form is HAIR else 66
+    if form is HEAD:                                                 # her jaw narrows to the chin
+        power = power - .6 * step(570, 610, y) * step(652, 640, y)
     return (np.abs((P[..., 0] - 2) / np.maximum(w, 1)) ** power + np.abs((z - c) / np.maximum(deep, 1)) ** power < 1) & (y > lo)
 
 

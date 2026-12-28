@@ -27,4 +27,4 @@ if __name__ == '__main__':
     one(0)
     with Pool(4) as p:
         p.map(one, range(1, N), chunksize=6)
-    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-stream_loop', '1', '-framerate', '16', '-i', str(TMP / '%03d.png'), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', sys.argv[1]], check=True)
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-stream_loop', '1', '-framerate', '16', '-i', str(TMP / '%03d.png'), '-c:v', 'libx264', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', sys.argv[1]], check=True)

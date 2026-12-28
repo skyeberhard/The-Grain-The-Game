@@ -17,7 +17,7 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 | `chart.py` | what color lies in every direction; used by eye to place the hairline (`LINE`) |
 | `sculpt.py`, `sculpt_tools.py`, `strands.py` | face and head, hair, bun, ears; the loose curls |
 | `paint.py` | the drawings laid on it |
-| `look.py`, `sheets.py`, `turntable.py` | pictures, next to the drawings; no graphics card needed |
+| `look.py`, `over.py`, `sheets.py`, `turntable.py` | pictures, next to the drawings; no graphics card needed |
 
 ## The clips
 - Close-up: drawings 1 to 231 are used. After that Grok shuts her eyes, tips her head, turns her collar into a cowl and jumps behind her. 260 to 289 are steady and look down on crown and bun; they paint those.
@@ -26,12 +26,18 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 - The drawing square behind her shows no bun, only a twist. Skylar chose the bun (she works in the ward), so it is there from all sides.
 - Full body: drawings 178 to 188 face the wrong way. Drop them. Its ponytail is ignored.
 
+## Round 2 (Skylar: "I prefer the hairdo along the top of the pictures")
+- Her outline from the side is laid on both side drawings; `over.py OUT.jpg` draws it over them in red.
+- Round her face the drawings stay as they are, on hair and skin alike, skin between the locks included. Locks that lie on the mass wear the paint under them.
+- Bundles of loose hair hang from behind her ears, her nape and the bun. The bun is painted from the side and back drawings.
+
 ## Guesses
-How deep each curl hangs; the fine hairs at her outline; the sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
+How deep each curl hangs; every loose hair not traced in `strands.py`; the sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
 
 ## Still wrong
-- A muddled patch on top, where the front drawing and the one from above meet.
-- The edge of the hair at temples and nape is too even: a fringe, not strands growing out of the hair.
-- Freckles stop too soon toward the ears, and a few short marks are left on her left cheek.
-- The bun is a smoother ball than drawn, and her outline has fewer loose loops.
-- Far too many triangles for a phone (about 360,000).
+- A muddled dark patch on top, where the front drawing and the one from above meet.
+- The bun is smaller and rounder than drawn, and from behind its edge shows as a ring.
+- The top of her ears is covered; the drawings show the whole ear. The hair's edge there is still too straight.
+- Her outline has short stubs where the drawings have long loose loops, and the hanging hair is stringier than the drawn curls.
+- Freckles stop too soon on her right cheek, where the shade from the front drawing also ends in a line.
+- Far too many triangles for a phone (about 510,000).

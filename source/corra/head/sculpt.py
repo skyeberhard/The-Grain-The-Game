@@ -6,6 +6,7 @@
 import sys
 
 import numpy as np
+from scipy.interpolate import CubicSpline
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import ConvexHull, cKDTree
 
@@ -16,10 +17,10 @@ import sculpt_tools as base
 OVAL, MOUTH, EYES, BROWS = base.OVAL, base.MOUTH, base.EYES, base.BROWS
 UP, LOW = MOUTH[1:10], MOUTH[11:]
 SOCKET = ([28, 42, 60, 80, 100, 116], [214, 219, 219, 212, 199, 186])          # how far forward her eye lies, by distance from the middle of her face; from the side drawings
-BROW = ([20, 50, 80, 110, 130], [246, 242, 232, 214, 196])
+BROW = ([20, 50, 80, 110, 130], [242, 235, 222, 202, 186])
 # where her hair ends, going round her: degrees round, degrees down. Read off chart.py
-LINE = np.array([(-180, 62), (-130, 61), (-112, 57), (-100, 50), (-94, 36), (-90, 14), (-82, 5), (-70, 6), (-62, 13), (-54, 22), (-48, 21), (-43, 13), (-38, 7), (-30, 3), (-22, 0), (-16, -2), (-12, -8), (-7, -15), (0, -21), (4, -21), (9, -15), (14, -9),
-                 (18, -4), (26, 0), (34, 7), (42, 12), (52, 12), (62, 8), (72, 5), (82, 5), (90, 14), (95, 36), (101, 50), (113, 57), (130, 61), (180, 62)], float)
+LINE = np.array([(-180, 62), (-130, 61), (-112, 57), (-100, 50), (-94, 36), (-90, 17), (-82, 7), (-74, 12), (-66, 17), (-58, 18), (-50, 15), (-43, 11), (-38, 7), (-30, 3), (-22, 0), (-16, -2), (-12, -8), (-7, -15), (0, -21), (4, -21), (9, -15), (14, -9),
+                 (18, -4), (26, 0), (34, 7), (42, 12), (52, 15), (62, 17), (68, 16), (74, 12), (82, 7), (90, 17), (95, 36), (101, 50), (113, 57), (130, 61), (180, 62)], float)
 
 
 def pairs(models='/tmp/models'):
@@ -183,6 +184,21 @@ def bare(near_hair):
     calm = np.maximum(.4 * step(16, 4, lips), .35 * step(24, 6, lids))
     for _ in range(10):
         skin[:, 2] += calm * ((M @ skin)[:, 2] - skin[:, 2])
+    # last, her outline from the side is laid right on the drawn one
+    y0, z0 = ridge()
+    lv = np.arange(262, 634, 4.)
+    slit = Q[MOUTH, 1].mean()
+    for _ in range(6):
+        x, y = np.abs(skin[:, 0] - CENTER), skin[:, 1]
+        near = (x < 12) & (skin[:, 2] > 150)
+        top = np.array([skin[near & (np.abs(y - q) < 4), 2].max(initial=0) for q in lv])
+        ok = (top > 0) & (np.abs(lv - slit) > 5)
+        short = np.interp(lv, y0, z0) - np.interp(lv, lv[ok], top[ok])
+        short = gaussian_filter(np.interp(lv, lv[ok], short[ok]), .7)
+        wide = np.interp(y, [330, 370, 400, 430, 500, 512, 530, 575, 620], [95, 80, 40, 30, 30, 60, 60, 60, 70])
+        skin[:, 2] += .8 * np.interp(y, lv, short) * step(1, .12, x / wide) * step(262, 275, y) * step(634, 622, y) * (skin[:, 2] > 120)
+    skin[:, 1] += 8 * step(590, 628, skin[:, 1]) * step(700, 655, skin[:, 1]) * step(70, 150, skin[:, 2])          # the finder stops short of the bottom of her chin
+    print('her outline is off the drawn one by at most', np.abs(short[ok]).max().round(1))
     rims = [walk(78)] + [walk(e['ring'][0]) for e in EYES]
     return skin, F, Q, irises, rims
 
@@ -219,13 +235,13 @@ def hair(skin):
     from scipy.interpolate import LinearNDInterpolator
     under = LinearNDInterpolator(np.c_[W[k], np.r_[se, se, se][k]], np.r_[sr, sr, sr][k])(np.c_[a.ravel(), e.ravel()]).reshape(a.shape)
     under = np.where(np.isfinite(under), under, reach(U, HEAD).reshape(a.shape))
-    ragged = 1.0 * np.sin(ra * 41) + 1.2 * np.sin(ra * 67 + 1) + 1.0 * np.sin(ra * 23 + 2) + 1.2 * B + .8 * S
+    ragged = .5 * np.sin(ra * 41) + .5 * np.sin(ra * 67 + 1) + .8 * np.sin(ra * 23 + 2) + .5 * B + .4 * S
     inwards = line_at(a) + ragged * step(12, 30, np.abs(a)) * step(104, 96, np.abs(a) * (e < 30) + 0) + ragged * 1.3 * step(100, 112, np.abs(a)) - e          # degrees inside the hair's edge
     t = step(-3.5, 9, inwards) ** .7
     front = step(75, 45, np.abs(a)) * step(-34, -20, e)
     full = np.maximum(full, under + 5)
     thin = under + 5 + 7 * step(0, 14, inwards)                       # over her forehead and temples it lies close
-    full = full * (1 - front) + np.minimum(full, thin + 22 * step(6, 26, inwards)) * front
+    full = full * (1 - front) + np.minimum(full, thin + 36 * step(3, 22, inwards)) * front
     part = np.exp(-((a - 3) / 1.6) ** 2) * step(-66, -56, e) * step(-18, -24, e)
     R = under - 8 + (full - under + 8) * t + (2.8 * B + 1.0 * S) * t * step(4, 16, inwards) - 4 * part
     h, w = a.shape
@@ -240,41 +256,55 @@ def hair(skin):
     return V[use], base.outward(V[use], new[F], MID)
 
 
-def bun():
-    """A coil: strands wound round a low knot, seen from above in the last part of the clip."""
-    n, m = 90, 140
-    th, ph = np.meshgrid(np.linspace(.02, np.pi - .02, n), np.arange(m) * 2 * np.pi / m, indexing='ij')
+def bun_shape(th, ph):
+    """Direction and place on the coil: strands wound round a low, loose knot."""
     U = np.stack([np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), -np.cos(th)], -1)          # its middle points straight back
     wound = np.sin(3 * ph + 5.5 * th) * .5 + np.sin(5 * ph + 9 * th + 1) * .3 + np.sin(9 * ph + 15 * th) * .2
-    r = 1 + .055 * wound * np.sin(th) + .03 * np.sin(2 * ph + 1)
-    V = (BUN['mid'] + U * BUN['size'] * r[..., None]).reshape(-1, 3)
+    r = 1 + .055 * wound * np.sin(th) + (.05 * np.sin(2 * ph + 1) + .04 * np.sin(3 * ph + 4 * th)) * np.sin(th)
+    return U, BUN['mid'] + U * BUN['size'] * r[..., None]
+
+
+def bun():
+    n, m = 90, 141
+    th, ph = np.meshgrid(np.linspace(.02, np.pi - .02, n), np.linspace(0, 2 * np.pi, m), indexing='ij')
+    V = bun_shape(th, ph)[1].reshape(-1, 3)
     i = np.arange(n * m).reshape(n, m)
-    j = np.roll(i, -1, 1)
-    F = np.r_[np.c_[i[:-1].ravel(), j[:-1].ravel(), i[1:].ravel()], np.c_[j[:-1].ravel(), j[1:].ravel(), i[1:].ravel()]]
-    return V, base.outward(V, F, BUN['mid'])
+    a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()
+    return V, base.outward(V, np.r_[np.c_[a, b, c], np.c_[b, d, c]], BUN['mid']), np.c_[th.ravel(), ph.ravel()]
 
 
 def strand(path, wide, m=5, n=40):
     """One tapering lock with a soft point."""
     path = np.array(path, float)
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
-    from scipy.interpolate import CubicSpline
     C = CubicSpline(s, path)(np.linspace(0, s[-1], n))
     t = np.linspace(0, 1, n)
     along = unit(np.gradient(C, axis=0))
     out = unit((C - MID) * [1, .2, 1])
     side = unit(np.cross(along, out))
     out = np.cross(side, along)
-    w = wide * np.minimum(1, .55 + 2 * t) * (1 - np.clip((t - .35) / .65, 0, 1) ** 1.6) + .7
+    w = wide * np.minimum(1, .2 + 4 * t) * (1 - np.clip((t - .35) / .65, 0, 1) ** 1.6) + .7
     ph = np.arange(m) * 2 * np.pi / m
     V = (C[:, None] + side[:, None] * (np.cos(ph)[None, :, None] * w[:, None, None] / 2) + out[:, None] * (np.sin(ph)[None, :, None] * w[:, None, None] * .32)).reshape(-1, 3)
     F = np.array([q for i in range(n - 1) for k in range(m) for q in ((i * m + k, i * m + (k + 1) % m, i * m + m + k), (i * m + (k + 1) % m, i * m + m + (k + 1) % m, i * m + m + k))])
     return V, F
 
 
-def curls():
+def curls(lying, skin):
     from strands import paths
-    return base.join([strand(p, w) for p, w in paths()])
+    d = skin - MID
+    r = np.linalg.norm(d, axis=1)
+    tree = cKDTree(d / r[:, None])
+
+    def clear(p, w):                                                 # a loose strand hangs in front of her skin, never in it
+        s = np.linspace(0, len(p) - 1, 24)
+        p = CubicSpline(np.arange(len(p)), p)(s)
+        far = np.linalg.norm(p - MID, axis=1)
+        gap, i = tree.query((p - MID) / far[:, None])
+        short = np.where((gap < .06) & (p[:, 1] < 725), np.maximum(r[i] + w / 2 + 2 - far, 0), 0)
+        short = np.maximum(short, gaussian_filter(short, 3))
+        return p + unit(p - MID) * short[:, None]
+    return base.join([strand(q[0] if lying else clear(q[0], q[1]), q[1]) for q in paths() if (len(q) > 2) == lying])
 
 
 def build():
@@ -295,13 +325,11 @@ def build():
     parts[0]['V'] = base.sink(skin, ears)
     V, G = hair(skin)
     parts.append(dict(name='hair', V=base.sink(V, ears), F=G))
-    V, G = bun()
-    parts.append(dict(name='bun', V=V, F=G))
-    try:
-        V, G = curls()
-        parts.append(dict(name='curls', V=V, F=G))
-    except ImportError:
-        pass
+    V, G, at = bun()
+    parts.append(dict(name='bun', V=V, F=G, at=at))
+    for n in ('locks', 'curls'):                                     # those that lie on the mass, and those that hang free
+        V, G = curls(n == 'locks', skin)
+        parts.append(dict(name=n, V=V, F=G))
     return parts
 
 
