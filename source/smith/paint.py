@@ -62,7 +62,7 @@ def frames():
             hi = c.max(2)
             a = np.clip((hi - 60) / 40, 0, 1) * np.clip((c[..., 1] / np.maximum(hi, 1) - .78) / .06, 0, 1) * np.clip((c[..., 2] - c[..., 0] - 6) / 10, 0, 1)
             c = c * (1 + a[..., None] * (g - 1))
-            c *= 1 - a[..., None] * (1 - np.minimum(1, 178 / np.maximum(c.max(2), 1)))[..., None]         # sunlit patches on the collar, held to firelight
+            c *= 1 - a[..., None] * (1 - np.minimum(1, 138 / np.maximum(c.max(2), 1)))[..., None]         # sunlit patches on the collar, held to firelight
             v['rgb'] = np.clip(c, 0, 255).astype(np.uint8)
     return out
 
@@ -214,6 +214,7 @@ def heads():
     cw, ch, y0, zoom = 200, 225, 14, 1.9
     CW, CH = int(cw * zoom), int(ch * zoom)
     sheet, info = np.zeros((6 * CH, 10 * CW, 4), np.uint8), []
+    came = []
     pick = [k for k, f in enumerate(FR) if f >= 15]   # his eyes are shut in the first dozen drawings
     for i in range(60):
         k = min(pick, key=lambda k: abs((T[k] - i * 6 + 180) % 360 - 180))
@@ -285,7 +286,8 @@ def heads():
         r, cc = divmod(i, 10)
         sheet[r * CH:(r + 1) * CH, cc * CW:(cc + 1) * CW] = out
         info.append([round(float(T[k]) % 360, 3), cw / 2])
-    meta = dict(heads=info, cell=[CW, CH], sheet=[10 * CW, 6 * CH], pane=[0, y0, zoom, 10], lens=[lens, yc])
+        came.append([int(FR[k]), M.round(5).tolist()])               # which drawing, and how to get from the cell back to it
+    meta = dict(heads=info, cell=[CW, CH], sheet=[10 * CW, 6 * CH], pane=[0, y0, zoom, 10], lens=[lens, yc], came=came)
     return sheet, meta
 
 

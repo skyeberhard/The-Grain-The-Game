@@ -24,6 +24,7 @@ import herrin_hands as hh                               # noqa: E402
 from ink import INK, lay, line, noise, shape            # noqa: E402
 
 sys.path[:0] = [str(HERE), str(HERE.parent / 'rig'), str(FORGE / 'walk')]
+import expressions                                      # noqa: E402
 import body3                                            # noqa: E402
 
 AT = json.loads((packed.PACKED / 'herrin-at.json').read_text())
@@ -367,12 +368,12 @@ def main(out):
     heads[..., :3] = (heads[..., :3] * TONE).clip(0, 255)
     Image.fromarray(np.dstack([skin, alpha.astype(np.uint8)])).save(out / 'herrin-skin.webp', quality=90, method=4, exact=True)
     Image.fromarray(heads).save(out / 'herrin-head.webp', quality=88, method=4, exact=True)
-    Image.new('RGBA', (8, 8)).save(out / 'herrin-lids.webp', lossless=True)          # nobody has drawn him blinking yet
+    moving = expressions.main(heads, out)
     blob, meta = body.pack()
     (out / 'herrin.bin').write_bytes(blob)
     face = json.loads((FORGE / 'heads.json').read_text())
-    meta.update({k: face[k] for k in ('heads', 'cell', 'sheet', 'pane')}, dc=face['lens'][0], yc=face['lens'][1], holes=True, skirt=1e4, band=[0, 0],
-                bin='herrin.bin', skin='herrin-skin.webp', faces='herrin-head.webp', lids='herrin-lids.webp')
+    meta.update({k: face[k] for k in ('heads', 'cell', 'sheet', 'pane')}, dc=face['lens'][0], yc=face['lens'][1], holes=True, skirt=1e4,
+                bin='herrin.bin', skin='herrin-skin.webp', faces='herrin-head.webp', **moving)
     (out / 'herrin.json').write_text(json.dumps(meta))
     print({f.name: f'{f.stat().st_size // 1024} KB' for f in out.glob('herrin*')})
 

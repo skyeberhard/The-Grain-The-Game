@@ -16,3 +16,4 @@ python3 $S/cut.py body
 python3 $S/cut.py face
 cd $F/rig && python3 solid.py herrin
 python3 $S/go.py face_solid
+cp $S/points.npz $F/face/          # his face in 3D; made by face_points.py, which needs two model files

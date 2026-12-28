@@ -1,4 +1,4 @@
-// Pictures of a page copy, for judging him: node look.js PAGE_DIR OUT_PREFIX plain|face|room|clip [angles or frame count]. Needs playwright.
+// Pictures of a page copy, for judging him: node look.js PAGE_DIR OUT_PREFIX plain|face|moods|room|clip|faces [angles or frame count]. Needs playwright.
 // plain and face are flat light on gray through a long lens, 0 is straight ahead; room is at the anvil in firelight.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), http = require('http');
 const [,, dir, out, mode = 'plain', arg = ''] = process.argv;
@@ -8,7 +8,7 @@ const srv = http.createServer((q, r) => { const f = path.join(dir, decodeURI(q.u
     sw('const show = scene ? [] :', 'const show = scene || window.BARE ? [] :'); sw('fov = asp < 1 ? 1.22 : .98', 'fov = window.FOV || (asp < 1 ? 1.22 : .98)'); sw("scene ? [] : [{ d: Math.hypot(cam.x - FIRE[0]", "scene || window.BARE ? [] : [{ d: Math.hypot(cam.x - FIRE[0]"); sw('const t = now / 1000, asp = W / H', 'if (window.HIDE) PEOPLE.forEach((p) => { if (p.id !== "herrin") p.at = [90, 90]; }); const t = now / 1000, asp = W / H'); sw(', 1.62 + (calm', ', (window.EYE || 1.62) + (calm'); if (mode === 'plain' || mode === 'face') { sw('float d0 = texture(dt, q).r; vec3 c = texture(ct, q).rgb;', 'float d0 = texture(dt, q).r; vec3 c = texture(ct, q).rgb; if (d0 > .99999) { o = vec4(.78, .79, .78, 1.); return; }'); } b = Buffer.from(s); }
   r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); r.end(b); }).listen(0);
 (async () => {
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), [w, h] = mode === 'room' || mode === 'clip' ? [960, 720] : mode === 'face' ? [620, 720] : [560, 1000], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), [w, h] = mode === 'room' || mode === 'clip' || mode === 'faces' ? [960, 720] : mode === 'face' || mode === 'moods' ? [620, 720] : [560, 1000], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => /error|warn/.test(m.type()) && console.log(m.text().slice(0, 300)));
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction(() => !document.getElementById('go').hidden, null, { polling: 200, timeout: 90000 });
@@ -17,7 +17,12 @@ const srv = http.createServer((q, r) => { const f = path.join(dir, decodeURI(q.u
   if (mode === 'plain' || mode === 'face') { const face = mode === 'face';
     await p.evaluate(() => { window.BARE = window.HIDE = true; const he = forge.PEOPLE[0]; he.amb = [1, 1, 1]; he.fire = [0, 0, 0]; return forge.wear(0); });
     for (const a of (arg || '0,45,90,135,180,225,270,315').split(',').map(Number)) await shot(String(a).padStart(3, '0'), `window.EYE=${face ? 1.60 : .95}; window.FOV=${face ? .085 : .31}; he.g.do='pause'; he.g.left=99; he.g.mix=[{k:'rest',t:0,w:1}]; at(a, 6.6, 0); forge.step(0, 1000);`, a); }
+  if (mode === 'moods') { await p.evaluate(() => { window.BARE = window.HIDE = true; const he = forge.PEOPLE[0]; he.amb = [1, 1, 1]; he.fire = [0, 0, 0]; return forge.wear(0); });     // rest, half shut, shut, then each expression
+    for (const a of (arg || '0,35,90,-35').split(',').map(Number)) for (const [i, [m, w, s]] of [[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 1, 0], [1, 1, 0], [2, 1, 0]].entries()) await shot(`m${a}_${i}`, `window.EYE=1.62; window.FOV=.076; he.g.do='pause'; he.g.left=99; he.g.mix=[{k:'rest',t:0,w:1}]; at(a, 6.6, 0); he.g.mood=[${m},${w}]; he.g.blink=[9,-.01,-.09][${s}]; he.g.do=['work','greet','pause'][${m}]; if (!${w}) he.g.do='none'; forge.step(0, 1000);`, a); }
   if (mode === 'room') { let i = 0; for (const [ang, dist, s] of [[25, 1.55, .0], [-50, 1.7, .5], [-100, 1.5, .35], [-30, 1.15, .5]]) await shot('r' + i++, `he.g.do='work'; he.g.left=99; he.g.mix=[{k:'strike',t:${s},w:1}]; at(a, ${dist}, ${dist < 1 ? -.02 : -.32}); forge.step(0, 1000);`, ang); }
   if (mode === 'clip') { const n = +arg || 96; for (let i = 0; i < n; i++) await shot(String(i).padStart(4, '0'), `he.g.do='work'; he.g.left=99; at(28 + 70*Math.sin(a/${n}*6.283), 1.6, -.26); forge.step(1/24, 1000 + a*1000/24);`, i); }
+  if (mode === 'faces') { const n = +arg || 192, beat = [[0, .02], [0, 1], [1, 1], [2, 1]];                // his face in firelight: at rest, then each expression, with a blink in between
+    for (let i = 0; i < n; i++) { const u = i / n * 4, k = Math.min(3, u | 0), v = u - k, w = k ? Math.min(1, v / .12, (1 - v) / .12) : 0, q = i % 48 - 22, b = q < 0 || q > 4 ? 9 : q === 0 || q === 4 ? -.02 : -.09;
+      await shot(String(i).padStart(4, '0'), `window.HIDE=true; window.EYE=1.66; window.FOV=.42; he.g.do='pause'; he.g.left=99; he.g.mix=[{k:'rest',t:a/200%1,w:1}]; at(30-60*a/${n}, .95, -.07); he.g.mood=[${beat[k][0]},${w}]; he.g.blink=${b}; forge.step(0, 1000+a*1000/24);`, i); } }
   await b.close(); srv.close();
 })();
