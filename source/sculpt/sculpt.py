@@ -17,6 +17,7 @@ UP, LOW = MOUTH[1:10], MOUTH[11:]
 EYES = [dict(ring=[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], fold=[247, 30, 29, 27, 28, 56, 190], iris=468),
         dict(ring=[263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249], fold=[467, 260, 259, 257, 258, 286, 414], iris=473)]
 BROWS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]]
+INK = os.environ.get('LOOK') == 'ink'          # the look from Thomas's newer drawings, see repaint.py
 LIDS = .16                                  # how far shut his eyes are at rest
 HALF = {-1: .22, 1: 1.}                                 # his smile is a half one: his left corner lifts, the right barely stirs
 SHAPES = ['jaw', 'blink', 'browUp', 'browDown', 'smile', 'frown', 'wide', 'snarl']
@@ -358,9 +359,9 @@ def locks(edge, seed=5):
     def lie(pts, z):
         """Behind his ears the locks lie down on the mass and only their ends lift off it: standing up they read as stray tufts."""
         q = np.array(pts, float) - MID; r = np.linalg.norm(q, axis=1); d = q / r[:, None]; most = edge(d) + np.array([.6, 1.2, 2.2]); k = step(26, 8, z); return MID + d * (r * (1 - k) + np.minimum(r, most) * k)[:, None]
-    for p, w in SWEPT:
+    for p, w in [] if INK else SWEPT:
         q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [4.5, 2, .6, -2]))[:, None]; horn(q, w, .2, 18, -9)          # -9: painted with the drawn hair at that spot, so the mass reads as one
-    for p, w in CLUMPS:          # both profiles show the front ones hanging further forward than the marks solved to; from the front nothing changes
+    for p, w in [] if INK else CLUMPS:          # both profiles show the front ones hanging further forward than the marks solved to; from the front nothing changes
         q = np.array(p, float); q[:, 2] += (6.5 if q[-1, 0] < 5 else -2.5) * step(44, 53, q[:, 2]) * step(98, 112, q[:, 1]) * step(34, 22, np.abs(q[:, 0])); horn(q, w)
     z = np.load(HERE / 'spikes.npz'); size = np.linalg.norm(z['P'][:, 3] - z['P'][:, 0], axis=1) * z['w'] ** .5; strong = []
     for i in np.argsort(-size):          # the biggest behind and on the crown, well apart: these carry the outline from the side and back
@@ -368,6 +369,7 @@ def locks(edge, seed=5):
     for i, ((base, a, b, tip), w, f) in enumerate(zip(z['P'].astype(float), z['w'], z['f'])):          # each spike the drawings show against the sky, rooted back in the mass it leaves
         if base[1] > 112 and base[2] > -24: continue          # over his ear and sideburn: from the side it was a gray blade across them
         if tip[2] > 45 and abs(tip[0]) < 15 and tip[1] < 90: continue          # from the front it stood on his head like a leaf
+        if INK and base[2] > -4: continue          # there the drawn wisps do this
         if base[2] > 38 and tip[1] > 78: continue          # his front, where the hand-solved clumps already are
         if base[2] < 10: g = 1.15 if tip[1] > 150 else 1.75 if 105 < f < 170 and w > 2.6 else 1.4; g *= 1 - .22 * step(112, 98, base[1]); w = w * (1.35 if g > 1.5 and tip[1] > 96 else 1); a, b, tip = (base + (q - base) * g for q in (a, b, tip))          # a shade longer than drawn: each is a thin blade here and only shows whole from one side
         top = step(108, 94, base[1]) * step(62, 48, base[2]) * np.linalg.norm(tip - base); a, b, tip = (q + np.array([0, .22, -.75]) * top * t for q, t in ((a, .15), (b, .5), (tip, 1.)))          # on the crown they lie back the way it is combed, not up like thorns
@@ -378,13 +380,13 @@ def locks(edge, seed=5):
         if base[2] < 26: a, b, tip = lie((a, b, tip), base[2])
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
     for p, w in FLICKS: horn([p[0], *lie(p[1:], p[0][2])], w, .22, 10, -9)
-    for p, w in TEMPLE: horn(p, w, .22, 14, -9)
+    for p, w in [] if INK else TEMPLE: horn(p, w, .22, 14, -9)
     for sx in (1, -1):
         for n, (p, w) in enumerate(STRANDS): horn(np.array(p) * [sx, 1, 1] + [0, 3 * (sx < 0) * (-1) ** n, 0], w, .22, 10)
     for row, (e0, e1, n, w) in enumerate(((58, 6, 7, 20), (34, -10, 9, 17), (16, -20, 11, 14), (6, -29, 13, 11))):          # the back, combed down from the crown in three layers of broad overlapping locks painted as one mass, the lowest flicking out over his collar
         for i in range(n):
             a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (116 - 3 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-11, 11), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 2.6 + .9 * row]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
-    for x, z, lean, up, back, w in [q for q in CROWN if q[1] > 5]:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
+    for x, z, lean, up, back, w in [q for q in CROWN if q[1] > 5 and not INK]:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
         up, back = up * (1 - .55 * step(4, -16, z)), back * (1 - .35 * step(4, -16, z))
         v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
     V = np.array(V); v = V - MID; r = np.linalg.norm(v, axis=1); most = edge(v / r[:, None]) + 1.5 + 2.2 * step(104, 124, V[:, 1]); V = MID + v * (np.where(r > most, most + (r - most) * (1 - (.75 - .3 * step(104, 124, V[:, 1])) * step(18, 0, V[:, 2])), r) / r)[:, None]          # nothing behind his ears stands more than a little off the mass

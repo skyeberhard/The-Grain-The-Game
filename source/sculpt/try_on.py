@@ -168,6 +168,7 @@ def main(out, page=PAGE):
     s = swap(s, 'await load(); } catch', "await load(); await mould(PEOPLE.find((p) => p.id === 'thomas')); } catch")
     s = swap(s, "vec3 person(vec3 c, vec3 w,", "float shelter = 1.;          /* under his chin and collar the rain hardly gets at him */\nvec3 person(vec3 c, vec3 w,"); s = swap(s, "amount *= 1.25; }", "amount *= 1.25 * shelter; }")
     (out / 'app.js').write_text(s)
+    if S.INK: import repaint; repaint.main(out)
 
 
 if __name__ == '__main__': main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else PAGE)
