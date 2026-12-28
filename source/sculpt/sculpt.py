@@ -83,10 +83,10 @@ def fuller(P):
 
 def settle(P, D):
     """After the paint is on: the brow sits lower, the nose is broader and was broken once, the lids are heavier. The paint goes along with the skin. Returns the new points, and how much blink is used up."""
-    x, y, z = P[:, 0], P[:, 1], P[:, 2]; o = D['browDown'] * .8 + D['browUp'] * (.20 * step(6, 20, x))[:, None]          # his left brow a shade higher than the right: dry, not angry
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]; o = D['browDown'] * .12          # the drawn brows are already low and nearly straight: pulling them down further bent them into a scowl
     nose = np.exp(-((y - 166) / 11) ** 2) * step(21, 13, np.abs(x)) * step(44, 54, z); bridge = np.exp(-((y - 155) / 5.5) ** 2) * step(13, 4, np.abs(x)) * step(38, 48, z)
-    o[:, 0] += x * (.05 if DRAWN else .20) * nose + x * .30 * np.exp(-((y - 155) / 8) ** 2) * step(16, 9, np.abs(x)) * step(36, 46, z) + 1.7 * bridge - .7 * np.exp(-((y - 168) / 6) ** 2) * step(16, 6, np.abs(x)) * step(50, 58, z); o[:, 2] += (.6 if DRAWN else 1.8) * bridge
-    shut = np.where(x < 0, .15, .10); return P + o + D['blink'] * shut[:, None], shut
+    o[:, 0] += x * (.05 if DRAWN else .20) * nose + x * .30 * np.exp(-((y - 155) / 8) ** 2) * step(16, 9, np.abs(x)) * step(36, 46, z) + .5 * bridge - .7 * np.exp(-((y - 168) / 6) ** 2) * step(16, 6, np.abs(x)) * step(50, 58, z); o[:, 2] += (.6 if DRAWN else 1.8) * bridge
+    shut = np.where(x < 0, .17, .14); return P + o + D['blink'] * shut[:, None], shut
 
 
 CLOSE = 610.                                # the page is walked up to: about how far off the eye is, in these units, when his face is what you look at
@@ -102,12 +102,12 @@ def spread(P):
 
 def flare(P):
     """His forehead opens outward from the ends of the brows to the temples, from Skylar's notes. Drawn from the front it is about 1.28 times as wide as his two eyes; the head measured 1.15, and read as a block. The brow, eyes and ears stay; the hair and the painted sideburn go out with the skin."""
-    x, y, z = P.T; o = P.copy(); o[:, 0] += 4.2 * np.sign(x) * step(12, 36, np.abs(x)) * step(145, 121, y) * (1 - .5 * step(100, 72, y)); return o
+    x, y, z = P.T; o = P.copy(); o[:, 0] += 2.6 * np.sign(x) * step(12, 36, np.abs(x)) * step(145, 121, y) * (1 - .5 * step(100, 72, y)); return o
 
 
 def topheavy(P):
     """The hair is drawn a little wider than the jaw under it, and lies closer to the skull than the outlines alone gave. Only the hair moves; it eases out above the ears."""
-    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .02 * g; o[:, 0] += 9. * step(34, 60, -x) * step(150, 136, y) * step(-30, 0, z) + 6.5 * step(22, 44, x) * step(142, 116, y) * step(-60, -20, z); o[:, 1] += .07 * np.clip(104 - y, 0, None) * step(56, 30, z); o[:, 2] -= 2.6 * g * step(0, -36, z); return o
+    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .02 * g; o[:, 0] += 5. * step(34, 60, -x) * step(150, 136, y) * step(-30, 0, z) + 3. * step(22, 44, x) * step(142, 116, y) * step(-60, -20, z); o[:, 1] += .07 * np.clip(104 - y, 0, None) * step(56, 30, z); o[:, 2] -= 2.6 * g * step(0, -36, z); a = np.abs(o[:, 0]); lim = np.interp(y, [70, 90, 110, 140], [30, 37, 41, 43]); o[:, 0] = np.sign(o[:, 0]) * np.where(a > lim, lim + (a - lim) * .5, a); return o          # head on, the drawn hair hugs his head: about 47 units out each side at the widest
 
 
 def outward(P, F, mid):
@@ -195,7 +195,7 @@ def ear(sx):
     A, R = 36, [0, .18, .36, .50, .62, .74, .84, .92, 1., 1.02, .93, .74]; out = [.3, .2, .8, 3.2, 4.6, 3.6, 4.0, 5.6, 5.0, 3.0, 1.0, -3.0]
     th = np.arange(A) * 2 * np.pi / A; V = []
     for k, r in enumerate(R):
-        c, s = np.cos(th), np.sin(th); half = np.where(s < 0, 11.6, 9.4 - 2.2 * s); z, y = r * half * c, r * np.where(s < 0, 20., 18.6) * s
+        c, s = np.cos(th), np.sin(th); half = np.where(s < 0, 11., 8.9 - 2.1 * s); z, y = r * half * c, r * np.where(s < 0, 18.4, 17.2) * s
         z, y = z - .20 * -y, y                                     # leans back at the top
         front = step(-.1, .9, c); d = .72 * out[k] * (1 - .80 * front) + (r * .5 * 6 * np.clip(-c, 0, 1) if k < 10 else 0) + .6 - 2.4 * step(.35, .95, c) * step(.7, .95, r)
         if k in (0, 1, 2): d = d * (1 - .2 * front)
@@ -303,8 +303,8 @@ SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8,
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
 
 # the strongest spikes behind, placed by hand so that from the back and from either pure side something always breaks the outline: two on his right, one on his left, one on the crown
-FLICKS = [([(-22, 84, -34), (-33, 81, -43), (-43, 80, -50), (-52, 80, -54)], 13), ([(-32, 108, -36), (-45, 109, -44), (-54, 113, -49), (-63, 119, -51)], 12.5), ([(30, 99, -40), (41, 98, -48), (49, 101, -54), (55, 107, -58)], 12), ([(3, 74, -22), (5, 67, -36), (7, 64, -50), (10, 66, -63)], 13),
-          ([(-8, 74, -8), (-12, 65, -20), (-17, 59, -34), (-23, 58, -47)], 13), ([(26, 128, -52), (30, 131, -62), (35, 137, -70), (41, 146, -76)], 13)]          # the last two are drawn: the crown spike and the one at his nape in both profiles
+FLICKS = [([(-22, 84, -34), (-33, 81, -43), (-43, 80, -50), (-52, 80, -54)], 13), ([(-32, 108, -36), (-45, 109, -44), (-54, 113, -49), (-63, 119, -51)], 12.5), ([(30, 99, -40), (41, 98, -48), (49, 101, -54), (55, 107, -58)], 12), ([(3, 78, -22), (5, 72, -36), (7, 70, -50), (10, 72, -63)], 12),
+          ([(-8, 79, -14), (-12, 73, -26), (-17, 68, -40), (-23, 67, -53)], 11), ([(26, 128, -52), (30, 131, -62), (35, 137, -70), (41, 146, -76)], 13)]          # the last two are drawn: the crown spike and the one at his nape in both profiles
 
 def locks(edge, seed=5):
     """The loose clumps: closed, flattened horns that taper to a point."""
@@ -336,14 +336,17 @@ def locks(edge, seed=5):
         if min(hairline(np.array(root))) < 3: v = base + [0, 0, -6] - MID; root = [base * .5 + (MID + v * (1 - 2.5 / np.linalg.norm(v))) * .5]          # never rooted in bare skin
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
     for p, w in FLICKS: horn(p, w, .22, 10, -9)
+    for x, lean, up, w in ((-27, -9, 7, 9), (-13, -5, 10, 10), (1, 2, 13, 10), (12, 6, 10, 9), (25, 10, 9, 9), (35, 11, 5, 8)):          # the short spikes that break the top of his head in the front drawing, lying back as they are combed
+        for z0, k in ((14, 1.), (-6, .8)):
+            v = np.array([x + 3. * (z0 < 0), 60., z0]) - MID; b = MID + unit(v) * (edge(unit(v)[None])[0] - 2.5); horn([b + [-lean * .3, 2, 8], b, b + [lean * .5 * k, -up * .55 * k, -5], b + [lean * k, -up * k, -13]], w, .24, 8, -9)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
 def bristles(P, F, D, seed=8):
     """His sideburns and beard end in short hairs in every drawing, so the edge of his face is never a smooth line. Small spikes, rooted in the skin and moving with it."""
-    rng = np.random.default_rng(seed); N = normals(P, F); x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; ok = np.flatnonzero((x > np.interp(y, [140, 185, 212], [39, 32, 20])) & (y > 146) & (y < 213) & (z > -7) & (z < 17) & (np.abs(N[:, 2]) < .42)); pick = []          # only where the edge is, seen from the front: over the cheek they look like scales
+    rng = np.random.default_rng(seed); N = normals(P, F); x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; ok = np.flatnonzero((x > np.interp(y, [140, 170, 190, 212], [41, 39, 32, 20])) & (y > 146) & (y < 213) & (z > -7) & (z < 17) & (np.abs(N[:, 2]) < .42)); pick = []          # only where the edge is, seen from the front: over the cheek they look like scales
     for i in rng.permutation(ok):
-        if all(((P[i] - P[j]) ** 2).sum() > 13. for j in pick): pick.append(i)
+        if all(((P[i] - P[j]) ** 2).sum() > 24. for j in pick): pick.append(i)
     V, T, src = [], [], []
     for i in pick:
         n = N[i]; way = unit(n * .42 + [0, .95, -.10] + rng.normal(0, .12, 3)); side = unit(np.cross(way, n)); L = rng.uniform(4.5, 8.); w = rng.uniform(1.1, 1.9); b = P[i] - n * .5; k = len(V); V += [b - side * w, b + side * w, b + n * 1.3, b + way * L]; T += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3), (k + 2, k, k + 3), (k, k + 2, k + 1)]; src += [i] * 4
