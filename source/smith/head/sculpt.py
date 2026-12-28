@@ -487,7 +487,7 @@ def coat(m, mask, thick, bold, fine, ragged, cut=None, gap=1.25, thin_middle=Fal
     B, S = look(z['bold']), look(z['fine'])
     if thin_middle:
         mid = step(6, 34, np.abs((MID + U * 300)[:, 0] - CENTER))
-        B, S = B * mid, S * (.4 + .6 * mid)
+        B, S = B * (.35 + .65 * mid), S * (.9 + .1 * mid)
     soft = m.at(gaussian_filter(mask.astype(float), 2.2, mode=('nearest', 'wrap')), p)
     f = soft + ragged * (.6 * B + .4 * S)
     full = m.at(m.R, p) + thick
@@ -525,7 +525,7 @@ def coat(m, mask, thick, bold, fine, ragged, cut=None, gap=1.25, thin_middle=Fal
     B, S = look(z['bold']), look(z['fine'])
     if thin_middle:
         mid = step(6, 34, np.abs((MID + U * 300)[:, 0] - CENTER))
-        B, S = B * mid, S * (.4 + .6 * mid)
+        B, S = B * (.35 + .65 * mid), S * (.9 + .1 * mid)
     soft = m.at(gaussian_filter(mask.astype(float), 2.2, mode=('nearest', 'wrap')), p)
     f = soft + ragged * (.6 * B + .4 * S)
     full = m.at(m.R, p) + thick
@@ -589,7 +589,7 @@ def beard(m, rng, z):
     low = z[MOUTH].mean(0)
     out = [coat(m, m.beard & ~m.lips(z), 1., 10, 9, .22, (640, 720), thin_middle=True)]
     for p in seeds(m, m.beard, 27, rng):                             # the fringe along its lower edge
-        if p[1] < 600:
+        if p[1] < 572:
             continue
         path, _ = trace(m, p, hang, m.beard, rng.uniform(70, 120), 50, give=rng.integers(2, 6))
         if len(path) < 9:
