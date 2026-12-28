@@ -139,17 +139,17 @@ def hair_art(P, F):
         px, z, R = camera(s, X); f = (n @ R.T)[:, 2]; w = np.clip(f - .15, 0, 1) ** 4 * (px[:, 1] > 3) * (px[:, 0] > 3) * (px[:, 0] < 860); c = pick(img, px); lum = c @ np.array([.3, .59, .11]); sat = (c.max(1) - c.min(1)) / np.maximum(c.max(1), 1)
         w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** 1.2; tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
     lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 1.2; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = t * (1 - .8 * S.step(150, 162, X[:, 1]) * S.step(-20, -34, X[:, 2]));          # his coat collar hides the nape in every frame: plain dark hair there, not coat
-    t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([43, 43, 51.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
+    t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([43, 43, 51.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [12, 11, 15]; out[on] = c; return out
 
 
 def eased(pic):
     """The same skin with the drawn frown lifted off: the lines pulling his mouth down and the two between his brows."""
     x0, y0, n = EASE; a = np.clip(pic[y0:y0 + n, x0:x0 + n], 0, 255).astype(np.uint8); Q = S.fuller(np.load(HERE / 'measured.npz')['P'][:468]); uv = disc(Q) - [x0, y0]; at = lambda i: uv[i]; m = np.zeros(a.shape[:2], np.uint8)
-    for c, d in ((61, 210), (291, 430)): cv2.line(m, tuple(map(int, at(c) + (at(d) - at(c)) * .10)), tuple(map(int, at(c) + (at(d) - at(c)) * .95)), 255, 30)          # from the corners of the mouth down
+    for c, d in ((291, 430),): cv2.line(m, tuple(map(int, at(c) + (at(d) - at(c)) * .10)), tuple(map(int, at(c) + (at(d) - at(c)) * .95)), 255, 30)          # from the corners of the mouth down
     cv2.ellipse(m, tuple(map(int, (at(8) + at(9)) / 2)), (24, 34), 0, 0, 360, 255, -1); g = a.astype(np.float32) @ np.array([.3, .59, .11], np.float32); soft = cv2.GaussianBlur(cv2.dilate(g, np.ones((21, 21))), (0, 0), 6); m &= ((g < soft * .80) * 255).astype(np.uint8); m = cv2.dilate(m, np.ones((5, 5))); a = cv2.inpaint(a, m, 6, cv2.INPAINT_TELEA).astype(np.float32)
     for b, e in (([46, 53, 52, 65, 55], [33, 246, 161, 160, 159, 158, 157, 173, 133]), ([276, 283, 282, 295, 285], [263, 466, 388, 387, 386, 385, 384, 398, 362])):          # with the brow up the light reaches the lid: skin there, not the drawn shadow
         k = np.linspace(0, 1, 24); q = lambda ids: np.stack([np.interp(k, np.linspace(0, 1, len(ids)), uv[ids][:, j]) for j in (0, 1)], 1); hi, lo = q(b), q(e)
-        for t0, t1, c in ((.26, .80, (92, 68, 57)), (.72, .92, (62, 46, 40))): area = np.zeros(m.shape, np.uint8); cv2.fillPoly(area, [np.r_[hi + (lo - hi) * t0, (hi + (lo - hi) * t1)[::-1]].astype(np.int32)], 1); f = cv2.GaussianBlur(area.astype(np.float32), (0, 0), 1.6)[..., None]; a = a * (1 - f) + np.array(c, np.float32) * f
+        for t0, t1, c in ((.30, .56, (104, 77, 64)), (.54, .60, (44, 32, 29)), (.60, .82, (84, 62, 53)), (.76, .92, (58, 43, 38))): area = np.zeros(m.shape, np.uint8); cv2.fillPoly(area, [np.r_[hi + (lo - hi) * t0, (hi + (lo - hi) * t1)[::-1]].astype(np.int32)], 1); f = cv2.GaussianBlur(area.astype(np.float32), (0, 0), 1.6)[..., None]; a = a * (1 - f) + np.array(c, np.float32) * f
     return a
 
 
