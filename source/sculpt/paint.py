@@ -140,8 +140,8 @@ def hair_art(P, F):
         if str(k) in cams: s = cams[str(k)]
         else: s = turn['cam'][list(turn['at']).index(k)]
         px, z, R = camera(s, X); f = (n @ R.T)[:, 2]; w = np.clip(f - .15, 0, 1) ** 4 * (px[:, 1] > 3) * (px[:, 0] > 3) * (px[:, 0] < 860); c = pick(img, px); lum = c @ np.array([.3, .59, .11]); sat = (c.max(1) - c.min(1)) / np.maximum(c.max(1), 1)
-        w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** 1.2; tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
-    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 1.2; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = t * (1 - S.step(140, 154, X[:, 1]) * S.step(-20, -34, X[:, 2]));          # his coat collar hides the nape in every frame: plain dark hair there, not coat
+        w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** (1.2 + 5 * S.step(-8, -30, X[:, 2])); tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
+    lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** (1.2 + 5 * S.step(-8, -30, X[:, 2])); lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = t * (1 - S.step(140, 154, X[:, 1]) * S.step(-20, -34, X[:, 2]));          # his coat collar hides the nape in every frame: plain dark hair there, not coat
     t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([37, 37, 45.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [12, 11, 15]; out[on] = c; return out
 
 

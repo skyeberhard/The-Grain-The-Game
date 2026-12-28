@@ -112,6 +112,13 @@ def topheavy(P):
     r = np.hypot(z + 6, y - 128) + 1e-6; k = 1 - 9. * np.exp(-((np.degrees(np.arctan2(128 - y, -z - 6)) - 40) / 24) ** 2) * step(30, 50, r) / r; o[:, 1] += (y - 128) * (k - 1); o[:, 2] += (z + 6) * (k - 1); return o          # head on, the drawn hair hugs his head: about 47 units out each side at the widest
 
 
+def nape(P):
+    """Behind, the drawn hair falls straight from the back of his head into the collar. The outlines alone swelled out over the collar and cut in under it, which read as a bob. Both rows are half-widths and depths read off the full-body turn at the heights in Y."""
+    Y = [84, 100, 116, 132, 140, 148, 156, 164, 172, 180, 190]; x, y, z = P.T; o = P.copy()
+    back = np.interp(y, Y, [54, 65, 71, 75, 75.5, 75.5, 75.5, 75, 73, 69, 66]) / np.interp(y, Y, [51, 65, 71, 76, 79, 81.5, 79, 71, 62, 53, 50]); side = np.interp(y, Y, [45, 54, 57, 58.5, 57.5, 56.5, 54.5, 53, 49, 45, 44]) / np.interp(y, Y, [45, 52, 54, 56, 53.5, 52, 50, 49.5, 42, 36, 36])
+    k = step(-14, -46, z); o[:, 2] = -10 + (z + 10) * (1 + ((back * 1. - 1) * 1.15) * k); o[:, 0] = x * (1 + (side - 1) * step(-18, -40, z)); return o
+
+
 def outward(P, F, mid):
     """Turn every triangle to face away from the middle."""
     f = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); bad = np.einsum('ij,ij->i', f, P[F].mean(1) - mid) < 0
@@ -352,13 +359,13 @@ def locks(edge, seed=5):
     for p, w in TEMPLE: horn(p, w, .22, 14, -9)
     for sx in (1, -1):
         for n, (p, w) in enumerate(STRANDS): horn(np.array(p) * [sx, 1, 1] + [0, 3 * (sx < 0) * (-1) ** n, 0], w, .22, 10)
-    for row, (e0, e1, n, w) in enumerate(((58, 2, 5, 23), (24, -22, 6, 21), (8, -23, 9, 13))):          # the back, combed down from the crown in three layers of broad overlapping locks painted as one mass, the lowest flicking out over his collar
+    for row, (e0, e1, n, w) in enumerate(((58, 6, 7, 20), (34, -10, 9, 17), (16, -20, 11, 14), (6, -29, 13, 11))):          # the back, combed down from the crown in three layers of broad overlapping locks painted as one mass, the lowest flicking out over his collar
         for i in range(n):
-            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (112 - 6 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-9, 9), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 1.8 + 1.6 * (row == 2)]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
+            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (116 - 3 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-11, 11), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 2.6 + .9 * row]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
     for x, z, lean, up, back, w in [q for q in CROWN if q[1] > 5]:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
         up, back = up * (1 - .55 * step(4, -16, z)), back * (1 - .35 * step(4, -16, z))
         v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
-    V = np.array(V); v = V - MID; r = np.linalg.norm(v, axis=1); most = edge(v / r[:, None]) + 1.5; V = MID + v * (np.where(r > most, most + (r - most) * (1 - .75 * step(18, 0, V[:, 2])), r) / r)[:, None]          # nothing behind his ears stands more than a little off the mass
+    V = np.array(V); v = V - MID; r = np.linalg.norm(v, axis=1); most = edge(v / r[:, None]) + 1.5 + 2.2 * step(104, 124, V[:, 1]); V = MID + v * (np.where(r > most, most + (r - most) * (1 - (.75 - .3 * step(104, 124, V[:, 1])) * step(18, 0, V[:, 2])), r) / r)[:, None]          # nothing behind his ears stands more than a little off the mass
     V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
@@ -451,7 +458,7 @@ def build():
             p['V'], shut = settle(p['V'], p['D']); p['D']['blink'] = p['D']['blink'] * (1 - shut)[:, None]
         if p['name'] in ('skin', 'lid'): p['V'] = spread(p['V'])
         if p['name'][:3] == 'eye': b = balls[int(p['name'][3])][0]; way = spread(b[None] + [0, 0, 12])[0] - b - [0, 0, 12]; p['V'] = p['V'] + way; b += way          # the whole ball goes, and the point it turns about
-        if p['name'] in ('cap', 'hair'): p['V'] = topheavy(p['V'])
+        if p['name'] in ('cap', 'hair'): p['V'] = nape(topheavy(p['V']))
         if p['name'] not in ('shirt', 'collar'): p['V'] = closeup(flare(p['V']))
     skin = parts[0]['V']
     for p in parts:
