@@ -4,33 +4,11 @@
 import sys
 
 import cv2
-import numba as nb
 import numpy as np
 
 from depth import FACE, project
+from fill import fill
 from form import MID, angles, cameras
-
-
-@nb.njit(fastmath=True)
-def fill(X, Y, Z, F, C, h, w, depth, img, own, k0):
-    for f in range(len(F)):
-        a, b, c = F[f]
-        ax, ay, bx, by, cx, cy = X[a], Y[a], X[b], Y[b], X[c], Y[c]
-        d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
-        if abs(d) < 1e-9:
-            continue
-        for y in range(max(int(np.ceil(min(ay, by, cy))), 0), min(int(max(ay, by, cy)), h - 1) + 1):
-            for x in range(max(int(np.ceil(min(ax, bx, cx))), 0), min(int(max(ax, bx, cx)), w - 1) + 1):
-                v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / d
-                u = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / d
-                if u < 0 or v < 0 or u + v > 1:
-                    continue
-                z = Z[a] * (1 - u - v) + Z[b] * v + Z[c] * u
-                if z > depth[y, x]:
-                    depth[y, x] = z
-                    own[y, x] = k0
-                    for j in range(C.shape[1]):
-                        img[y, x, j] = C[a, j] * (1 - u - v) + C[b, j] * v + C[c, j] * u
 
 
 def normals(V, F):
@@ -101,7 +79,7 @@ def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
     coats = [q for q in LAYERS if q.get('side')]
     sides = []
     if coats and paint:                                              # head on (and mirrored from there), and from behind, the paint itself
-        a, b, t = two(coats + [dict(look=k) for k in (0., 14., 142., 218., 326., 346.)], 2)
+        a, b, t = two(coats + [dict(look=k) for k in (0., 14., 142., 218., 338., 350.)], 2)
         if 'V' in b and t < 1:
             sides.append(dict(b, show=1. if 'V' in a else 1 - t))
         if 'V' in a:

@@ -1,0 +1,267 @@
+"""paint.py: a flat picture for every part of her body, each spot taken from whichever of the four drawings faces it.
+
+The front is Skylar's full-body picture (half again as sharp as the clip); left, back and right are drawings 64, 118 and 169 of the clip.
+What an arm or a hand covers is carried on from the same cloth above or below it. Writes body/painted.npy."""
+import sys
+
+import cv2
+import numpy as np
+from scipy import ndimage as ndi
+
+from see import B, cam, render
+import parts as Q
+import hands
+from body3 import KEYS, to_head
+
+FINE = 2.                                           # picture pixels to a unit
+# front.jpg to clip pixels, from 376 matching points
+FRONT = np.array([[.68021, 0, .130], [0, .68049, -4.081]])
+
+
+def views():
+    out = []
+    for t, (f, ax) in KEYS.items():
+        q = cv2.imread(B + 'front.png' if t == 0 else f'{B}fq/{f:04d}.png', -1)
+        k = np.linalg.inv(np.vstack([FRONT, [0, 0, 1]]))[:2] if t == 0 else np.array([[1., 0, 0], [0, 1, 0]])
+        rgb, al = q[..., :3].astype(np.float32), q[..., 3]
+        # colors at her edge come from inside it, so no page shows
+        lo, hi = rgb.min(2), rgb.max(2)
+        page = cv2.morphologyEx(((lo > 112) & (hi - lo < 14)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))      # paper left between strands of hair, arm and side
+        ground = (hi - lo < 13) & (np.arange(len(rgb))[:, None] > (1085 if t else 1085 * 1.47 + 6))        # the shadow under her boots, which are brown
+        page = cv2.dilate(np.maximum(page, cv2.morphologyEx(ground.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))), np.ones((7, 7), np.uint8)) > 0
+        solid = (cv2.erode((al > 250).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~page
+        at = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
+        out.append(dict(turn=t, ax=ax, k=k, rgb=rgb[at[0], at[1]], al=al, solid=solid.astype(np.float32)))
+    # a lock of hair lies on her collar in the picture. The head brings its own
+    f = out[0]['rgb']
+    m = np.zeros(f.shape[:2], np.uint8)
+    for line in ([(48, 50), (50, 62), (58, 78), (60, 92), (52, 102), (58, 112), (60, 128), (54, 145), (48, 155), (50, 168), (58, 174)],
+                 [(62, 45), (52, 62), (49, 85), (50, 98), (58, 108), (62, 125), (60, 140), (50, 150)]):
+        cv2.polylines(m, [np.array(line) + [440, 270]], False, 1, 7)
+    out[0]['rgb'] = cv2.inpaint(f.clip(0, 255).astype(np.uint8), m, 4, cv2.INPAINT_TELEA).astype(np.float32)
+    # the clip was lit a touch differently: bring its cloth to the picture's
+    tone = lambda v: np.median(v['rgb'][(v['solid'] > 0) & (np.ptp(v['rgb'], axis=2) < 24) & (v['rgb'].max(2) > 55)], 0)
+    want = tone(out[0])
+    for v in out[1:]:
+        g = want / tone(v)
+        print(v['turn'], 'cloth brought over by', g.round(2))
+        v['rgb'] = np.clip(v['rgb'] * g, 0, 255)
+    return out
+
+
+def grid(p):
+    """The part's surface as a picture of points, and which way each one faces."""
+    P = p['P'].astype(np.float32)
+    op = p.get('open', False)
+    N = Q.normals(P, op)
+    mid = P.mean(1, keepdims=True)
+    N = N * np.sign((N * (P - mid)).sum(2).mean())
+    if not op:
+        P, N = np.concatenate([P, P[:, :1]], 1), np.concatenate([N, N[:, :1]], 1)
+    down = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=2).mean(1))]
+    across = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=1), axis=2).max(0))]
+    h, w = int(down[-1] * FINE) + 2, int(across[-1] * FINE) + 2
+    y, x = np.interp(np.linspace(0, down[-1], h), down, np.arange(len(down))), np.interp(np.linspace(0, across[-1], w), across, np.arange(len(across)))
+    X, Y = np.meshgrid(x.astype(np.float32), y.astype(np.float32))
+    up = lambda a: np.dstack([cv2.remap(a[..., j].astype(np.float32), X, Y, cv2.INTER_LINEAR) for j in range(3)])
+    n, m = p['P'].shape[:2]
+    u = np.interp(np.arange(m), np.arange(len(across)), across) / across[-1] * (w - 1)
+    v = down / down[-1] * (h - 1)
+    uv = np.stack(np.broadcast_arrays(u[None], v[:, None]), 2).reshape(-1, 2)
+    G = up(N)
+    return up(P), G / (np.linalg.norm(G, axis=2, keepdims=True) + 1e-6), uv
+
+
+def close_up(f):
+    """One drawing of the close-up clip, and where body points fall in it. Used for the skin at her throat, so it runs on from the neck, and for
+    her back between the shoulders comes from the close-up clip, where her hair is up: in the full-body clip a tail of hair hangs over it."""
+    from depth import project
+    c = np.load('/home/user/forge/corra/cameras.npz')
+    q = cv2.imread(f'/home/user/forge/corra/up/{f:04d}.png').astype(np.float32)
+    k = c['cam'][f - 1].copy()
+    if f == 1:
+        k[1] -= np.radians(2.8)                         # as in head/form.py
+    return q, lambda X: project(k, to_head(X), float(c['dc']), float(c['yc']))
+
+
+SKIN = lambda c: (c[..., 2] - c[..., 0] > 22) & (c[..., 2] > 70)
+
+
+def bake(p, i, vs, names):
+    X, N, uv = grid(p)
+    h, w = X.shape[:2]
+    n, cls = p['name'], p['cls']
+    kin = [i] + [k for k, m in enumerate(names) if {n, m} == {'trunk', 'apron'}]
+    S, C = [], []
+    for v in vs:
+        t = np.radians(v['turn'])
+        face = N[..., 0] * np.sin(t) + N[..., 2] * np.cos(t)
+        q, d = cam(X.reshape(-1, 3).astype(np.float64), v['turn'], v['ax'])
+        k = v['k']
+        look = lambda m, a, f=cv2.INTER_LINEAR: cv2.remap(m, a[:, 0].reshape(h, w).astype(np.float32), a[:, 1].reshape(h, w).astype(np.float32), f, borderMode=cv2.BORDER_REPLICATE)
+        at = q @ k[:, :2].T + k[:, 2]
+        c = look(v['rgb'], at, cv2.INTER_CUBIC).clip(0, 255)
+        who = look(v['own'].astype(np.float32), q * v['up'], cv2.INTER_NEAREST).astype(int)
+        see = np.isin(who, kin) & ((look(v['solid'], at) > .5) | (n[2:] == 'boot') & (X[..., 1] > 1060))
+        soft = cv2.blur(SKIN(c).astype(np.float32), (9, 9)) > .35
+        if cls in ('trunk', 'dark', 'arm', 'sleeve') and n[2:] != 'boot':
+            throat = (n == 'trunk') & (np.abs(X[..., 0]) < 46) & (X[..., 1] < 325) & (v['turn'] == 0)
+            see &= ~soft | throat
+        if cls == 'skin':
+            see &= (np.arange(h)[:, None] > 72 * FINE) & (cv2.blur(SKIN(c).astype(np.float32), (5, 5)) > .5)
+        if n == 'trunk' and v['turn'] in (90, 270):
+            see &= ~((np.abs(X[..., 0]) > 60) & (X[..., 1] < 440))      # that is her sleeve
+        if n == 'trunk' and v['turn'] == 180:         # her tail of hair hangs there in the clip; it is a bun now
+            b, at_b = close_up(150)
+            a = np.clip((326 - X[..., 1]) / 24, 0, 1) * np.clip((62 - np.abs(X[..., 0])) / 10, 0, 1) * (face > .1)
+            z = at_b(X.reshape(-1, 3).astype(np.float64))
+            b = look(b, z, cv2.INTER_AREA)
+            m = (np.abs(X[..., 0]) < 60) & (X[..., 1] > 245) & (X[..., 1] < 320) & (face > .4)
+            b = np.clip(b * np.median(c[see & ~hairy(c) & (face > .4)], 0) / np.median(b[m & ~hairy(b)], 0), 0, 255)
+            see = np.where(a > 0, ~hairy(b) & (face > .1), see & ~hairy(c))
+            c = c * (1 - a[..., None]) + b * a[..., None]
+        if n == 'trunk' and v['turn'] == 0:
+            b, at_b = close_up(1)
+            b = look(b, at_b(X.reshape(-1, 3).astype(np.float64)), cv2.INTER_AREA)
+            m = (np.abs(X[..., 0]) < 44) & (X[..., 1] < 320) & (cv2.blur((SKIN(c) & SKIN(b)).astype(np.float32), (5, 5)) > .9)
+            v['skin'] = np.median(b[m], 0) / np.median(c[m], 0)
+            a = cv2.GaussianBlur((m & (X[..., 1] < 285)).astype(np.float32), (0, 0), 1.5)[..., None]
+            bare = cv2.GaussianBlur((SKIN(c) & (np.abs(X[..., 0]) < 44) & (X[..., 1] < 330)).astype(np.float32), (0, 0), 1)[..., None]
+            c = c * (1 + bare * (v['skin'] - 1))
+            c = c * (1 - a) + b * a
+        least = .64 if n == 'apron' else .3 if n == 'trunk' else .36 if n[2:] == 'boot' else .12
+        S.append(np.where(see & (face > least), face + (.12 if v['turn'] in (0, 180) else 0), 0).astype(np.float32))
+        C.append(c)
+    S = np.stack(S)
+    md = 'nearest' if p.get('open') and not p.get('round') else 'wrap'
+    soft = np.stack([ndi.gaussian_filter(s, (6, 6), mode=('nearest', md)) for s in S])
+    lab = np.where(S > 0, soft + .2 * S, 0).argmax(0)
+    has = S.max(0) > 0
+    col, tot = np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
+    for k in range(len(vs)):
+        g = ndi.gaussian_filter(((lab == k) & has).astype(np.float32), 1.5, mode=('nearest', md)) * (S[k] > 0)
+        col += g[..., None] * C[k]
+        tot += g
+    col /= np.maximum(tot, 1e-4)[..., None]
+    hole = cv2.dilate((tot < .02).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    if cls in ('arm', 'sleeve', 'skin') or n[2:] in ('leg', 'boot'):
+        col, hole = other_side(col, hole, X)
+    if n == 'belt':
+        col, hole = sideways(col, hole, hole & False)
+    if n == 'trunk':
+        low = X[..., 1] > 424                           # behind the belt
+        side = hole & ~low
+        c2, left = sideways(col, side | low, (X[..., 2] > 0) & (X[..., 0] > 18))      # no second badge
+        col, hole = np.where((side & ~left)[..., None], c2, col), hole & ~(side & ~left)
+    col = carry(col, hole, n)
+    if cls == 'skin':                                   # the cuff's shadow, one hard edge
+        col[:int(70 * FINE)] *= .6
+        col = col * vs[0]['skin']
+    if n[2:] == 'boot':                                 # the sole: nearly black, a welt, and a tread cut into its edge
+        leather = np.median(col[(X[..., 1] > 1020) & (X[..., 1] < 1100)], 0)
+        sole = X[..., 1] > 1106.5
+        k = np.where((X[..., 1] > 1115) & (np.sin(np.hypot(X[..., 0], 0) * .9 + X[..., 2] * .75) > .55), .30, .56)
+        k = np.where((X[..., 1] < 1108.5), .16, k)
+        col = np.where(sole[..., None], leather * k[..., None], col)
+    return col, uv, hole
+
+
+def hairy(c):
+    """Brown hair on gray cloth."""
+    d = cv2.GaussianBlur(c[..., 2] - c[..., 0], (0, 0), 1.2)
+    return cv2.dilate((d > 11).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+
+
+def other_side(c, hole, X):
+    """The inner side of an arm, leg or boot is never drawn: it takes the outer side's paint, turned over left to right."""
+    h, w = hole.shape
+    mid = (X.min(1, keepdims=True) + X.max(1, keepdims=True)) / 2
+    a = np.unwrap(np.arctan2((X - mid)[..., 2], (X - mid)[..., 0])[h // 3])
+    want = (np.pi - a - a.min()) % (2 * np.pi) + a.min()
+    k = np.argsort(a)
+    col = np.interp(want, a[k], np.arange(w)[k]).round().astype(int).clip(0, w - 1)
+    ok = hole & ~hole[:, col]
+    return np.where(ok[..., None], c[:, col], c), hole & ~ok
+
+
+def sideways(c, hole, skip):
+    """Her sides under the arms: front and back cloth turned over at the edge of what is seen."""
+    h, w = hole.shape
+    out, left = c.copy(), hole.copy()
+    for y in range(h):
+        g = np.where(~hole[y])[0]
+        if len(g) < w // 6:
+            continue
+        g3 = np.concatenate([g - w, g, g + w])
+        x = np.where(hole[y])[0]
+        j = np.searchsorted(g3, x)
+        a, b = g3[j - 1], g3[np.minimum(j, len(g3) - 1)]
+        near, other = np.where(x - a <= b - x, a, b), np.where(x - a <= b - x, b, a)
+        src, src2 = (2 * near - x) % w, (2 * other - x) % w
+        src = np.where(hole[y, src] | skip[y, src], src2, src)
+        ok = ~hole[y, src] & ~skip[y, src]
+        out[y, x[ok]], left[y, x[ok]] = c[y, src[ok]], False
+    return out, left
+
+
+def carry(c, hole, n):
+    """Fill what no drawing shows. Cloth hangs, so a gap takes the same column from below it (or above), turned over like a mirror so no line jumps."""
+    c = c.copy()
+    h, w = hole.shape
+    small = hole.mean(0) < 1
+    r = np.arange(h)
+    for x in np.where(small & hole.any(0))[0]:
+        bad = hole[:, x]
+        lab, m = ndi.label(bad)
+        for j in range(1, m + 1):
+            a, b = np.where(lab == j)[0][[0, -1]]
+            under, over = h - 1 - b, a
+            k = r[a:b + 1]
+            src = 2 * b + 1 - k if (under >= over) else 2 * a - 1 - k
+            lo, hi = (b + 1, h - 1) if under >= over else (0, a - 1)
+            span = max(hi - lo, 1)
+            src = lo + np.abs((src - lo + span) % (2 * span) - span) if n != 'x' else src
+            src = np.clip(src, lo, hi)
+            good = ~bad[src]
+            c[k[good], x] = c[src[good], x]
+            hole[k[good], x] = False
+    if hole.any():
+        at = ndi.distance_transform_edt(np.concatenate([hole] * 3, 1), return_distances=False, return_indices=True)[:, :, w:2 * w]
+        c = np.where(hole[..., None], np.concatenate([c] * 3, 1)[at[0], at[1]], c)
+    return c
+
+
+def main():
+    ps = Q.build()
+    names = [p['name'] for p in ps]
+    vs = views()
+    for v in vs:
+        _, v['own'] = render(ps, v['turn'], v['ax'])
+        v['up'] = 1.5
+        # a hand in front of her dress is wider in the drawings than the modelled one
+        arms = np.isin(v['own'], [i for i, n in enumerate(names) if n[2:] in ('hand', 'fore', 'cuff', 'arm')])
+        near = cv2.dilate(arms.astype(np.uint8), np.ones((13, 13), np.uint8)) > 0
+        body = np.isin(v['own'], [i for i, n in enumerate(names) if n in ('trunk', 'apron', 'belt')])
+        if v['turn'] in (90, 270):                     # and drops a shadow on the skirt
+            near |= cv2.dilate(np.isin(v['own'], [i for i, n in enumerate(names) if n[2:] in ('hand', 'fore')]).astype(np.uint8), np.ones((81, 45), np.uint8), anchor=(22, 74)) > 0
+        v['own'] = np.where(near & body, -1, v['own'])
+        # stay off the ink line between one piece and the next
+        o = np.where(body & (v['own'] >= 0), 0, v['own']).astype(np.float32)
+        edge = cv2.dilate(o, np.ones((7, 7))) != cv2.erode(o, np.ones((7, 7)))
+        v['own'] = np.where(edge, -1, v['own'])
+    seen, skins = [], {}
+    for i, p in enumerate(ps):
+        if p['cls'] == 'hand':
+            arm_ = np.median(np.concatenate([q['tex'][170:].reshape(-1, 3) for q in ps if q['name'][2:] == 'fore' and 'tex' in q]), 0)
+            skins = skins or dict(zip('LR', hands.skins(arm_)))
+            hands.wear(p, skins[p['name'][0]])
+            continue
+        p['tex'], p['uv'], hole = bake(p, i, vs, names)
+        p['tex'] = p['tex'].clip(0, 255).astype(np.uint8)
+        seen.append(f"{p['name']} {p['tex'].shape[1]}x{p['tex'].shape[0]}")
+    print(', '.join(seen))
+    np.save(B + 'painted.npy', np.array(ps, dtype=object), allow_pickle=True)
+
+
+if __name__ == '__main__':
+    main()

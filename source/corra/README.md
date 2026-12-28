@@ -1,9 +1,10 @@
 # Corra in Thomas's style (on trial)
 
-A sculpted Corra from Skylar's drawings of 28 December 2026 (`reference/Corra new style *`). **Not on the live page.** `page/` and the first Corra are untouched until Skylar says yes. So far: her head, bare and painted, and her shirt from the collar down to where the close-up drawings end, and how her face moves. No body, not in a trial page yet.
+A sculpted Corra from Skylar's drawings of 28 December 2026 (`reference/Corra new style *`). **Not on the live page.** `page/` and the first Corra are untouched until Skylar says yes. So far: her head, how her face moves, and her whole body in dress, belt, stockings and boots, painted from the drawings. She stands still: no walk, not in a trial page yet.
 
     sh source/corra/setup.sh MODELS      # once per machine
     sh source/corra/head/run.sh          # shape and paint, about a minute and a half
+    sh source/corra/body/run.sh FOLDER   # body, joined to the head; pictures go in FOLDER
     python3 source/corra/head/look.py OUT.jpg [paint] [drawing numbers]
 
 `setup.sh` was written down after the fact: each step has run, the whole file has not been run start to finish.
@@ -20,6 +21,7 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 | `bust.py` | her shirt, collar and throat, shape and paint |
 | `layers.py` | her loose hair, cut out of the drawings |
 | `rig.py` | blink, brows, worry, frown, small smile; `rig.py OUT.mp4 STILLS.jpg` shows them |
+| `fill.py` | the triangle filler the pictures use |
 | `look.py`, `over.py`, `sheets.py`, `turntable.py` | pictures, next to the drawings; no graphics card needed |
 
 ## The clips
@@ -32,7 +34,7 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 ## Round 2 (Skylar: "I prefer the hairdo along the top of the pictures")
 - Her outline from the side is laid on both side drawings; `over.py OUT.jpg` draws it over them in red.
 - Round her face the drawings stay as they are, on hair and skin alike, skin between the locks included. Locks that lie on the mass wear the paint under them.
-- What hangs loose is cut out of the drawings (`layers.py`), one piece for every 10 degrees round her, and shows only from about its own direction. Strands modeled one by one looked like string. The idea is Herrin's (`source/smith/head/fringe.py`).
+- What hangs loose is cut out of the drawings (`layers.py`), one piece for about every 9 degrees round her, and shows only from about its own direction. Strands modeled one by one looked like string. The idea is Herrin's (`source/smith/head/fringe.py`).
 - The bun is painted from the side drawings, and from behind from the back drawing, so the drawn twist and the bun both hold.
 
 ## Collar and shoulders
@@ -43,16 +45,33 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 ## From the side
 Her face wears the side drawings there (`cheek` in `layers.py`), because the front drawing can't show brow, eye and temple from the side. Eye, nose and mouth change over between 20 and 29 degrees off the side view, temple and cheek more slowly.
 
+## Body
+Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
+
+| File in `body/` | Does |
+|---|---|
+| `cut.py` | the clip and the front picture cut off the gray page |
+| `body3.py` | sizes, joints and bones; how the head sits on the body (`to_head`) |
+| `parts.py` | trunk, skirt, belt, sleeves, forearms, hands, legs, boots: rings measured at each height on the front and side drawings, with weights for the shared 33 bones |
+| `paint.py`, `hands.py` | the drawings laid on it; palm and back of the hand, the burn on her right forefinger |
+| `see.py`, `whole.py`, `sheets.py` | body alone (`line` draws the drawn outline over it), body with head, the sheets and the turning clip |
+
+- Carving her shape out of all the outlines at once came out lumpy. Four drawings and rings fit the drawn outline within a few units.
+- The front drawing looks down on her a little and the side ones don't, so the head tips 4.7 degrees with the turn (`NOD`).
+- The hanging hands face her thighs; the drawing holds the palms forward.
+
 ## Face
 The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those lids come in as her own come down. Her right lid is the left one mirrored. Worry, brows up, frown and smile are made up and kept small. Her mouth can't open: no drawing shows it.
 
 ## Guesses
-From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
+The cloth under her arms and on the inside of the legs, which no drawing shows (mirrored from the cloth beside it); the soles. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
 
 ## Still wrong
-- Faint breaks in the folds of the shirt on her left shoulder, where the front and side drawings meet, and a blocky shadow under both collar points.
-- Scraps of black ink and a thin pale gap are left between her hair and the collar at some angles.
-- As she turns, her loose hair jumps from one piece to the next every 10 degrees, and her eye and nose change over quickly between three-quarter and side.
-- The black shadow under her chin is heavier than drawn from three-quarters.
-- The small smile hardly reads from the front.
-- Never on a phone. The 36 pieces of hair and 4 of her face are 40 pictures to load, and there are about 700,000 triangles, half of them shirt and throat; far too many until they are thinned out.
+- Hands: a visible step at the wrist, thick flat fingers, paler ink than the drawn ones.
+- A mirrored pattern in the cloth under her right arm, and a small diamond mark in the middle of her back.
+- Boots are bulkier than drawn, with smudged paint on toe and inner side.
+- Shoulders: a smudge on her right collar where a hair lock was taken out, slivers of skin behind the collar, a dark spike off the collar from her left side.
+- Small white gaps at brow and chin from her right three-quarter. Gray patches on the cheek between 335 and 350 degrees, where the clip has no drawings.
+- Loose hair changes from one piece to the next about every 9 degrees; halfway between two, both show.
+- Dark bits along the hem. The skirt is one stiff shape until it moves as cloth.
+- Never on a phone. The head alone is 60 pictures and about 575,000 triangles of loose hair and face; far too many until they are thinned out.
