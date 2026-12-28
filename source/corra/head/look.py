@@ -90,27 +90,32 @@ def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
     global LAYERS
     if LAYERS is None:
         LAYERS = list(np.load(p, allow_pickle=True)) if p.exists() else []
-    for q in LAYERS:
-        off = abs((np.degrees(cam[0]) - q['look'] + 180) % 360 - 180)
-        show = np.clip((9.5 - off) / 4, 0, 1)
-        if show <= 0:
-            continue
+    off = lambda q: abs((np.degrees(cam[0]) - q['look'] + 180) % 360 - 180)
+    for q in sorted(LAYERS, key=off)[:1]:                            # one at a time: two at once look like double hair
         uv = project(cam, q['V'], dc, yc) * up
         d, o, im = depth.copy(), np.full((h, w), -1), np.zeros((h, w, 3))
         fill(uv[:, 0], uv[:, 1], (q['V'] @ turn.T)[:, 2], q['F'].astype(np.int64), q['T'], h, w, d, im, o, 0)
         on = o == 0
         m = im.astype(np.float32)
         got = cv2.remap(q['tex'], m[..., 0], m[..., 1], cv2.INTER_LINEAR)[on].astype(np.float32)
-        a = got[:, 3:] / 255 * show
+        a = got[:, 3:] / 255
         out[on] = out[on] * (1 - a) + (got[:, :3] if paint else np.full(3, 95.)) * a
     return cv2.resize(np.clip(out, 0, 255).astype(np.uint8), None, fx=1 / up, fy=1 / up, interpolation=cv2.INTER_AREA)
 
 
 LAYERS = None
+
+
+def whole(paint):
+    """Her head, and the shirt on it."""
+    p = FACE / 'shirt.npy'
+    return list(np.load(FACE / ('painted.npy' if paint else 'parts.npy'), allow_pickle=True)) + (list(np.load(p, allow_pickle=True)) if p.exists() else [])
+
+
 VIEWS = [1, 49, 85, 150, 200, 228]
 
 
-def sheet(parts, frames=VIEWS, paint=False, rows=780):
+def sheet(parts, frames=VIEWS, paint=False, rows=1040):
     cam, dc, yc = cameras()
     top, low = [], []
     for f in frames:
@@ -125,6 +130,6 @@ if __name__ == '__main__':
     a = sys.argv[2:]
     paint = 'paint' in a
     fr = [int(q) for q in a if q.isdigit()] or VIEWS
-    parts = np.load(FACE / ('painted.npy' if paint else 'parts.npy'), allow_pickle=True)
+    parts = whole(paint)
     s = sheet(parts, fr, paint)
     cv2.imwrite(sys.argv[1], cv2.resize(s, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA) if len(fr) > 3 else s)

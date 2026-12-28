@@ -81,7 +81,7 @@ def even(tex, color, where, s=50, least=.7):
 def fur(V):
     L = Laid(far(V, HAIR))
     a, e = L.a, L.e
-    color, see = L.view(1)
+    color, see = L.view(1, (1 - .07 * step(-34, -60, e))[..., None])                          # her outline there is drawn a little inside the sculpt's
     have = (see > .2) * 1.
     for way, f in ((1, 85), (-1, 200)):
         tex, s2 = L.view(f, (.975 - .03 * step(-30, -52, e))[..., None])                                    # drawn in a little, so that the page beyond her outline never shows
@@ -100,14 +100,13 @@ def fur(V):
     im = cv2.imread(str(FACE / f'up/{TOP:04d}.png')).astype(np.float32)
     uv = above(L.P)
     top = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    top = even(top, color, (e > -52) & (e < -38), 40)
-    edge = np.interp(np.abs(a), [0, 26, 36, 48, 65, 100, 140, 180], [-54, -52, -51, -51, -55, -52, -34, -26])
+    top = even(top, color, (e > -66) & (e < -48), 40)
+    edge = np.interp(np.abs(a), [0, 26, 36, 48, 65, 100, 140, 180], [-69, -67, -65, -63, -62, -58, -44, -34])
     t = step(2, -5, e - edge + 3 * np.sin(np.radians(a) * 7))[..., None]
     color = color * (1 - t) + top * t
     # neck, ears and page that show through at the hem are filled with hair from just above, turned over
     q = cv2.GaussianBlur(color, (0, 0), 4)
     bad = ((q[..., 2] / (q[..., 0] + 8) > 1.22) & (q.mean(-1) > 44)) | (q.mean(-1) > 80) | (e > line_at(a) + 3) | ((q[..., 2] / (q[..., 0] + 8) > 1.12) & (q.mean(-1) > 34) & (np.abs(a) < 60) & (e > -30))
-    bad |= ((np.abs(a) - 46) / 19) ** 2 + ((e + 51) / 7) ** 2 < 1        # high on either side of her parting no drawing looks at it squarely
     ear = np.zeros((H, W), np.uint8)
     for sx, (f, line) in EARS.items():
         p = depth.project(L.cam[f - 1].astype(np.float32), L.P, L.dc, L.yc).astype(np.float32)
@@ -228,6 +227,8 @@ def flesh(V):
     got = got + (grain / grain.std() * 2.2)[..., None]
     t = cv2.GaussianBlur(bad.astype(np.float32), (0, 0), 5)[..., None]
     t = np.maximum(t, bad[..., None])
+    wide = step(28, 34, np.abs(a)) * (keep == 0) * ~drawn             # her cheeks are one clean tone with her freckles on it; where locks were taken off, clouds were left
+    t = np.maximum(t, wide[..., None])
     t = np.where((speck & out_ & (e < 34))[..., None], .15, t)
     out = color * (1 - t) + got * t
     # under her jaw it is dark, as drawn, and the shadow ends in one clean edge
@@ -238,8 +239,22 @@ def flesh(V):
     low = 694 - .55 * x + 5 * np.sin(x / 8)                         # the far side of her throat is lit
     deep = 42 * np.clip((54 - np.abs(a)) / 36, 0, 1) ** 1.2                          # it thins to nothing along her jaw before the ear
     m = ((e > line) & (e < line + deep) & (y < low)).astype(np.float32)
-    t = step(.3, .7, cv2.GaussianBlur(m, (0, 0), 5))[..., None]
+    t = (step(.3, .7, cv2.GaussianBlur(m, (0, 0), 5)) * step(44, 22, np.abs(a)))[..., None]
     out = out * (1 - t * [.32, .34, .37] * (1 - .35 * step(14, 40, np.abs(a)))[..., None] * (1 - .5 * step(70, 120, L.P[..., 2]))[..., None])          # lighter under the chin itself, as the side drawings have it
+    # her neck is as drawn, from the front and from either side, and goes on so into the open collar
+    neck = front
+    for way, f in ((1, 85), (-1, 200)):
+        side, _ = L.view(f)
+        t = step(34, 50, a * way)[..., None]
+        neck = neck * (1 - t) + side * t
+    w, _, fr = HEAD(np.array(720.))
+    out_by = np.abs((L.P[..., 0] - 2) / w) ** 2.2 + np.abs((L.P[..., 2] + 45) / (fr + 45)) ** 2.2
+    below = step(1.04, 1.25, out_by) * step(40, 8, L.P[..., 1] - 640) * (L.P[..., 2] > -45)          # the underside of her jaw faces no drawing: one flat shadow
+    neck = neck * (1 - below[..., None]) + got * .66 * below[..., None]
+    inside = (step(676, 700, L.P[..., 1]) * step(46, 56, np.abs(a)))[..., None]          # down inside the collar nothing is drawn
+    neck = neck * (1 - inside) + got * .7 * inside
+    t = (step(0, 5, e - line - 1.5 - 4 * step(20, 40, np.abs(a))) * step(120, 100, np.abs(a)))[..., None]
+    out = out * (1 - t) + neck * t
     return np.clip(out, 0, 255), front, bad
 
 
@@ -312,7 +327,7 @@ def dress(parts=None):
             a, e, _ = angles(V - MID)
             soft = cv2.GaussianBlur(f, (0, 0), 7)
             c = soft[((np.minimum(e, line_at(a) - 5) + 90) / 180 * H).astype(int) % H, ((a + 180) / 360 * W).astype(int) % W]
-            c = c * np.clip(19 / (c.mean(1, keepdims=True) + 1), 1, 2.5)
+            c = c * np.clip(23 / (c.mean(1, keepdims=True) + 1), 1, 2.5)
             q['T'] = c * np.array([.4, 1.45, 1.15, .6, .45])[np.arange(len(V)) % 5, None]
     np.save(FACE / 'painted.npy', np.array(parts, object), allow_pickle=True)
 

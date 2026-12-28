@@ -1,19 +1,20 @@
 """layers.py: Corra's loose hair, cut straight out of the drawings -> corra/layers.npy. Run after paint.py.
 
-Strands built by hand came out as string. So for every 15 degrees round her, whatever hair the drawing shows that the sculpted mass doesn't cover is cut out and stood up where it hangs: on the skin where it lies on her, at the depth of her outline elsewhere. Each piece shows only from about its own direction; from anywhere else it would be a flat sheet. (Herrin's curls and beard edge do the same, see source/smith/head/fringe.py.)"""
+Strands built by hand came out as string. So for every 10 degrees round her, whatever hair the drawing shows that the sculpted mass doesn't cover is cut out and stood up where it hangs: on the skin where it lies on her, at the depth of her outline elsewhere. Each piece shows only from about its own direction; from anywhere else it would be a flat sheet. (Herrin's curls and beard edge do the same, see source/smith/head/fringe.py.)"""
 import sys
 from multiprocessing import Pool
 
 import cv2
 import numpy as np
-from scipy.ndimage import distance_transform_edt, median_filter
+from scipy.ndimage import distance_transform_edt
 
 from depth import project
 from form import CENTER, FACE, MID, angles, cameras, step
 from look import fill, frame
+from sculpt import face_points
 from sculpt import line_at
 
-STEP, CELL, TALL, WIDE, EDGE = 15, 10, 830, 784, 110                 # EDGE: room left and right for curls that hang wide
+STEP, CELL, TALL, WIDE = 10, 10, 940, 784
 SOLID = ('hair', 'bun', 'locks')
 
 
@@ -23,7 +24,8 @@ def cut(look):
     flip = look > turn.max() + 4                                     # the turn stops short: the last stretch borrows her other side, mirrored
     f = int(np.argmin(np.abs(turn - (360 - look if flip else look)))) + 1
     c = cam[f - 1]
-    parts = np.load(FACE / 'parts.npy', allow_pickle=True)
+    parts = list(np.load(FACE / 'parts.npy', allow_pickle=True))
+    parts += list(np.load(FACE / 'shirt.npy', allow_pickle=True))
     R = frame(c)
     depth, own, img = np.full((TALL, WIDE), -1e9), np.full((TALL, WIDE), -1), np.zeros((TALL, WIDE, 3))
     for i, q in enumerate(parts):
@@ -34,29 +36,33 @@ def cut(look):
     art = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[:TALL].astype(np.float32)
     rgb = art[..., :3]
     lum = rgb.mean(-1)
+    turned = abs(np.sin(c[0]))
     # her collar is gray and even; hair is brown and black
     solid = (art[..., 3] / 255)[..., None]
     soft = cv2.GaussianBlur(rgb * solid, (0, 0), 4) / (cv2.GaussianBlur(solid, (0, 0), 4)[..., None] + .02)
     red = soft[..., 2] / (soft[..., 0] + 1)
     cloth = ((red < 1.08) & (soft.mean(-1) > 28) & (soft.mean(-1) < 82) & (art[..., 3] > 200)).astype(np.uint8)
     cloth[:540] = 0
-    cloth = cv2.morphologyEx(cv2.morphologyEx(cloth, cv2.MORPH_OPEN, np.ones((17, 17))), cv2.MORPH_CLOSE, np.ones((35, 35)), borderValue=1)
-    # cloth runs on down out of the picture; gray patches in her hair don't
-    top = TALL - (np.cumsum(1 - cloth[::-1], 0) <= 6).sum(0)
-    top = np.maximum(top, median_filter(top, 121, mode='nearest') - 12)          # a narrow spike up from it is hair that touches it
-    collar = cv2.dilate((np.arange(TALL)[:, None] >= top).astype(np.uint8), np.ones((9, 9)))
-    # and black where the collar turns away inside: broader than any curl
-    black = ((lum < 45) & (art[..., 3] > 200)).astype(np.uint8)
-    black[:TALL if 110 < look < 250 else 640] = 0                    # from behind it is all hair there
-    collar |= cv2.dilate(cv2.morphologyEx(black, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))), np.ones((11, 11)))
-    gone = np.cumsum(collar, 0) > 0
+    cloth = cv2.morphologyEx(cv2.morphologyEx(cloth, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)), borderValue=1)
+    # cloth hangs together with the bottom of the picture; gray patches in her hair don't
+    n, lab = cv2.connectedComponents(cloth)
+    cloth = np.isin(lab, np.setdiff1d(np.unique(lab[-30:]), [0])).astype(np.uint8)
+    ahead = (np.arange(WIDE)[None] - 392) * np.sin(c[0]) < -40 * (turned > .6) - 999 * (turned <= .6)          # the far half of her collar, in front of her throat
+    gone = (cv2.dilate(cloth, np.ones((7, 7))) > 0) & ((distance_transform_edt(name != 'shirt') < 18) | ahead) | (name == 'shirt') | (name == 'throat')
     a, e, _ = angles(img - MID)
     seen = 33 - 11 * step(.4, .8, abs(np.sin(c[0])))                  # from the side the locks over her cheek can be told from her eye
     eye = cv2.dilate(np.isin(name, ('eye', 'lid')).astype(np.uint8), np.ones((31, 31))) > 0
-    under = (img[..., 1] > 596) & (np.abs(a) < 50) & (abs(np.sin(c[0])) < .9)          # the ink under her jaw
-    on_skin = skin & (np.abs(a) > seen) & (e > np.where(np.abs(a) < 66, line_at(a) - 2, -5)) & ~eye & ~under | (name == 'ear')
+    Q, _ = face_points()
+    jaw = Q[[132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361]]
+    ja = angles(jaw - MID)[0]
+    o = np.argsort(ja)
+    off = img[..., 1] - np.interp(a, ja[o], jaw[o, 1])
+    under = (img[..., 1] > 596) & (np.abs(a) < 50) & (turned < .9)
+    along = step(-10, -4, off) * step(34, 22, off) * step(74, 58, np.abs(a)) * step(515, 560, img[..., 1]) * (np.sin(c[0]) > 0) * (turned < .97)          # the ink along her jaw runs out to nothing
+    under = np.maximum(cv2.GaussianBlur(under.astype(np.float32), (0, 0), 6), along * (own >= 0))
+    on_skin = skin & (np.abs(a) > seen) & (e > np.where(np.abs(a) < 50, line_at(a) - 2, -5)) & ~eye | (name == 'ear')
     # past the edge of her face the drawing's own outline and skin are not hair
-    skinny = (red > 1.22) & (soft.mean(-1) > 50) & (not 110 < look < 250)          # from behind, the rim of an ear may show
+    skinny = (red > 1.22) & (soft.mean(-1) > 50) & (not 138 < look < 222)          # from behind, the rim of an ear may show
     away, near = distance_transform_edt(own < 0, return_indices=True)
     by = lambda q: q[near[0], near[1]]
     rim = bare & by(skin) & (np.abs(by(a)) < 60) & (by(e) > line_at(by(a)) + 3) & (away < 12)
@@ -66,18 +72,20 @@ def cut(look):
     alpha = np.where(bare | on_skin, dark, 0) * art[..., 3] / 255
     inside = distance_transform_edt(mass)
     alpha = np.where(mass, dark * art[..., 3] / 255 * step(16, 4, inside), alpha)
+    alpha = np.where(on_skin & (name == 'skin'), alpha * (1 - under), alpha)
     alpha[gone] = 0
-    down = np.where(gone.any(0), gone.argmax(0), TALL)
-    alpha *= np.clip((np.minimum(down[None], TALL - 4) - np.arange(TALL)[:, None]) / 30, 0, 1)
+    alpha *= np.clip((TALL - 4 - np.arange(TALL)[:, None]) / 30, 0, 1)
     # only what hangs together with her hair; short marks on the skin are drawing, not hair
     n, lab, st, _ = cv2.connectedComponentsWithStats((alpha > .35).astype(np.uint8), connectivity=8)
     good = (st[:, 4] > 60) & (np.maximum(st[:, 2], st[:, 3]) > 26)
+    by_cloth = np.bincount(lab.ravel(), (cv2.dilate(cloth, np.ones((25, 25))) > 0).ravel(), n) > .3 * st[:, 4]
+    good &= ~(by_cloth & (np.maximum(st[:, 2], st[:, 3]) < 150))      # scraps of ink from the edge of the drawn collar
     good[0] = False
     alpha *= cv2.dilate(good[lab].astype(np.uint8), np.ones((3, 3)))
     # how near: on the sculpt just clear of it, elsewhere as near as the outline it hangs beside
     z = depth[near[0], near[1]]
     out = cv2.GaussianBlur(np.where(own < 0, z, 0).astype(np.float32), (0, 0), 25) / (cv2.GaussianBlur((own < 0).astype(np.float32), (0, 0), 25) + 1e-3)
-    z = np.where(own < 0, out, z + 5).astype(np.float32)
+    z = np.where(own < 0, out, z + 11).astype(np.float32)
     z = cv2.GaussianBlur(cv2.dilate(z, np.ones((9, 9))), (0, 0), 3)
     gy, gx = np.mgrid[0:TALL:CELL, 0:WIDE:CELL]
     h, w = gy.shape

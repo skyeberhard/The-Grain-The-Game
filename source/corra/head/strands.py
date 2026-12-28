@@ -48,7 +48,7 @@ def paths(seed=5):
         lift = rng.uniform(8, 30) * np.sin(np.pi * np.minimum(q * rng.uniform(.75, 1.05), 1)) - 5
         out.append((lie(a + turn * q, np.clip(e + drop * q ** 1.4, -88, line_at(a + turn * q) - 2), lift), rng.uniform(1.2, 2.4)))
     for sx in (-1, 1):
-        for _ in range(16):                                          # over the top, from her parting down
-            a0, a1, e0, e1 = rng.uniform(14, 44), rng.uniform(70, 118), rng.uniform(-68, -50), rng.uniform(-34, -10)
+        for _ in range(36):                                          # over the top, from her parting down
+            a0, a1, e0, e1 = rng.uniform(10, 50), rng.uniform(70, 130), rng.uniform(-80, -50), rng.uniform(-34, -10)
             out.append((lie(sx * (a0 + (a1 - a0) * q), e0 + (e1 - e0) * q ** 1.4, -1 + 4 * np.sin(np.pi * q)), rng.uniform(3, 7.5)))
     return out

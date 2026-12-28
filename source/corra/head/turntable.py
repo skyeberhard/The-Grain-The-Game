@@ -7,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from form import FACE, cameras
-from look import render
+from form import cameras
+from look import render, whole
 
 N, TMP = 96, Path('/tmp/corra-turn')
 
@@ -17,8 +17,8 @@ def one(k):
     cv2.setNumThreads(1)
     cam, dc, yc = cameras()
     c = np.array([2 * np.pi * k / N, .02, 392., 10., .98])
-    bare, done = (np.load(FACE / n, allow_pickle=True) for n in ('parts.npy', 'painted.npy'))
-    a, b = render(bare, c, dc, yc, (800, 784)), render(done, c, dc, yc, (800, 784), True)
+    bare, done = whole(False), whole(True)
+    a, b = render(bare, c, dc, yc, (1040, 784)), render(done, c, dc, yc, (1040, 784), True)
     cv2.imwrite(str(TMP / f'{k:03d}.png'), np.hstack([a, b]))
 
 
