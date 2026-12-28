@@ -2,7 +2,7 @@
 
   skin    478 marks on her face solved in 3D, smoothed, with holes for eyes and mouth, sewn to the rest of her head and neck
   hair    one mass with the drawn locks standing slightly up on it, and the bun behind
-  curls   loose strands, traced on the front and side drawings"""
+  locks   those that lie on it; what hangs loose is in layers.py"""
 import sys
 
 import numpy as np
@@ -19,8 +19,8 @@ UP, LOW = MOUTH[1:10], MOUTH[11:]
 SOCKET = ([28, 42, 60, 80, 100, 116], [214, 219, 219, 212, 199, 186])          # how far forward her eye lies, by distance from the middle of her face; from the side drawings
 BROW = ([20, 50, 80, 110, 130], [242, 235, 222, 202, 186])
 # where her hair ends, going round her: degrees round, degrees down. Read off chart.py
-LINE = np.array([(-180, 62), (-130, 61), (-112, 57), (-100, 50), (-94, 36), (-90, 17), (-82, 7), (-74, 12), (-66, 17), (-58, 18), (-50, 15), (-43, 11), (-38, 7), (-30, 3), (-22, 0), (-16, -2), (-12, -8), (-7, -15), (0, -21), (4, -21), (9, -15), (14, -9),
-                 (18, -4), (26, 0), (34, 7), (42, 12), (52, 15), (62, 17), (68, 16), (74, 12), (82, 7), (90, 17), (95, 36), (101, 50), (113, 57), (130, 61), (180, 62)], float)
+LINE = np.array([(-180, 62), (-130, 61), (-112, 57), (-100, 50), (-94, 36), (-90, 10), (-82, 2), (-74, 6), (-66, 17), (-58, 18), (-50, 15), (-43, 11), (-38, 7), (-30, 3), (-22, 0), (-16, -2), (-12, -8), (-7, -15), (0, -21), (4, -21), (9, -15), (14, -9),
+                 (18, -4), (26, 0), (34, 7), (42, 12), (52, 15), (62, 17), (68, 16), (74, 6), (82, 2), (90, 10), (95, 36), (101, 50), (113, 57), (130, 61), (180, 62)], float)
 
 
 def pairs(models='/tmp/models'):
@@ -290,21 +290,9 @@ def strand(path, wide, m=5, n=40):
     return V, F
 
 
-def curls(lying, skin):
+def locks():
     from strands import paths
-    d = skin - MID
-    r = np.linalg.norm(d, axis=1)
-    tree = cKDTree(d / r[:, None])
-
-    def clear(p, w):                                                 # a loose strand hangs in front of her skin, never in it
-        s = np.linspace(0, len(p) - 1, 24)
-        p = CubicSpline(np.arange(len(p)), p)(s)
-        far = np.linalg.norm(p - MID, axis=1)
-        gap, i = tree.query((p - MID) / far[:, None])
-        short = np.where((gap < .06) & (p[:, 1] < 725), np.maximum(r[i] + w / 2 + 2 - far, 0), 0)
-        short = np.maximum(short, gaussian_filter(short, 3))
-        return p + unit(p - MID) * short[:, None]
-    return base.join([strand(q[0] if lying else clear(q[0], q[1]), q[1]) for q in paths() if (len(q) > 2) == lying])
+    return base.join([strand(p, w) for p, w in paths()])
 
 
 def build():
@@ -327,9 +315,8 @@ def build():
     parts.append(dict(name='hair', V=base.sink(V, ears), F=G))
     V, G, at = bun()
     parts.append(dict(name='bun', V=V, F=G, at=at))
-    for n in ('locks', 'curls'):                                     # those that lie on the mass, and those that hang free
-        V, G = curls(n == 'locks', skin)
-        parts.append(dict(name=n, V=V, F=G))
+    V, G = locks()
+    parts.append(dict(name='locks', V=V, F=G))
     return parts
 
 

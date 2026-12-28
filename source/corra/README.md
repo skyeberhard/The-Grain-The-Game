@@ -15,8 +15,9 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 | `marks.py`, `solid.py`, `depth.py` | 478 marks on her face, which way each drawing looks, one camera per drawing |
 | `shell.py`, `form.py` | the middle of her head; her measurements read off the drawings |
 | `chart.py` | what color lies in every direction; used by eye to place the hairline (`LINE`) |
-| `sculpt.py`, `sculpt_tools.py`, `strands.py` | face and head, hair, bun, ears; the loose curls |
+| `sculpt.py`, `sculpt_tools.py`, `strands.py` | face and head, hair, bun, ears; locks lying on the hair |
 | `paint.py` | the drawings laid on it |
+| `layers.py` | her loose hair, cut out of the drawings |
 | `look.py`, `over.py`, `sheets.py`, `turntable.py` | pictures, next to the drawings; no graphics card needed |
 
 ## The clips
@@ -29,15 +30,15 @@ The small tools (cut-outs, camera solving, subdivision, ears, eyes) are Herrin's
 ## Round 2 (Skylar: "I prefer the hairdo along the top of the pictures")
 - Her outline from the side is laid on both side drawings; `over.py OUT.jpg` draws it over them in red.
 - Round her face the drawings stay as they are, on hair and skin alike, skin between the locks included. Locks that lie on the mass wear the paint under them.
-- Bundles of loose hair hang from behind her ears, her nape and the bun. The bun is painted from the side and back drawings.
+- What hangs loose is cut out of the drawings (`layers.py`), one piece for every 15 degrees round her, and shows only from about its own direction. Strands modeled one by one looked like string. The idea is Herrin's (`source/smith/head/fringe.py`).
+- The bun is painted from the side drawings, and from behind from the back drawing, so the drawn twist and the bun both hold.
 
 ## Guesses
-How deep each curl hangs; every loose hair not traced in `strands.py`; the sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
+From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
 
 ## Still wrong
-- A muddled dark patch on top, where the front drawing and the one from above meet.
-- The bun is smaller and rounder than drawn, and from behind its edge shows as a ring.
-- The top of her ears is covered; the drawings show the whole ear. The hair's edge there is still too straight.
-- Her outline has short stubs where the drawings have long loose loops, and the hanging hair is stringier than the drawn curls.
-- Freckles stop too soon on her right cheek, where the shade from the front drawing also ends in a line.
-- Far too many triangles for a phone (about 510,000).
+- No collar yet, so the loose hair is cut off square where the drawn collar starts, and scraps of dark collar are left at some angles.
+- The loose hair fades from one piece to the next as she turns; halfway between two it is briefly double.
+- The top of her head is still a little muddled where the front drawing and the one from above meet, and rounder than drawn.
+- Between the five drawn directions there are small flaws round the ears and jaw: a pale patch by her right ear, a dark stroke under the jaw.
+- Never on a phone. The 24 pieces of hair are 24 pictures to load, and the head has about 340,000 triangles.

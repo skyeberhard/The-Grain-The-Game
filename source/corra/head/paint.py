@@ -49,7 +49,7 @@ class Laid:
     def view(self, f, draw_in=1.):
         im = np.dstack([cv2.imread(str(FACE / f'up/{f:04d}.png')), cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[..., 3]])
         c = self.cam[f - 1]
-        uv = depth.project(c.astype(np.float32), MID.astype(np.float32) + (self.P - MID.astype(np.float32)) * np.float32(draw_in), self.dc, self.yc).astype(np.float32)
+        uv = depth.project(c.astype(np.float32), MID.astype(np.float32) + (self.P - MID.astype(np.float32)) * np.asarray(draw_in, np.float32), self.dc, self.yc).astype(np.float32)
         tex = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
         see = np.minimum(self.n[..., 0] * np.sin(c[0]) + self.n[..., 2] * np.cos(c[0]), self.U[..., 0] * np.sin(c[0]) + self.U[..., 2] * np.cos(c[0]) + .15)
         solid = cv2.remap(cv2.erode((im[..., 3] > 250).astype(np.uint8), np.ones((5, 5))), uv[..., 0], uv[..., 1], cv2.INTER_NEAREST)
@@ -84,7 +84,7 @@ def fur(V):
     color, see = L.view(1)
     have = (see > .2) * 1.
     for way, f in ((1, 85), (-1, 200)):
-        tex, s2 = L.view(f, .975)                                    # drawn in a little, so that the page beyond her outline never shows
+        tex, s2 = L.view(f, (.975 - .03 * step(-30, -52, e))[..., None])                                    # drawn in a little, so that the page beyond her outline never shows
         tex = slide(color, have, tex, s2)
         on = (have > .3) & (s2 > .3) & (np.abs(a) > 30) & (np.abs(a) < 60) & (e < 0)
         tex = even(tex, color, on & (a * way > 0))
@@ -101,19 +101,20 @@ def fur(V):
     uv = above(L.P)
     top = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     top = even(top, color, (e > -52) & (e < -38), 40)
-    edge = np.interp(np.abs(a), [0, 26, 36, 48, 65, 100, 140, 180], [-54, -51, -47, -47, -53, -50, -34, -26])
+    edge = np.interp(np.abs(a), [0, 26, 36, 48, 65, 100, 140, 180], [-54, -52, -51, -51, -55, -52, -34, -26])
     t = step(2, -5, e - edge + 3 * np.sin(np.radians(a) * 7))[..., None]
     color = color * (1 - t) + top * t
     # neck, ears and page that show through at the hem are filled with hair from just above, turned over
     q = cv2.GaussianBlur(color, (0, 0), 4)
     bad = ((q[..., 2] / (q[..., 0] + 8) > 1.22) & (q.mean(-1) > 44)) | (q.mean(-1) > 80) | (e > line_at(a) + 3) | ((q[..., 2] / (q[..., 0] + 8) > 1.12) & (q.mean(-1) > 34) & (np.abs(a) < 60) & (e > -30))
+    bad |= ((np.abs(a) - 46) / 19) ** 2 + ((e + 51) / 7) ** 2 < 1        # high on either side of her parting no drawing looks at it squarely
     ear = np.zeros((H, W), np.uint8)
     for sx, (f, line) in EARS.items():
         p = depth.project(L.cam[f - 1].astype(np.float32), L.P, L.dc, L.yc).astype(np.float32)
         m = np.zeros((1168, 784), np.uint8)
         cv2.fillPoly(m, [np.array(line, np.int32)], 1)
         ear |= cv2.remap(m, p[..., 0], p[..., 1], cv2.INTER_NEAREST) * ((a * sx > 40) & (a * sx < 140))
-    part = (np.abs(a - 3) < 2.2) & (e < -23) & (e > -60) | (np.abs(a) < 66) & (e > -30) & (e < line_at(a) + 9)          # round her face the drawing stays as it is, skin between the locks and all
+    part = (np.abs(a - 3) < 2.2) & (e < -23) & (e > -60) | (np.abs(a) < 56) & (e > -30) & (e < line_at(a) + 9)          # round her face the drawing stays as it is, skin between the locks and all
     bad = cv2.dilate(((bad | (ear > 0)) & ~part).astype(np.uint8), np.ones((13, 13), np.uint8)) > 0
     return fill(color, bad), bad
 
@@ -169,7 +170,8 @@ def flesh(V):
         tex = slide(color, have, tex, s2, 40, 40)
         ok = lambda q: (red(cv2.GaussianBlur(q, (0, 0), 3)) > 1.25) & (q.mean(-1) > 60)
         tex = even(tex, color, (have > .3) & (s2 > .3) & ok(tex) & ok(color) & (a * way > 20) & (a * way < 55) & (e > 5) & (e < 50), 30, .94)
-        t = (step(26, 38, a * way) * (s2 > .05))[..., None]
+        at = 26. if way > 0 else 26 - 6 * step(13, 19, e)                # her right cheek is in shade head on but freckled and lit from the side
+        t = (step(at, at + 11, a * way) * (s2 > .05))[..., None]
         color = color * (1 - t) + tex * t
     # what doesn't belong: locks across bare skin, collar, page, ears. Her features are left alone
     q = cv2.GaussianBlur(color, (0, 0), 1.5)
@@ -199,20 +201,19 @@ def flesh(V):
     dark |= big[lab] & (np.abs(a) > 31)
     dk = (cv2.GaussianBlur(lum, (0, 0), 1.2) < .9 * cv2.GaussianBlur(lum, (0, 0), 13)).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(dk, connectivity=8)
-    speck = (np.maximum(st[:, 2], st[:, 3]) < 16) & (np.maximum(st[:, 2], st[:, 3]) < 1.8 * np.minimum(st[:, 2], st[:, 3])) & (st[:, 4] > 12) & (st[:, 4] < 90)
+    speck = (np.maximum(st[:, 2], st[:, 3]) < 22) & (np.maximum(st[:, 2], st[:, 3]) < 1.8 * np.minimum(st[:, 2], st[:, 3])) & (st[:, 4] > 12) & (st[:, 4] < 220)
     speck[0] = False
-    speck = cv2.dilate(speck[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    speck = cv2.dilate((speck[lab] & (lum > 50)).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     out_ = (np.abs(a) > 32) & (np.abs(a) < 66) & (keep == 0)
     bad = (dark | gray | (np.abs(a) > 118) | (e < -24)) & (keep == 0)
     bad |= (np.abs(a) > 52) & (np.abs(a) < 96) & (e < 41) & (e > -10)          # her ears have paint of their own
     bad |= (e > 62)
-    way_ = a - np.sign(a) * .25 * (e - line_at(a))                   # and end in points, not in a cut
-    tip = np.interp(way_, np.arange(-90, 90, .7), np.random.default_rng(4).uniform(0, 1, 258)) ** 1.5 * 17 - 1
-    drawn = (np.abs(a) < 66) & (e < line_at(a) + np.where(np.abs(a) < 38, 13, tip)) & (e > -30)       # the drawn hair runs out over her forehead and temples in strokes; they stay
-    bad = cv2.dilate(bad.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21))) > 0
+    tip = np.interp(a - np.sign(a) * .25 * (e - line_at(a)), np.arange(-90, 90, .7), np.random.default_rng(4).uniform(0, 1, 258)) ** 1.5 * 9 * step(29, 36, np.abs(a))          # ends in points
+    drawn = (np.abs(a) < 66) & (e < line_at(a) + np.interp(np.abs(a), [31, 39], [13, 0]) + tip) & (e > -30)          # the drawn hair runs out over her forehead in strokes; they stay. Further round they are pieces of their own (layers.py)
+    bad = np.where((np.abs(a) > 24) & (np.abs(a) < 60) & (e < 40), cv2.dilate(bad.astype(np.uint8), np.ones((7, 7), np.uint8)), cv2.dilate(bad.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))) > 0
     bad &= (keep == 0) & ~drawn
     small = cv2.resize(color, (W // 4, H // 4), interpolation=cv2.INTER_AREA)
-    good = 1 - cv2.resize((bad | cv2.dilate((drawn & (lum < 95)).astype(np.uint8), np.ones((25, 25), np.uint8)) > 0).astype(np.float32), (W // 4, H // 4), interpolation=cv2.INTER_AREA)
+    good = 1 - cv2.resize((bad | cv2.dilate((drawn & (lum < 95) | (np.abs(a) > 18) & (red(q) < 1.33) & (lum < 105)).astype(np.uint8), np.ones((25, 25), np.uint8)) > 0).astype(np.float32), (W // 4, H // 4), interpolation=cv2.INTER_AREA)
     good = (good > .95).astype(np.float32)
     got, w = np.zeros_like(small), np.zeros(good.shape, np.float32)
     for s in (6, 14, 32, 70, 150):                                   # the tone from round about, near before far
@@ -261,7 +262,7 @@ def coil(at):
         uv = depth.project(cam[f - 1], P, dc, yc).astype(np.float32)
         look[f] = cv2.remap(cv2.imread(str(FACE / f'up/{f:04d}.png')).astype(np.float32), uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     side = np.where(U[..., :1] > 0, look[85], look[200])
-    t = step(.56, .7, -U[..., 2] + .05 * np.sin(9 * ph) * np.sin(7 * th))[..., None]
+    t = step(.25, .42, -U[..., 2] + .05 * np.sin(9 * ph) * np.sin(7 * th))[..., None]
     tex = np.clip(side * (1 - t) + look[150] * t, 0, 255)
     dull = cv2.GaussianBlur(tex.astype(np.float32), (0, 0), 3).mean(-1) > 62          # page or skin at the rim
     tex = np.where(cv2.dilate(dull.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))[..., None] > 0, np.array([12., 13, 16]), tex)
@@ -295,7 +296,6 @@ def relief(f, patched):
 def dress(parts=None):
     parts = list(np.load(FACE / 'parts.npy', allow_pickle=True)) if parts is None else parts
     f, s = (cv2.imread(str(FACE / n)).astype(np.float32) for n in ('fur.png', 'skin.png'))
-    hair = np.array([17., 19, 24])
     for q in parts:
         n, V = q['name'], q['V']
         if n in ('skin', 'hair'):
@@ -312,11 +312,8 @@ def dress(parts=None):
             a, e, _ = angles(V - MID)
             soft = cv2.GaussianBlur(f, (0, 0), 7)
             c = soft[((np.minimum(e, line_at(a) - 5) + 90) / 180 * H).astype(int) % H, ((a + 180) / 360 * W).astype(int) % W]
+            c = c * np.clip(19 / (c.mean(1, keepdims=True) + 1), 1, 2.5)
             q['T'] = c * np.array([.4, 1.45, 1.15, .6, .45])[np.arange(len(V)) % 5, None]
-        elif n == 'curls':                                           # dark at both edges, lighter along the back: a drawn line with a fill
-            m = 5
-            k = np.arange(len(V)) % m
-            q['T'] = np.outer(np.array([.3, 1.25, .8, .35, .3])[k], hair)
     np.save(FACE / 'painted.npy', np.array(parts, object), allow_pickle=True)
 
 

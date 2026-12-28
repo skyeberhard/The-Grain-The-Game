@@ -44,13 +44,17 @@ def normals(V, F):
 BARE = dict(hair=(118, 120, 124), bun=(118, 120, 124), curls=(105, 107, 112), locks=(118, 120, 124), brow=(110, 112, 116), eye=(235, 235, 232))
 
 
+def frame(cam):
+    """Right, down and ahead as this camera has them."""
+    t, n = cam[0], cam[1]
+    return np.array([[1, 0, 0], [0, np.cos(n), -np.sin(n)], [0, np.sin(n), np.cos(n)]]) @ np.array([[np.cos(t), 0, -np.sin(t)], [0, 1, 0], [np.sin(t), 0, np.cos(t)]])
+
+
 def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
     h, w = size[0] * up, size[1] * up
     depth, own = np.full((h, w), -1e9), np.full((h, w), -1)
     img = np.zeros((h, w, 6))
-    t, n = cam[0], cam[1]
-    turn = np.array([[np.cos(t), 0, -np.sin(t)], [0, 1, 0], [np.sin(t), 0, np.cos(t)]])
-    turn = np.array([[1, 0, 0], [0, np.cos(n), -np.sin(n)], [0, np.sin(n), np.cos(n)]]) @ turn
+    turn = frame(cam)
     for i, q in enumerate(parts):
         V, F = q['V'], q['F']
         uv = project(cam, V, dc, yc) * up
@@ -81,9 +85,28 @@ def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
             l = N[on] @ (np.array([-.45, -.6, .66]))
             shade = .52 + .48 * np.clip(l, -.3, 1)
             out[on] = np.array(BARE.get(q['name'], (190, 194, 200))) * shade[:, None]
+    # her loose hair: only the pieces cut from about this direction
+    p = FACE / 'layers.npy'
+    global LAYERS
+    if LAYERS is None:
+        LAYERS = list(np.load(p, allow_pickle=True)) if p.exists() else []
+    for q in LAYERS:
+        off = abs((np.degrees(cam[0]) - q['look'] + 180) % 360 - 180)
+        show = np.clip((9.5 - off) / 4, 0, 1)
+        if show <= 0:
+            continue
+        uv = project(cam, q['V'], dc, yc) * up
+        d, o, im = depth.copy(), np.full((h, w), -1), np.zeros((h, w, 3))
+        fill(uv[:, 0], uv[:, 1], (q['V'] @ turn.T)[:, 2], q['F'].astype(np.int64), q['T'], h, w, d, im, o, 0)
+        on = o == 0
+        m = im.astype(np.float32)
+        got = cv2.remap(q['tex'], m[..., 0], m[..., 1], cv2.INTER_LINEAR)[on].astype(np.float32)
+        a = got[:, 3:] / 255 * show
+        out[on] = out[on] * (1 - a) + (got[:, :3] if paint else np.full(3, 95.)) * a
     return cv2.resize(np.clip(out, 0, 255).astype(np.uint8), None, fx=1 / up, fy=1 / up, interpolation=cv2.INTER_AREA)
 
 
+LAYERS = None
 VIEWS = [1, 49, 85, 150, 200, 228]
 
 
