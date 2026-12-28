@@ -40,17 +40,18 @@ The three expressions, made by moving the drawn face; his left corner lifts more
 - Never tried on a real phone.
 
 ## The sculpted head (`head/`, started 28 December 2026)
-Skylar: "I think we need to sculpt Herrin fully. Just like Thomas." So far the bare shape only: no paint, no rig, not in the trial page yet.
-Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`, `relief.py`, `sculpt.py`. Everything lands in /home/user/forge/face.
+Skylar: "I think we need to sculpt Herrin fully. Just like Thomas." Shape and a first coat of paint so far: no rig, and not in the trial page yet. Skylar gave a thumbs-up to the face, nose and jaw on 28 December 2026, so keep those proportions.
+Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`, `sculpt.py`, `paint.py`, `relief.py`, then `sculpt.py` again (the first pass gives the paint a face to land on; the second lines the locks up with the paint). Everything lands in /home/user/forge/face.
 
 | File | What it does |
 |---|---|
 | `depth.py` | follows marks and then every fourth pixel through the whole turn, and works out one camera per drawing and how deep everything lies |
 | `skin.py` | settles those points into one skin, stretched to his drawn outline |
 | `flow.py` | which color each part of the skin is, and which way its strands lie |
-| `relief.py` | the drawn locks as height: bright backs up, black lines in, drawn out along the strands |
+| `paint.py` | every drawing slid into line with the last and laid on the head; one picture for hair, one for skin. The front is the head-on drawing alone |
+| `relief.py` | the painted locks as height: bright backs up, black lines in, drawn out along the strands |
 | `sculpt.py` | the head: face from the 478 measured points, skull, ears, eyes; hair and beard as one mass each with the drawn locks standing on it, and loose locks only at the edges |
 
 The turn is one full circle, and the marks have to be followed on from the last drawing to the first. Without that every depth comes out wrong.
 Building hair from many small separate locks looked like feathers; one mass with the drawn relief doesn't.
-Guesses: the three locks over his forehead are placed by eye, the top of his crown is rounded over (no drawing in the turn looks down on it), and so is the neck under his beard.
+Guesses: the three locks over his forehead are placed by eye; the neck is a plain column in one tone. The crown comes from the end of the close-up clip, which looks down on him.

@@ -9,6 +9,14 @@ from depth import project
 from skin import FACE, MID, NA, NE, rays
 
 
+TOP = 287                                                            # the clip ends looking down on him
+
+
+def above(q):
+    """Where a point lands in that last picture. Set by his nose, the back of his head and its width."""
+    return np.stack([374 + (q[..., 0] - 9) * 1.26, 952 - (300 - q[..., 2]) * 1.26], -1).astype(np.float32)
+
+
 def main():
     c = np.load(FACE / 'cameras.npz')
     cam, dc, yc = c['cam'], float(c['dc']), float(c['yc'])
@@ -23,21 +31,26 @@ def main():
     e1 = du / (np.linalg.norm(du, axis=-1, keepdims=True) + 1e-9)
     e2 = np.cross(n, e1)
     T, W, col = np.zeros((NE, NA, 3)), np.zeros((NE, NA)), np.zeros((NE, NA, 4))
-    for f in range(1, 210, 6):
-        im = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)
+    for f in [*range(1, 210, 6), TOP]:
+        im = cv2.imread(str(FACE / f'{"up" if f == TOP else "fq"}/{f:04d}.png'), -1)
         g = cv2.GaussianBlur(cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 1.5)
         gx, gy = cv2.Sobel(g, 5, 1, 0), cv2.Sobel(g, 5, 0, 1)
         t = [cv2.GaussianBlur(q, (0, 0), 9) for q in (gx * gx, gx * gy, gy * gy)]
         smooth = cv2.GaussianBlur(im[..., :3], (0, 0), 3).astype(np.float32)
-        cm = cam[f - 1]
-        p = lambda q: project(cm, q, dc, yc).astype(np.float32)
+        if f == TOP:
+            p = above
+            facing = -n[..., 1]
+        else:
+            cm = cam[f - 1]
+            p = lambda q: project(cm, q, dc, yc).astype(np.float32)
+            facing = n[..., 0] * np.sin(cm[0]) + n[..., 2] * np.cos(cm[0])
         uv = p(P)
         look = lambda m: cv2.remap(m, uv[..., 0], uv[..., 1], cv2.INTER_LINEAR)
         a, b, d = map(look, t)
         half = .5 * np.arctan2(2 * b, a - d) + np.pi / 2                    # along the strand, not across it
         sure = np.hypot(a - d, 2 * b) / (a + d + 1e-3)
-        w = np.clip(n[..., 0] * np.sin(cm[0]) + n[..., 2] * np.cos(cm[0]), 0, 1)
-        w = np.where(w > .5, w ** 3, 0) * (look(im[..., 3]) > 200)
+        w = np.clip(facing, 0, 1)
+        w = np.where(w > .5, w ** 3 * (4 if f == TOP else 1), 0) * (look(im[..., 3]) > 200 if f != TOP else P[..., 1] < 230)
         j1, j2 = p(P + e1) - uv, p(P + e2) - uv
         det = j1[..., 0] * j2[..., 1] - j2[..., 0] * j1[..., 1]
         det = np.where(np.abs(det) < .2, .2, det)

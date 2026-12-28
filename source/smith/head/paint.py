@@ -1,0 +1,175 @@
+"""paint.py: his drawings wrapped onto the sculpt. Writes face/paint.png, one picture of his whole head seen from its middle: every part of the sculpt takes its color from the direction it lies in, so the shape can change and the paint still fits.
+
+The front is the head-on drawing alone. Going round from there, each next drawing is slid into line with what is already painted before it is added, so lines carry on instead of doubling."""
+import cv2
+import numpy as np
+from scipy.interpolate import LinearNDInterpolator
+from scipy.ndimage import distance_transform_edt, gaussian_filter
+
+import sculpt
+from depth import project
+from flow import TOP, above
+from skin import FACE, MID, angles
+
+W, H = 2048, 1024
+STEP = 20                                                           # degrees between the drawings used
+
+
+def grid(w=W, h=H):
+    e, a = np.meshgrid((np.arange(h) + .5) * 180 / h - 90, (np.arange(w) + .5) * 360 / w - 180, indexing='ij')
+    ra, re = np.radians(a), np.radians(e)
+    return a, e, np.stack([np.cos(re) * np.sin(ra), np.sin(re), np.cos(re) * np.cos(ra)], -1)
+
+
+def surface(m):
+    """Where his outside is in every direction: the face as sculpted, his hair and beard as one smooth mass."""
+    a, e, U = grid(W // 2, H // 2)
+    flat = MID + U.reshape(-1, 3)
+    skin = np.load(FACE / 'parts.npy', allow_pickle=True)[0]['V']
+    sa, se, sr = angles(skin - MID)
+    near = np.abs(sa) < 100
+    face = LinearNDInterpolator(np.c_[sa[near], se[near]], sr[near])(np.c_[a.ravel(), e.ravel()]).reshape(a.shape)
+    full = m.at(m.R, flat).reshape(a.shape)
+    grown = m.at(gaussian_filter((m.hair | m.beard).astype(float), 1.5, mode=('nearest', 'wrap')), flat).reshape(a.shape)
+    in_face = sculpt.step(90, 74, np.abs(a)) * sculpt.step(-48, -40, e) * sculpt.step(50, 40, e)
+    k = np.where(np.isfinite(face), in_face * (1 - sculpt.step(.3, .7, grown)), 0)
+    R = np.where(k > 0, np.nan_to_num(face), 0) * k + full * (1 - k)
+    R = cv2.resize(R.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+    return R
+
+
+def spread(q, known, s):
+    """Carry a measured slide out past where it was measured, dying away."""
+    k = gaussian_filter(known, s, mode=('nearest', 'wrap'))
+    return np.stack([gaussian_filter(q[..., i] * known, s, mode=('nearest', 'wrap')) / (k + .02) for i in range(2)], -1)
+
+
+def reflect(color, bad, soft=1.5):
+    """Fill a patch with what lies across its edge, turned over like a reflection, so the brushwork carries on into it."""
+    pad = W // 4
+    wide = lambda q: np.concatenate([q[:, -pad:], q, q[:, :pad]], 1)
+    b = wide(bad).astype(np.uint8)
+    far, near = distance_transform_edt(b, return_indices=True)
+    i, j = np.mgrid[:b.shape[0], :b.shape[1]]
+    ni, nj = 2 * near[0] - i, 2 * near[1] - j
+    for _ in range(4):                                               # a deep patch can land in another bad spot
+        ni, nj = np.clip(ni, 0, b.shape[0] - 1), np.clip(nj, 0, b.shape[1] - 1)
+        still = b[ni, nj] > 0
+        ti, tj = near[0][ni, nj], near[1][ni, nj]
+        ni, nj = np.where(still, 2 * ti - ni, ni), np.where(still, 2 * tj - nj, nj)
+    ni, nj = np.clip(ni, 0, b.shape[0] - 1), np.clip(nj, 0, b.shape[1] - 1)
+    c = wide(color)
+    got = c[ni, nj]
+    miss = b[ni, nj] > 0
+    got[miss] = c[near[0], near[1]][miss]
+    t = gaussian_filter(b.astype(float), soft)[..., None]
+    return (c * (1 - t) + got * t)[:, pad:-pad]
+
+
+def split(color, m, a, e):
+    """One picture for his hair and beard with no skin or cloth in it, and one for his skin with no hair or cloth."""
+    q = gaussian_filter(color, (3, 3, 0), mode=('nearest', 'wrap', 'nearest'))
+    red, light = q[..., 2] / (q[..., 0] + 8), q.mean(-1)
+    U = grid()[2]
+    look = lambda k, s: m.at(gaussian_filter(k.astype(float), s, mode=('nearest', 'wrap')), MID + U.reshape(-1, 3)).reshape(a.shape)
+    grown = look(m.hair | m.beard, 1.)
+    y = (MID + U * m.at(m.R, MID + U.reshape(-1, 3)).reshape(a.shape)[..., None])[..., 1]
+    z = m.at(m.R, MID + U.reshape(-1, 3)).reshape(a.shape) * U[..., 2] + MID[2]
+    ear = ((z - sculpt.EAR['z']) / 56) ** 2 + ((y - sculpt.EAR['y']) / 84) ** 2 < 1
+    clean = lambda k: cv2.dilate(cv2.morphologyEx(k.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3))), np.ones((9, 9))) > 0
+    bad = clean((red > 1.19) & (light > 38)) | (grown < .35) | ear | (e > np.interp(np.abs(a), [0, 60, 78, 100, 180], [56, 50, 40, 34, 33]))
+    bad = gaussian_filter(bad.astype(float), 7, mode=('nearest', 'wrap')) > .3          # an even edge, or the reflection crumples
+    fur = reflect(color, bad)
+    bad = ~((red > 1.2) | (np.abs(a) < 42) & (e > -24) & (e < 32)) | (e > np.interp(np.abs(a), [0, 78, 95, 180], [34, 34, 46, 46]))
+    bad |= (light < 34) & (e > 20)
+    bad &= ~ear
+    bad = cv2.dilate(cv2.morphologyEx(bad.astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7))), np.ones((7, 7))) > 0
+    skin = reflect(color, bad, 2)
+    # under his ears and round the back the drawings show mostly cloth: plain skin in the tone of what neck they do show
+    side = (red > 1.22) & (e > 22) & (e < 38) & (np.abs(a) > 78) & (np.abs(a) < 112)
+    tone = np.median(color[side], 0)
+    t = sculpt.step(22, 30, e) * sculpt.step(62, 74, np.abs(a)) + sculpt.step(44, 52, e) * (1 - sculpt.step(62, 74, np.abs(a)))
+    keep = gaussian_filter(side.astype(float), 6, mode=('nearest', 'wrap'))
+    t = (np.clip(t, 0, 1) * (1 - np.clip(keep * 1.6, 0, 1)))[..., None]
+    return fur, skin * (1 - t) + tone * t
+
+
+def main():
+    m = sculpt.Map()
+    a, e, U = grid()
+    R = surface(m)
+    P = MID + U * R[..., None]
+    small = R[::4, ::4]
+    du, dv = np.gradient(np.concatenate([P[::4, -8::4], P[::4, ::4], P[::4, :8:4]], 1), axis=1)[:, 2:-2], np.gradient(P[::4, ::4], axis=0)
+    n = np.cross(dv, du)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9
+    n *= np.sign((n * U[::4, ::4]).sum(-1))[..., None]
+    n = cv2.resize(gaussian_filter(n, (2, 2, 0)).astype(np.float32), (W, H))
+    c = np.load(FACE / 'cameras.npz')
+    cam, dc, yc = c['cam'], float(c['dc']), float(c['yc'])
+    turn = np.degrees(cam[:, 0])
+    i, j = np.mgrid[:H, :W].astype(np.float32)
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    gray = lambda q: cv2.cvtColor(q.astype(np.uint8), cv2.COLOR_BGR2GRAY)
+
+    def view(f):
+        im = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)
+        cm = cam[f - 1]
+        uv = project(cm, P, dc, yc).astype(np.float32)
+        tex = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT).astype(np.float32)
+        see = (n[..., 0] * np.sin(cm[0]) + n[..., 2] * np.cos(cm[0]))
+        see = np.minimum(see, U[..., 0] * np.sin(cm[0]) + U[..., 2] * np.cos(cm[0]) + .1)
+        solid = cv2.remap(cv2.erode((im[..., 3] > 250).astype(np.uint8), np.ones((5, 5))), uv[..., 0], uv[..., 1], cv2.INTER_NEAREST)
+        return tex[..., :3], np.where(solid > 0, see, 0)
+
+    def add(color, have, tex, see, lead):
+        """lead: how strongly this drawing takes over, by direction."""
+        both = (have > .5) & (see > .35)
+        if both.sum() > 4000:
+            fl = dis.calc(gray(color), gray(np.where((see > .2)[..., None], tex, color)), None)
+            fl = np.clip(fl, -40, 40)
+            fl = spread(fl, both.astype(np.float32), 14).astype(np.float32)
+            tex = cv2.remap(tex, (j + fl[..., 0]) % W, i + fl[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        t = np.where(have > .02, lead, see > .12)[..., None].astype(np.float32)
+        color = color * (1 - t) + tex * t
+        return color, np.maximum(have, (see > .12) * 1.)
+
+    out = {}
+    for way in (1, -1):
+        tex, see = view(1)
+        color, have = tex.copy(), (see > .25) * 1.
+        for s in range(STEP, 181, STEP):
+            goal = way * s % 360
+            f = int(np.argmin(np.abs(turn - goal))) + 1
+            tex, see = view(f)
+            # each drawing takes over half way round to it from the last; the head-on one keeps his whole face
+            edge = way * (max(s - STEP / 2, 46) if s <= 60 else s - STEP / 2)
+            d = way * a - abs(edge)
+            lead = sculpt.step(-4, 4, d)
+            lead = np.where(see > .1, lead, 0) if s < 180 else np.where(see > .3, lead, 0)
+            color, have = add(color, have, tex, see, lead)
+        out[way] = color
+    # the two ways round meet at the back of his head
+    k = sculpt.step(-3, 3, a)[..., None]
+    seam = sculpt.step(180, 172, np.abs(a))[..., None]
+    color = out[1] * k + out[-1] * (1 - k)
+    color = color * (.5 + .5 * seam) + color[:, ::-1] * 0 + (out[-1] * k + out[1] * (1 - k)) * (.5 - .5 * seam)
+    # the crown, from the picture that looks down on it, brought to the same tone
+    im = cv2.imread(str(FACE / f'up/{TOP:04d}.png')).astype(np.float32)
+    uv = above(P)
+    top = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC)
+    wrap = ('nearest', 'wrap', 'nearest')
+    ring = ((e > -50) & (e < -34))[..., None]
+    lvl = lambda q: gaussian_filter(q * ring, (40, 60, 0), mode=wrap) / (gaussian_filter(ring * 1., (40, 60, 0), mode=wrap) + 1e-4)
+    top = np.clip(top * np.clip(lvl(color).mean(-1, keepdims=True) / (lvl(top).mean(-1, keepdims=True) + 1), .6, 1.5), 0, 255)
+    w = sculpt.step(-40, -47, e + 5 * np.sin(np.radians(a) * 7))[..., None]
+    color = color * (1 - w) + top * w
+    color = np.clip(color, 0, 255)
+    fur, skin = split(color, m, a, e)
+    cv2.imwrite(str(FACE / 'paint.png'), color.astype(np.uint8))
+    cv2.imwrite(str(FACE / 'fur.png'), fur.astype(np.uint8))
+    cv2.imwrite(str(FACE / 'skin.png'), skin.astype(np.uint8))
+
+
+if __name__ == '__main__':
+    main()

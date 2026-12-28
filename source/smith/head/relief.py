@@ -1,9 +1,8 @@
-"""relief.py: his drawn locks as height. The bright backs of the locks stand up and the black lines between them cut in, drawn out along the way the strands lie. Writes face/relief.npz."""
+"""relief.py: his painted locks (fur.png, from paint.py) as height. The bright backs of the locks stand up and the black lines between them cut in, drawn out along the way the strands lie. Writes face/relief.npz."""
 import cv2
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from depth import project
 from skin import FACE, MID
 
 WA, WE = 960, 480                                                   # three eighths of a degree
@@ -23,29 +22,11 @@ def main():
     flat = U.reshape(-1, 3) * 100 + MID
     R = m.at(m.R, flat).reshape(WE, WA)
     D = np.stack([m.at(m.D[..., k], flat).reshape(WE, WA) for k in range(3)], -1)
-    P = MID + U * R[..., None]
-    c = np.load(FACE / 'cameras.npz')
-    cam, dc, yc = c['cam'], float(c['dc']), float(c['yc'])
-    turn = np.degrees(cam[:, 0])
-    tone, W, best = np.zeros((WE, WA)), np.zeros((WE, WA)), np.zeros((WE, WA))
-    for t in np.arange(0, 360, 24):
-        f = int(np.argmin(np.abs(turn - t))) + 1
-        im = cv2.cvtColor(cv2.imread(str(FACE / f'fq/{f:04d}.png'))[..., :3], cv2.COLOR_BGR2GRAY).astype(np.float32)
-        near = cv2.GaussianBlur(im, (0, 0), 28)
-        spread = np.sqrt(cv2.GaussianBlur((im - near) ** 2, (0, 0), 28)) + 6
-        im = (im - near) / spread                                     # the light changes round him; the lines don't
-        uv = project(cam[f - 1], P, dc, yc).astype(np.float32)
-        see = np.clip(U[..., 0] * np.sin(cam[f - 1, 0]) + U[..., 2] * np.cos(cam[f - 1, 0]), 0, 1)
-        w = see ** 24 + 1e-9
-        tone += w * cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_AREA)
-        W += w
-        best = np.maximum(best, see)
-    tone /= W
-    # nothing looks down on the crown, so there the locks are made up, along the same combing
-    made = gaussian_filter(np.random.default_rng(5).normal(size=(WE, WA)) , (4, 4), mode=('nearest', 'wrap'))
-    made /= made.std()
-    w = sculpt.step(.42, .62, best)
-    h = tone * w + made * (1 - w) * .9
+    im = cv2.cvtColor(cv2.imread(str(FACE / 'fur.png')), cv2.COLOR_BGR2GRAY)
+    im = cv2.resize(im, (WA, WE), interpolation=cv2.INTER_AREA).astype(np.float32)
+    wrap = ('nearest', 'wrap')
+    near = gaussian_filter(im, 13, mode=wrap)                         # the light changes round him; the lines don't
+    h = (im - near) / (np.sqrt(gaussian_filter((im - near) ** 2, 13, mode=wrap)) + 6)
 
     east = np.stack([np.cos(a), 0 * a, -np.sin(a)], -1)
     south = np.stack([-np.sin(e) * np.sin(a), np.cos(e), -np.sin(e) * np.cos(a)], -1)
@@ -60,7 +41,6 @@ def main():
             q = [map_coordinates(pad, [i + s * vy * reach, (j + s * vx * reach) % WA], order=1, mode='nearest') for s in (-1, 1)]
             h = (h + q[0] + q[1]) / 3
         return h
-    wrap = ('nearest', 'wrap')
     fine = along(gaussian_filter(h, 1.2, mode=wrap), 9, 10)
     bold = along(gaussian_filter(h, 4.0, mode=wrap), 14, 12)
     bold = bold - gaussian_filter(bold, 22, mode=wrap)
