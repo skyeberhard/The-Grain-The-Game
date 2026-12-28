@@ -322,8 +322,9 @@ def hands(body, skin):
 
 
 def forearms(body):
-    """Drawn alike. The book wants the hammer arm half as big again, so the left loses a little and the right gains the rest."""
-    for n, s, g in (('L', 1, -.08), ('R', -1, .38)):
+    """Drawn alike, and close to that here. The book has the hammer arm half as big again [ch02]; Skylar, 2026-12-28: "I don't think it'd be
+    noticeable". So the right is only a little fuller. Don't put it back."""
+    for n, s, g in (('L', 1, 0.), ('R', -1, .07)):
         el, wr = body3.side('el', s), body3.side('wr', s)
         ln = np.linalg.norm(wr - el)
         bone = (wr - el) / ln
