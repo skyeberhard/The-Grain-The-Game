@@ -3,13 +3,14 @@
 The colors come off five frames of `Thomas turning clip.mp4`: front, half left, half right, and both profiles. Each frame's camera was solved from his face, then every drawing is nudged
 so its eyes, nose and mouth land exactly on the sculpted ones. Hair locks, eyes, teeth and the inside of the mouth are painted here.
 """
-import numpy as np, cv2, json, sys
+import numpy as np, cv2, json, os, sys
 from pathlib import Path
 from PIL import Image
 from scipy.spatial.transform import Rotation as Ro
 from scipy.interpolate import RBFInterpolator
 import sculpt as S
 
+TONE = os.environ.get('SKIN') == 'hands'          # his face toned to his own hands instead of the brighter clip grade
 HERE = Path(__file__).parent; ROOT = HERE.parent.parent; D, W, H, C = 1536, 2048, 2560, 1024     # the skin is a disc unrolled from his nose; the strip beside it holds hair locks, eyes, teeth; below sit the hair mass (another disc) and the eased face
 EASE = (430, 470, 720)                                  # the square of the skin disc that has an eased twin, with the frown lines taken out
 VIEWS = {'248': 1.0, '36': .55, '216': .55, '64': .8, '196': .8}
@@ -82,7 +83,7 @@ def flat(pic, pos, on):
     x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]; a = np.clip(pic, 0, 255).astype(np.uint8); base = a
     for _ in range(3): base = cv2.bilateralFilter(base, 9, 26, 7)
     base = base.astype(np.float32); lum = base @ np.array([.3, .59, .11], np.float32); l = cv2.GaussianBlur(lum, (0, 0), 1.5) / 30; g = np.floor(l); step_ = (g + S.step(.44, .56, l - g)) * 30; k = (on * S.step(62, 80, lum) * S.step(206, 198, y) * S.step(134, 142, y) * .85)[..., None]; out = pic * (1 - k) + (base * (step_ / np.maximum(lum, 1))[..., None] + (pic - base)) * k
-    jaw = np.interp(x, [14, 24, 32, 42], [211, 200, 181, 162]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(32.5, 36.5, x) * S.step(134, 144, y) * S.step(206, 196, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; out = out * (1 - m) + thick * m
+    jaw = np.interp(x, [14, 24, 32, 42], [211, 200, 181, 162]); teeth = 7 * np.abs((x * .42 + y * .13) % 1 - .5) + 4 * np.abs((x * .23 - y * .09 + .3) % 1 - .5) - 2.6; m = on * np.maximum(S.step(-1, 1, y - jaw - teeth) * S.step(13, 22, x), S.step(-.7, .7, x - np.interp(y, [140, 160, 185, 200], [37.5, 37.5, 35, 32]) + 7. * np.abs((y * .21 + x * .10) % 1 - .5) + 4. * np.abs((y * .37 - x * .06 + .4) % 1 - .5) - 2.7) * S.step(134, 144, y) * S.step(206, 196, y)) * S.step(230, 222, y) * S.step(-16, -8, z); thick = cv2.erode(out.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))); m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), .8)[..., None]; thick = thick * .8; out = out * (1 - m) + thick * m
     edge = np.interp(x, [0, 8, 16, 26], [207, 206, 202, 194]) + 2.6 * np.abs((x * .55 + y * .1) % 1 - .5) + 2. * np.abs((x * .31 - y * .07 + .3) % 1 - .5); short = cv2.GaussianBlur((on * S.step(-.6, .6, y - edge) * S.step(228, 220, y) * S.step(-6, 4, z)).astype(np.float32), (0, 0), .8)[..., None]
     return out * (1 - .42 * short * (1 - m))          # the short beard: the drawings carry the sideburn's shadow along the jaw and under the chin
 
@@ -96,9 +97,12 @@ def brow(pic, pos, on):
     e = (S.step(.35, -.35, y - line) * S.step(37, 35, a))[..., None]; clear = (zone * S.step(37, 34, a) * S.step(134, 128, y))[..., None]; pic = pic * (1 - clear) + skin * clear; pic = np.where((zone & (y < line + .4))[..., None], pic * (1 - e) + hair * e, pic)
     shade = on & (phi < -18 - 1.1 * (y - 97)) & (phi > -66) & (y < 124); pic[shade] *= (.66, .62, .62)          # under the sweep
     neck = on & (z < -11 + .42 * np.clip(y - 172, 0, 40) + 4 * (np.abs((y * .19) % 1 - .5) - .25)) & (y > 158) & ~((np.abs(x) < 20) & (z > -20)); fringe = -31 + 9 * (np.abs((y * .16 + np.abs(x) * .05) % 1 - .5) - .25) + .12 * (y - 170); pic[neck] = np.where((z < fringe)[..., None], np.array([26, 24, 29.]), np.array([104, 76, 62.]) * (1 - .45 * (np.abs(z + 17 - .34 * (y - 176)) < .7) - .40 * (np.abs(z + 24 - .22 * (y - 176)) < .5) - .3 * (y < 177 + .2 * (z + 20)))[..., None])[neck]          # behind the beard: shaded neck, with the ragged edge of his hair over it
+    bare = on & (x < 0) & (y < 121 + 3 * (np.abs((phi / 3.7) % 1 - .5) - .25) + .25 * (phi + 60)) & (phi < -40 - 4 * np.abs((y * .22) % 1 - .5)); pic[bare] = np.minimum(pic[bare], (25, 23, 28))          # from his right a patch of temple showed behind the front lock, with hair all round it
+    scrap = on & (np.abs(x) > 30) & (z < -5) & (z > -34) & (y > 118) & (y < 171); pic[scrap] = (25, 23, 28)          # the drawn ear, left on the skin beside the modeled one: hair there
     tip = cv2.GaussianBlur(cv2.ellipse(np.zeros((D, D), np.float32), (604, 650), (44, 30), 0, 0, 360, 1, -1), (0, 0), 5)[..., None]; pic = pic * (1 - tip) + pic[:, ::-1] * tip          # the tip of a drawn lock left on his right temple
     smudge = cv2.GaussianBlur(cv2.ellipse(np.zeros((D, D), np.float32), (660, 692), (60, 27), 0, 0, 360, 1, -1), (0, 0), 4)[..., None]; pic = pic * (1 - smudge) + pic[:, ::-1] * smudge          # scraps of drawn locks left over his right brow
     under = cv2.GaussianBlur((on & (x < -3.5) & (x > -22) & (y > 138.5) & (y < 150) & (z > 30)).astype(np.float32), (0, 0), 3)[..., None]; pic = pic * (1 - under) + np.minimum(pic, pic[:, ::-1]) * under          # under the shelf of his right brow the paint was smeared: the left side's solid black
+    his = cv2.GaussianBlur((on & (x < -5) & (x > -38) & (y > 128) & (y < 147) & (z > 14)).astype(np.float32), (0, 0), 3)[..., None]; pic = pic * (1 - his) + np.minimum(pic, pic[:, ::-1]) * his          # his right brow faded out half way: as solid as the left, out past the corner of the eye
     b = np.abs(x); low = 143.8 - 4.6 * np.exp(-((b - 18.5) / 9.5) ** 2) + np.interp(b, [6, 12, 20, 26], [4.2, 2.9, 2.2, 1.3] if S.DRAWN else [6.4, 4.6, 3.2, 1.6]); lit = cv2.GaussianBlur((on & (y > low) & (y < 144.9 + .65 * np.clip(16 - b, 0, 9)) & (b > 5.5) & (b < 25) & (z > 24)).astype(np.float32), (0, 0), 1.2)[..., None]
     pic = pic * (1 - lit) + np.maximum(pic, np.array([88, 65, 54.]) * np.interp(b, [6, 10, 17], [.55, .7, 1.] if S.DRAWN else [.35, .5, 1.])[..., None] * (1 - .45 * np.exp(-((y - 143.4 - .12 * np.clip(16 - b, 0, 9)) / .45) ** 2))[..., None]) * lit          # the drawn brow is a black band with shaded skin and a lid crease under it, not black all the way down to the eye
     ink = (on & (np.abs(x) < 6.5) & (y > 152) & (y < 167.5) & (z > 46) & (cv2.GaussianBlur(pic.max(2).astype(np.float32), (0, 0), 1) < 168)).astype(np.uint8); pic = cv2.inpaint(np.clip(pic, 0, 255).astype(np.uint8), cv2.dilate(ink, np.ones((7, 7))), 5, cv2.INPAINT_TELEA).astype(np.float32)          # the profile drawings' outline, caught down the ridge of his nose
@@ -132,7 +136,7 @@ def hair_art(P, F):
         px, z, R = camera(s, X); f = (n @ R.T)[:, 2]; w = np.clip(f - .15, 0, 1) ** 4 * (px[:, 1] > 3) * (px[:, 0] > 3) * (px[:, 0] < 860); c = pick(img, px); lum = c @ np.array([.3, .59, .11]); sat = (c.max(1) - c.min(1)) / np.maximum(c.max(1), 1)
         w = w * S.step(62, 48, lum) * np.where((c[:, 0] > c[:, 2] + 3) & (lum > 14), 0., 1.) + 1e-14; w = w ** 2.5; tot += c * w[:, None]; wt += w          # neither sky, skin nor coat
     lum = (tot / wt[:, None]) @ np.array([.3, .59, .11]); none = wt < (1e-5) ** 2.5; lo, hi = np.percentile(lum[~none], [10, 97]); t = np.clip((lum - lo) / (hi - lo), 0, 1.15); t = np.where(none, .45, t); t = t * (1 - .8 * S.step(150, 162, X[:, 1]) * S.step(-20, -34, X[:, 2]));          # his coat collar hides the nape in every frame: plain dark hair there, not coat
-    t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([52, 52, 61.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
+    t = S.step(.12, .62, t) * .62 + S.step(.62, 1.0, t) * .38; c = np.array([11, 10, 14.]) + t[:, None] * (np.array([43, 43, 51.]) - [11, 10, 14]); out = np.zeros((C, C, 3), np.float32) + [30, 28, 31]; out[on] = c; return out
 
 
 def eased(pic):
@@ -152,7 +156,7 @@ def strip():
     for t in range(8):
         x = (np.arange(64) + .5) / 64; a = np.tile(np.array([20, 20, 26.]), (768, 64, 1)) + rng.normal(0, 2.5); ink = np.array([10, 9, 14.])
         for q in range(1):                                # a few lit strands, broken up
-            cx = rng.uniform(.3, .7); wd = rng.uniform(.10, .18); s0, s1 = sorted(rng.uniform(.05, .9, 2)); on = np.exp(-((x[None] - cx - .06 * np.sin(Y * 4 + q)) / wd) ** 2) * S.step(s0, s0 + .1, Y) * S.step(s1 + .12, s1, Y); a = a + (on > .5)[..., None] * (np.array([40, 41, 50.]) - a) * .8
+            cx = rng.uniform(.3, .7); wd = rng.uniform(.10, .18); s0, s1 = sorted(rng.uniform(.05, .9, 2)); on = np.exp(-((x[None] - cx - .06 * np.sin(Y * 4 + q)) / wd) ** 2) * S.step(s0, s0 + .1, Y) * S.step(s1 + .12, s1, Y); a = a + (on > .5)[..., None] * (np.array([31, 31, 39.]) - a) * .8
         for q in range(5): cx = rng.uniform(.14, .86); s0 = rng.uniform(-.1, .55); s1 = s0 + rng.uniform(.25, .6); on = np.abs(x[None] - cx - .05 * np.sin(Y * 3 + q)) < .030 * np.sqrt(np.clip((Y - s0) * (s1 - Y), 0, 1)) / (s1 - s0) * 2; a = np.where(on[..., None], ink, a)
         edge = (np.minimum(x, 1 - x)[None] < (.07 + .11 * S.step(.6, 1., Y)) * S.step(.10, .35, Y)) | (Y > .97); a = np.where(edge[..., None], ink, a); o[:768, t * 64:t * 64 + 64] = a if t < 7 else (19, 19, 25)
     yy, xx = np.mgrid[-1:1:384j, -1:1:384j]; r = np.hypot(xx, yy); e = np.tile(np.array([128, 124, 112.]), (384, 384, 1)); e[r < .305] = (16, 13, 14); e[r < .262] = (80, 84, 78); e[(r < .262) & (yy < -.02)] = (48, 51, 49); e[r < .12] = (12, 10, 12); e[np.hypot(xx + .1, yy + .1) < .062] = (255, 250, 238); e[(yy < -.112) & (np.hypot(xx + .1, yy + .1) > .062)] *= .2; o[768:1152, :384] = e
@@ -188,6 +192,7 @@ def main(out):
         if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), p['turn'] * 192 / .62 / W, p['turn'] * 192 / .62 / H, (D + 6) / W, (D + 378) / W, 774 / H, 1146 / H])          # how far the paint slides for a glance, and the box it stays in
         at += len(p['V'])
     json.dump(dict(moves=moves, verts=len(V), idx=int(F.size), solid=int(F.size - parts[-1]['F'].size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); b = np.s_[720:750, 655:718]; sheet[b] = cv2.morphologyEx(sheet[b].astype(np.float32), cv2.MORPH_OPEN, np.ones((7, 7)));          # a light hairline in the black of one brow
+    if TONE: hue = (sheet.max(2) - sheet.min(2)) / np.maximum(sheet.max(2), 1); k = (S.step(.12, .20, hue) * S.step(45, 95, sheet.max(2)))[..., None]; k[:, D:][:1160] *= (np.indices((1160, W - D))[1] > 386)[..., None]; k[D:D + C, :C] = 0; bx, by, bw, bh = BIB; k[by:by + bh, bx:bx + bw] = 0; sheet = sheet * (1 - k) + sheet * np.array([.80, .755, .72]) * k          # skin only: not hair, eyes, teeth or the throat, which already matches
     im = Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)); im.save(out / 'head.webp', quality=88, method=4); im.resize((W // 2, H // 2), Image.LANCZOS).save(out / 'head-half.webp', quality=88, method=4); print(len(V), 'points', F.size // 3, 'triangles')
 
 

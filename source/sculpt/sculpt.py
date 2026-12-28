@@ -75,7 +75,7 @@ def fuller(P):
     o[:, 2] += forehead(P) + step(13, 4, x) * step(36, 46, z) * (4.4 * np.exp(-((y - 150) / 3.6) ** 2) + 5.0 * np.exp(-((y - 157) / 7) ** 2) + 6.9 * np.exp(-((y - 167.5) / 7.5) ** 2))          # forehead, and a nose that isn't dished
     o[:, 2] -= 2.6 * np.exp(-((x - 18.5) / 8) ** 2 - ((y - 154) / 6) ** 2) * face          # the eye sits deep under it
     chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 1.9 * np.exp(-((y - 204) / 6.5) ** 2) * step(24, 6, x) * step(0, 24, z) + 1.6 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) + .5 * np.exp(-((y - 193) / 5.) ** 2) * step(24, 8, x) * step(20, 34, z); o[:, 1] += 2.6 * step(204, 211, y) * step(232, 216, y) * step(38, 22, x) * step(-14, 0, z) * step(34, 20, z); o[:, 1] += 2.8 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
-    side = np.exp(-((y - 184) / 21) ** 2) * step(14, 30, x) * step(-26, -8, z) * step(218, 206, y); o[:, 0] += np.sign(P[:, 0]) * 5.2 * side; o[:, 2] += 3.0 * side * face          # cheek and jaw
+    side = np.exp(-((y - 184) / 21) ** 2) * step(14, 30, x) * step(-26, -8, z) * step(218, 206, y); o[:, 0] += np.sign(P[:, 0]) * 1.0 * side; o[:, 2] += 3.0 * side * face          # cheek and jaw
     if DRAWN: o[:, 2] -= trim(P)
     o[:, 2] -= np.interp(y, [186, 190, 194, 198, 202, 206, 210], [0, 1.3, 2.7, 2.4, 1.3, .7, 0]) * step(30, 10, x) * step(12, 30, z); o[:, 1] += 1.6 * step(203, 212, y) * step(228, 216, y) * step(30, 10, x) * step(8, 26, z)          # a dip under the lip and a chin that rounds under, as both profiles draw it: not a flat front with a corner
     return P + o
@@ -90,8 +90,8 @@ def settle(P, D):
 
 
 CLOSE = 610.                                # the page is walked up to: about how far off the eye is, in these units, when his face is what you look at
-def closeup(P, wide=.55, tall=.9):
-    """The drawings are flat, as if seen from far off. The page's eye stands a step away, which shrinks whatever lies further back than his face: sideburns, jaw, ears and crown. Give that back: all of the crown's height, and half the width, which is where his jaw measures as wide as drawn."""
+def closeup(P, wide=.55, tall=.35):
+    """The drawings are flat, as if seen from far off. The page's eye stands a step away, which shrinks whatever lies further back than his face: sideburns, jaw, ears and crown. Give a third of the crown's height back and half the width: all of it, on top of the hair's own additions, made his head a third taller than drawn beside his body."""
     x, y, z = P.T; g = np.clip(44 - z, 0, 72) / CLOSE; o = P.copy(); o[:, 0] = x * (1 + wide * g * step(236, 204, y)); o[:, 1] = y - np.clip(128 - y, 0, None) * tall * g; return o
 
 
@@ -106,8 +106,8 @@ def flare(P):
 
 
 def topheavy(P):
-    """The hair is drawn wider and higher than the jaw under it. Only the hair moves; it eases out above the ears."""
-    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .055 * g; o[:, 1] -= 4.5 * step(112, 74, y) * step(48, 18, z); o[:, 2] -= 2.6 * g * step(0, -36, z); return o
+    """The hair is drawn a little wider than the jaw under it, and lies closer to the skull than the outlines alone gave. Only the hair moves; it eases out above the ears."""
+    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .02 * g; o[:, 1] += .07 * np.clip(104 - y, 0, None) * step(56, 30, z); o[:, 2] -= 2.6 * g * step(0, -36, z); return o
 
 
 def outward(P, F, mid):
@@ -195,11 +195,11 @@ def ear(sx):
     A, R = 36, [0, .18, .36, .50, .62, .74, .84, .92, 1., 1.02, .93, .74]; out = [.3, .2, .8, 3.2, 4.6, 3.6, 4.0, 5.6, 5.0, 3.0, 1.0, -3.0]
     th = np.arange(A) * 2 * np.pi / A; V = []
     for k, r in enumerate(R):
-        c, s = np.cos(th), np.sin(th); half = np.where(s < 0, 11.6, 9.4 - 2.2 * s); z, y = r * half * c, r * np.where(s < 0, 20., 21.5) * s
+        c, s = np.cos(th), np.sin(th); half = np.where(s < 0, 11.6, 9.4 - 2.2 * s); z, y = r * half * c, r * np.where(s < 0, 20., 18.6) * s
         z, y = z - .20 * -y, y                                     # leans back at the top
         front = step(-.1, .9, c); d = .72 * out[k] * (1 - .80 * front) + (r * .5 * 6 * np.clip(-c, 0, 1) if k < 10 else 0) + .6 - 2.4 * step(.35, .95, c) * step(.7, .95, r)
         if k in (0, 1, 2): d = d * (1 - .2 * front)
-        V.append(np.stack([sx * (40.5 + d + .02 * y), 147 + y, -18.5 + z], 1))
+        V.append(np.stack([sx * (41.5 + 1.25 * d + .02 * y + .30 * np.clip(-6 - z, 0, 20)), 147 + y, -17.5 + z], 1))          # they stand clear of the head: drawn from the front, about 98 units across
     V = np.concatenate(V); F = []
     for k in range(len(R) - 1):
         for i in range(A):
@@ -281,7 +281,7 @@ def cap(edge):
     T = ConvexHull(d).simplices; e = np.linalg.norm(d[T] - d[T][:, [1, 2, 0]], axis=2).max(1); T = T[e < .12]; N = len(d); r0 = reach(d); r1 = edge(d)
     E = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); M = sp.csr_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (N, N)); M.data[:] = 1; M = sp.diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M; up = r1 - r0
     for _ in range(5): up = .5 * up + .5 * (M @ up)
-    phi = np.arctan2(d[:, 0], d[:, 2]); lump = 2.2 * np.sin(phi * 5 + 1.3 + d[:, 1] * 4) * np.sin(d[:, 1] * 7 + phi * 2) + 1.0 * np.sin(phi * 11 + d[:, 1] * 9); up = up + (5.4 * step(-.45, -.85, d[:, 1]) + np.maximum(lump, -1.2)) * step(6, 24, line) * step(.12, -.15, d[:, 1])          # crown height, uneven as drawn, so it never rounds off
+    phi = np.arctan2(d[:, 0], d[:, 2]); lump = 1.0 * np.sin(phi * 5 + 1.3 + d[:, 1] * 4) * np.sin(d[:, 1] * 7 + phi * 2) + .5 * np.sin(phi * 11 + d[:, 1] * 9); up = up + (2.5 * step(-.45, -.85, d[:, 1]) + np.maximum(lump, -1.2)) * step(6, 24, line) * step(.12, -.15, d[:, 1])          # crown height, uneven as drawn, so it never rounds off
     ahead = step(48, 20, np.degrees(np.abs(np.arctan2(d[:, 0], d[:, 2])))); lift = .5 + up * step(-1, 15 - 10 * ahead, line); P = d * (r0 + lift)[:, None]; P = MID + P; P[:, 2] += forehead(P); return P, outward(P, T, MID)
 
 
@@ -295,10 +295,9 @@ CLUMPS = [
     ([(-6, 93, 48), (-26, 95, 49), (-40, 106, 45), (-49, 119, 41), (-52, 134, 39)], 16),
     ([(-6, 84, 42), (-30, 81, 42), (-48, 91, 34), (-57, 102, 30), (-60.5, 113, 31)], 14),
     ([(-20, 91, 44), (-37, 101, 40), (-47, 114, 34), (-52, 128, 29), (-52.5, 141, 27)], 13),
-    ([(-3, 104, 48), (-1, 100, 57), (1, 92, 63), (4, 86, 63.5), (9, 80, 59)], 7),                                  # the front, thrown up and back
-    ([(3, 94, 55), (6, 83, 53), (10, 74, 44)], 7), ([(9, 86, 42), (12, 78, 36), (15, 70, 26)], 7),
+    ([(-3, 104, 48), (-1, 100, 57), (2, 95, 62), (7, 91, 62), (14, 88, 57)], 7),                                  # the front, thrown up and back
     ([(-3, 101, 48), (-5, 108, 52), (-4, 114, 49), (-3, 119, 44.5)], 12),                                        # the peak itself
-    ([(10, 80, 30), (13, 74, 20), (15.5, 67, 6)], 11), ([(6, 73, 2), (7, 68, -11), (7, 64.5, -25)], 7), ([(-12, 78, 22), (-14, 70, 10), (-19, 64, -2)], 10)]
+    ([(-12, 80, 22), (-15, 75, 10), (-20, 71, -2)], 10)]
 # the front mass: broad locks thrown up from the peak, then lying back along the crown. Heights over the hair's own surface follow in locks()
 SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
@@ -319,13 +318,15 @@ def locks(edge, seed=5):
         f = np.array([q for i in range(seg - 1) for j in range(8) for q in ((n0 + i * 8 + j, n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + j), (n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + (j + 1) % 8, n0 + i * 8 + 8 + j))]); g = np.array(V); c = p[(f[:, 0] - n0) // 8]
         nrm = np.cross(g[f[:, 1]] - g[f[:, 0]], g[f[:, 2]] - g[f[:, 0]]); bad = np.einsum('ij,ij->i', nrm, g[f].mean(1) - c) < 0; f[bad] = f[bad][:, ::-1]; F.extend(f.tolist()); n0 += seg * 8
     for p, w in SWEPT:
-        q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [6, 3, 1.2, -1.5]))[:, None]; horn(q, w, .2, 18, -9)          # -9: painted with the drawn hair at that spot, so the mass reads as one
+        q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [4.5, 2, .6, -2]))[:, None]; horn(q, w, .2, 18, -9)          # -9: painted with the drawn hair at that spot, so the mass reads as one
     for p, w in CLUMPS:          # both profiles show the front ones hanging further forward than the marks solved to; from the front nothing changes
         q = np.array(p, float); q[:, 2] += (6.5 if q[-1, 0] < 5 else -2.5) * step(44, 53, q[:, 2]) * step(98, 112, q[:, 1]) * step(34, 22, np.abs(q[:, 0])); horn(q, w)
     z = np.load(HERE / 'spikes.npz'); size = np.linalg.norm(z['P'][:, 3] - z['P'][:, 0], axis=1) * z['w'] ** .5; strong = []
     for i in np.argsort(-size):          # the biggest behind and on the crown, well apart: these carry the outline from the side and back
         if len(strong) < 9 and z['P'][i, 0, 2] < 12 and z['P'][i, 3, 1] < 142 and not (z['P'][i, 0, 1] < 88 and z['P'][i, 0, 2] > -14) and not (z['P'][i, 0, 1] > 108 and z['P'][i, 0, 2] > -34) and all(np.linalg.norm(z['P'][i, 0] - z['P'][j, 0]) > 22 for j in strong): strong.append(i)
     for i, ((base, a, b, tip), w, f) in enumerate(zip(z['P'].astype(float), z['w'], z['f'])):          # each spike the drawings show against the sky, rooted back in the mass it leaves
+        if base[1] > 112 and base[2] > -24: continue          # over his ear and sideburn: from the side it was a gray blade across them
+        if tip[2] > 45 and abs(tip[0]) < 15 and tip[1] < 90: continue          # from the front it stood on his head like a leaf
         if base[2] > 38 and tip[1] > 78: continue          # his front, where the hand-solved clumps already are
         if base[2] < 10: g = 1.15 if tip[1] > 150 else 1.75 if 105 < f < 170 and w > 2.6 else 1.4; w = w * (1.35 if g > 1.5 and tip[1] > 96 else 1); a, b, tip = (base + (q - base) * g for q in (a, b, tip))          # a shade longer than drawn: each is a thin blade here and only shows whole from one side
         top = step(108, 94, base[1]) * step(62, 48, base[2]) * np.linalg.norm(tip - base); a, b, tip = (q + np.array([0, .22, -.75]) * top * t for q, t in ((a, .15), (b, .5), (tip, 1.)))          # on the crown they lie back the way it is combed, not up like thorns
@@ -336,6 +337,18 @@ def locks(edge, seed=5):
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
     for p, w in FLICKS: horn(p, w, .22, 10, -9)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
+
+
+def bristles(P, F, D, seed=8):
+    """His sideburns and beard end in short hairs in every drawing, so the edge of his face is never a smooth line. Small spikes, rooted in the skin and moving with it."""
+    rng = np.random.default_rng(seed); N = normals(P, F); x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; ok = np.flatnonzero((x > np.interp(y, [140, 185, 212], [39, 32, 20])) & (y > 146) & (y < 213) & (z > -7) & (z < 17) & (np.abs(N[:, 2]) < .42)); pick = []          # only where the edge is, seen from the front: over the cheek they look like scales
+    for i in rng.permutation(ok):
+        if all(((P[i] - P[j]) ** 2).sum() > 13. for j in pick): pick.append(i)
+    V, T, src = [], [], []
+    for i in pick:
+        n = N[i]; way = unit(n * .42 + [0, .95, -.10] + rng.normal(0, .12, 3)); side = unit(np.cross(way, n)); L = rng.uniform(4.5, 8.); w = rng.uniform(1.1, 1.9); b = P[i] - n * .5; k = len(V); V += [b - side * w, b + side * w, b + n * 1.3, b + way * L]; T += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3), (k + 2, k, k + 3), (k, k + 2, k + 1)]; src += [i] * 4
+    V, T = np.array(V), np.array(T); mid = V.reshape(-1, 4, 3).mean(1)[T[:, 0] // 4]; f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); bad = np.einsum('ij,ij->i', f, V[T].mean(1) - mid) < 0; T[bad] = T[bad][:, ::-1]
+    return V, T, np.tile([7.5 / 8, .4], (len(V), 1)), {k: D[k][src] for k in D}
 
 
 # ---- all of it
@@ -383,7 +396,7 @@ def build():
     x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; hollow = (step(26, 34, x) * step(110, 122, y) * step(162, 150, y) * step(-6, 6, z) * .7)[:, None]
     for _ in range(80): skin = skin + hollow * (M @ skin - skin)          # flat temples: the least dent there comes out as a hard-edged stain in stepped light
     # his beard and sideburns stand off the jaw: out to the width the outlines give
-    x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; bush = step(20, 33, x) * step(150, 176, y) * step(216, 200, y) * step(-24, -8, z) * step(34, 20, z); skin = skin + (normals(skin, tri) * [1, .35, .5]) * (4. * bush)[:, None]
+    x, y, z = np.abs(skin[:, 0]), skin[:, 1], skin[:, 2]; bush = step(20, 33, x) * step(150, 176, y) * step(216, 200, y) * step(-24, -8, z) * step(34, 20, z); skin = skin + (normals(skin, tri) * [1, .35, .5]) * (1.8 * bush)[:, None]
     skull = skin[nf:]
     # the lids and lips have thickness: their edges turn in
     parts = [dict(name='skin', V=skin, F=tri)]; Dc = shapes(Q, Q, balls, True); Ds = shapes(skull, Q, balls, False); D = {k: np.concatenate([S @ Dc[k], Ds[k]]) for k in SHAPES}; parts[0]['D'] = D
@@ -407,7 +420,7 @@ def build():
     for sx in (-1, 1): V, F = ear(sx); parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
     V, F = shirt(); parts.append(dict(name='shirt', V=V, F=F, D=zero(V)))
     for sx in (-1, 1): V, F = collar(sx); parts.append(dict(name='collar', V=V, F=F, D=zero(V)))
-    edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); parts.append(dict(name='hair', V=V, F=F, uv=uv, D=zero(V)))
+    edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); W, T, tuv, WD = bristles(skin, tri, D); Z_ = zero(V); parts.append(dict(name='hair', V=np.r_[V, W], F=np.r_[F, T + len(V)], uv=np.r_[uv, tuv], D={k: np.r_[Z_[k], WD[k]] for k in SHAPES}))
     for p in parts:                      # his lids hang low in every drawing: that is his rest, not wide open
         b = p['D']['blink']; p['V'] = p['V'] + LIDS * b; b = p['D']['blink'] = b * (1 - LIDS); p['U'] = p['V']          # U: where the paint is put on
     for p in parts:
