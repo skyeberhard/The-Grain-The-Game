@@ -244,6 +244,7 @@ def teeth(mouth, upper):
     return V, outward(V, F, c - [0, 0, 60]), np.array(UV)
 
 
+THROAT_X = -4.5          # his body stands this far to the side of his head's middle
 CHEST = ([-50, -35, -20, 0, 20, 35, 50], [40.3, 39.8, 38.8, 37.2, 35.4, 33.2, 31.7])          # how far forward his chest is where the band lands on it, 238 down
 
 
@@ -251,12 +252,33 @@ def chest(x, y):
     return np.interp(x, *CHEST) + .29 * np.clip(y - 238, 0, None)
 
 
+OPEN = ([238, 246, 257, 266], [24, 20.5, 9.5, .6])          # half the width of his open shirt, by height
+
+
+def chest_front(x, y):
+    """Where the front of his chest really is, read off the body: the throat lies on it all the way down into the V of his shirt."""
+    return np.interp(x, np.arange(-32, 33, 8), [42.3, 42., 41.4, 40.9, 40.3, 39.4, 38.7, 37.6, 36.2]) + np.interp(y, [234, 238, 242, 246, 250, 254, 258, 262, 266, 270], [-3.7, -2.7, -1.5, -.6, 0, .55, .95, 2., 3.5, 5.1])
+
+
 def shirt():
-    """His throat between the neck and the chest. It closes the body where the stand-in throat is left out, and dips under the chest so no edge shows."""
-    n = 96; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V = []          # a = 0 is his front
-    for t in (0., .12, .3, .5, .7, .86, 1.):
-        k = t ** 1.1; rx, rz = 35 + 23 * k, 31.5 + 27 * k; y = (194 + 12 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); z = z * (1 - w) + (chest(x, y) + (.5 if t < .9 else -2.5)) * w; V.append(np.stack([x, y, z], 1))
-    F = np.array([q for r in range(6) for i in range(n) for q in ((r * n + i, r * n + (i + 1) % n, r * n + n + i), (r * n + (i + 1) % n, r * n + n + (i + 1) % n, r * n + n + i))]); V = np.concatenate(V); return V, outward(V, F, np.array([0, 270., -20]))
+    """His throat, in one piece from under the jaw to the point of his open shirt. The body's stand-in throat is left out, and the V of skin painted on its chest lies hidden under this one. At the sides and behind it dips into the shirt."""
+    n = 120; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V = []; T = np.r_[np.linspace(0, .86, 14), 1.]          # a = 0 is his front
+    for t in T:
+        k = t ** 1.1; rx, rz = 35 + 23 * k, 31.5 + 27 * k; y = (194 + 12 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); inner = step(30, 24, np.abs(x)); z = z * (1 - w) + (chest_front(x, y) + (1. if t < .9 else -2.5 + 3.5 * inner)) * w; V.append(np.stack([x, y, z], 1))
+    m = 13; edge = V[-1][np.arange(-m, m + 1)]; rows = 7          # the V: the same columns run on, closing to a point
+    for r in range(1, rows + 1):
+        y = 243 + 23. * r / rows; half = np.interp(y, *OPEN) + 1.; x = edge[:, 0] / np.abs(edge[:, 0]).max() * half + THROAT_X * step(236, 250, y); V.append(np.stack([x, np.full(len(x), y), chest_front(x, y) + 1.], 1))
+    R = len(T); F = [q for r in range(R - 1) for i in range(n) for q in ((r * n + i, r * n + (i + 1) % n, r * n + n + i), (r * n + (i + 1) % n, r * n + n + (i + 1) % n, r * n + n + i))]; c = 2 * m + 1; up = (R - 1) * n + np.arange(-m, m + 1) % n; up = np.where(np.arange(-m, m + 1) < 0, (R - 1) * n + n + np.arange(-m, m + 1), (R - 1) * n + np.arange(-m, m + 1))
+    for r in range(rows): lo = R * n + r * c + np.arange(c); F += [q for i in range(c - 1) for q in ((up[i], up[i + 1], lo[i]), (up[i + 1], lo[i + 1], lo[i]))]; up = lo
+    V = np.concatenate(V); return V, outward(V, np.array(F), np.array([0, 262., -40]))
+
+
+def twist(P, name):
+    """How much of a point stays with his chest when he turns his head: nothing under the jaw, all of it at the collar bones, and an even twist between. The skin of the neck and the throat over it share it, so there is no ring where one slides on the other."""
+    x, y, z = P.T; k = step(198, 246, y)
+    if name == 'skin': k = k * step(46, 36, np.hypot(x, z + 19)) * (y > 198)          # his chin hangs lower than the top of the throat, but it is all head
+    else: k = 1 - (1 - k) * (1 - step(24, 34, np.abs(x - THROAT_X * .5)) * step(212, 230, y))          # out under the shirt collar it lies still, or it comes through the cloth
+    return k
 
 
 def collar(sx):
@@ -366,7 +388,16 @@ def locks(edge, seed=5):
         up, back = up * (1 - .55 * step(4, -16, z)), back * (1 - .35 * step(4, -16, z))
         v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
     V = np.array(V); v = V - MID; r = np.linalg.norm(v, axis=1); most = edge(v / r[:, None]) + 1.5 + 2.2 * step(104, 124, V[:, 1]); V = MID + v * (np.where(r > most, most + (r - most) * (1 - (.75 - .3 * step(104, 124, V[:, 1])) * step(18, 0, V[:, 2])), r) / r)[:, None]          # nothing behind his ears stands more than a little off the mass
-    V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
+    V = list(V); top = unit(np.array([2., 66., -30.]) - MID); g = np.pi * (3 - 5 ** .5)          # the drawn finish: short points fanning out from the crown over the top and back, close to his head, and ragged ends where it meets the collar
+    for i in range(230):
+        h = 1 - 1.62 * (i + .5) / 170; c = np.sqrt(max(1 - h * h, 0)); d = unit(np.array([c * np.cos(g * i), -h, c * np.sin(g * i)]) + rng.normal(0, .05, 3)) if i < 170 else unit(top + rng.normal(0, .27, 3)); b = MID + d * edge(d[None])[0]; x, y, z = b
+        if z > 34 or z > -8 and y > 102 or np.abs(x) > 26 and z > 4: continue
+        away = np.degrees(np.arccos(np.clip(d @ top, -1, 1))); t = d - top * (d @ top); t = unit(t - d * (t @ d) + [0, 0, -.25 * step(40, 10, away)] + rng.normal(0, .20, 3)); low = step(118, 146, y); up = np.interp(away, [0, 22, 45, 80], [10., 9., 5., 3.6]) * rng.uniform(.55, 1.25) + low; L = np.interp(away, [0, 25, 60], [15., 17., 16.]) * rng.uniform(.8, 1.2) + 4 * low; bend = np.cross(d, t) * rng.normal(0, 2.2)
+        path = [b - t * L * .6 - d * 2.2, b - t * L * .1 + d * .1, b + t * L * .45 + d * up * .30 + bend * .4, b + t * L + d * up + bend]
+        for k in (2, 3): q = path[k] - MID; r = np.linalg.norm(q); far = edge((q / r)[None])[0]; path[k] = MID + q / r * max(min(r, far + up), far + .3 * up)
+        if path[3][1] > 171 or np.abs(path[3][0]) > 32 and path[3][1] > 116 and path[3][2] > -36: continue          # over the collar the ends read as drips, and across his ear as cuts
+        horn(path, rng.uniform(5., 8.), .2, 6, -9)
+    V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
 def bristles(P, F, D, seed=8):
