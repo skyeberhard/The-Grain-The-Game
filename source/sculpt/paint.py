@@ -192,9 +192,12 @@ def main(out):
         elif name in ('shirt', 'collar'): t = throat_art(p, sheet)
         elif name == 'cap': t = disc(p['U'], C) + [0, D]
         elif name == 'hair': t = np.where(uv[:, :1] < -.5, disc(p['U'], C) + [0, D], np.stack([D + uv[:, 0] * 512, uv[:, 1] * 766], 1))
-        if t is None: t = ear_art(p, sheet, S.unit(N)); 
+        if t is None: t = ear_art(p, sheet, S.unit(N))
+        grown = p.get('root')
+        if grown is not None: on_ = grown >= 0; t[on_] = disc(sk['U'][grown[on_]]); N[on_] = S.normals(sk['V'], sk['F'])[grown[on_]]          # a beard hair wears the paint and the light of the skin it grows from
+
         # hold: how much a point goes with the chest instead of the head
-        kind = 2 if name in ('skin', 'ear', 'lid') else 3 if name in ('hair', 'cap') else 4 if name in ('shirt', 'collar') else 0; hold = S.twist(p['V'], name) if name in ('shirt', 'skin') else np.ones(len(N)) if kind == 4 else np.zeros(len(N)); V.append(np.c_[p['V'], t / [W, H], N, kind * 100 + np.round(hold * 90)]); F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
+        kind = 2 if name in ('skin', 'ear', 'lid', 'shirt') else 3 if name in ('hair', 'cap') else 4 if name in ('shirt', 'collar') else 0; hold = S.twist(p['V'], name) if name in ('shirt', 'skin') else np.ones(len(N)) if kind == 4 else np.zeros(len(N)); V.append(np.c_[p['V'], t / [W, H], N, kind * 100 + np.round(hold * 90)]); V[-1][on_ if grown is not None else [], 8] = 200; F.append(p['F'] + n); n += len(N); [M[k].append(p['D'][k]) for k in M]
     V, F = np.concatenate(V).astype('f4'), np.concatenate(F).astype('u4'); out = Path(out); out.mkdir(exist_ok=True); q = np.zeros((len(V), 8), '<i2'); q[:, :3] = np.round(V[:, :3] * 100); q[:, 3] = V[:, 8]; q[:, 4:6] = np.round(np.clip(V[:, 3:5], 0, 1) * 65535).astype('<u2').view('<i2'); q[:, 6:] = np.c_[np.round(S.unit(V[:, 5:8]) * 127), np.zeros(len(V))].astype('i1').copy().view('<i2'); blob, moves = q.tobytes() + F.astype('<u2').tobytes(), []
     for k in S.SHAPES:                                                      # only the points a move really touches
         d = np.round(np.concatenate(M[k]) * 200); i = np.flatnonzero(np.abs(d).max(1) > 4); moves.append(len(i)); blob += np.c_[i.astype('<u2').view('<i2'), d[i].astype('<i2')].astype('<i2').tobytes()
@@ -204,7 +207,7 @@ def main(out):
         if p['name'][:3] == 'eye': eyes.append([at, len(p['V']), p['turn'] * 192 / .62 / W, p['turn'] * 192 / .62 / H, (D + 6) / W, (D + 378) / W, 774 / H, 1146 / H])          # how far the paint slides for a glance, and the box it stays in
         at += len(p['V'])
     json.dump(dict(moves=moves, verts=len(V), idx=int(F.size), solid=int(F.size - parts[-1]['F'].size), shapes=S.SHAPES, eyes=eyes, ease=[EASE[0] / W, EASE[1] / H, EASE[2] / W, EASE[2] / H, C / W, D / H]), open(out / 'head.json', 'w')); b = np.s_[720:750, 655:718]; sheet[b] = cv2.morphologyEx(sheet[b].astype(np.float32), cv2.MORPH_OPEN, np.ones((7, 7)));          # a light hairline in the black of one brow
-    if TONE: hue = (sheet.max(2) - sheet.min(2)) / np.maximum(sheet.max(2), 1); k = (S.step(.12, .20, hue) * S.step(45, 95, sheet.max(2)))[..., None]; k[:, D:][:1160] *= (np.indices((1160, W - D))[1] > 386)[..., None]; k[D:D + C, :C] = 0; bx, by, bw, bh = BIB; k[by:by + 2 * bh + 20, bx:bx + bw] = 0; sheet = sheet * (1 - k) + sheet * np.array([.80, .755, .72]) * k          # skin only: not hair, eyes, teeth or the throat, which already matches
+    if TONE: hue = (sheet.max(2) - sheet.min(2)) / np.maximum(sheet.max(2), 1); k = (S.step(.12, .20, hue) * S.step(45, 95, sheet.max(2)))[..., None]; k[:, D:][:1160] *= (np.indices((1160, W - D))[1] > 386)[..., None]; k[D:D + C, :C] = 0; bx, by, bw, bh = BIB; k[by:by + bh, bx:bx + bw] = 0; k[NECK[1] - 4:, C:] = 0; sheet = sheet * (1 - k) + sheet * np.array([.80, .755, .72]) * k          # skin only: not hair, eyes, teeth or the throat, which already matches
     im = Image.fromarray(np.clip(sheet, 0, 255).astype(np.uint8)); im.save(out / 'head.webp', quality=88, method=4); im.resize((W // 2, H // 2), Image.LANCZOS).save(out / 'head-half.webp', quality=88, method=4); print(len(V), 'points', F.size // 3, 'triangles')
 
 
@@ -213,6 +216,7 @@ def untied(X, c):
     x, y = np.abs(X[:, 0] + 4.5 * S.step(212, 245, X[:, 1])), X[:, 1]; v = np.interp(y, [196, 238, 246, 263], [40, 20, 16.5, 0]); tie = (y > 236) & (x > v) & (x < np.interp(y, [236, 240, 261], [20, 19.5, 33])); c = c.copy(); c[tie] = (34, 33, 38); c[tie & (x < v + 1.3)] = (12, 11, 14); return c
 
 
+NECK = (C + 12, D + EASE[2] + 16, 516)                     # and the wider one for the throat itself, with the sides of his neck: left, top, width
 BIB = (C + 730, D + 10, 280, 250)                         # where the throat lives on the sheet: left, top, width, height
 
 
@@ -222,8 +226,14 @@ def throat_art(p, sheet):
     if not sheet[y0 + 5, x0 + 5].any():
         px, a = front(np.c_[X, X[:, 0] * 0]); sheet[y0:y0 + h, x0:x0 + w] = untied(X, warm(pick(a, px.astype(np.float32)))).reshape(h, w, 3)
         gx, gy = X[:, 0], X[:, 1]; hang = 222 - .016 * (gx + 3) ** 2 + 5 * np.abs((gx * .31) % 1 - .5) + 3 * np.abs((gx * .53 + .3) % 1 - .5); under = S.step(.6, -.6, gy - hang).reshape(h, w, 1); b = sheet[y0:y0 + h, x0:x0 + w]; b[:] = b * (1 - under) + np.array([7, 5, 6.]) * under          # the shadow under his chin is one round shape with a short ragged edge, as drawn. The skin runs down past both ends of it into his collar
-        out = np.maximum(np.interp(gy, [203, 211, 243], [-34, -32, -22.5]) - gx, gx - np.interp(gy, [203, 211, 243], [34, 30, 13])); side = (S.step(-.4, .8, out) * S.step(240, 236, gy) * S.step(.5, 1., 1 - under.ravel() * .5)).reshape(h, w, 1); tone = (np.array([112, 82, 66.]) * np.interp(out, [0, 3, 8, 11], [.62, .5, .30, .22])[:, None] * (1 - .5 * (np.abs(out - 5 - .1 * (gy - 220)) < .5))[:, None]).reshape(h, w, 3); sheet[y0 + h + 20:y0 + 2 * h + 20, x0:x0 + w] = b * (1 - side) + tone * side          # past the edge of the drawn skin the neck goes on in shadow: when he turns his head, that side comes round to the front
-    V = p['V']; t = np.stack([x0 + (V[:, 0] + 56) / 104 * (w - 1), y0 + (V[:, 1] - 196) / 70 * (h - 1)], 1); back = S.step(14, 2, V[:, 2]); side = np.where(V[:, 0] > 0, 38., -46.); x = np.clip(V[:, 0] * (1 - back) + side * back, -46, 38); t[:, 0] = x0 + (x + 56) / 104 * (w - 1); sheet[y0 + h - 12:y0 + h, x0:x0 + 12] = (30, 29, 34); t[(V[:, 2] < -4) & ((V[:, 1] > 234) | (p['name'] == 'collar'))] = (x0 + 6, y0 + h - 6); t[:, 1] += (h + 20) * (p['name'] == 'shirt'); sheet[y0 + 2 * h + 8:y0 + 2 * h + 20, x0:x0 + 12] = (30, 29, 34); return t          # round the back it is plain dark shirt
+        # the throat has a wider patch of its own: the drawn front in the middle, and past the edge of the drawn skin the sides of his neck, unrolled. No drawing shows them, so they carry on the neck above: the same skin, and the muscle that runs from behind his ear down to the collar bone
+        a0, b0, wide = NECK; gx, gy = np.meshgrid(np.linspace(-100, 92, wide), np.linspace(196, 266, h)); at = (gx + 56) / 104 * (w - 1); s = cv2.remap(b, at.astype(np.float32), ((gy - 196) / 70 * (h - 1)).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        out = np.maximum(np.interp(gy, [203, 211, 243], [-34, -32, -22.5]) - gx, gx - np.interp(gy, [203, 211, 243], [34, 30, 13])); z = 14 - (np.where(gx > 0, gx - 38, -46 - gx)) / .9; wave = 1.4 * np.sin(gy * .23) + .8 * np.sin(gy * .51 + 1)
+        cord = z + 33 - .62 * (gy - 165) + wave * .4; thick = np.interp(gy, [196, 206, 226, 238], [.55, .9, .7, 0]); skin_ = np.array([108, 79, 63.]) * (1 - .22 * S.step(-1, -.2, cord) * S.step(9, 3, cord + wave))[..., None]; skin_ = np.where((np.abs(cord) < thick)[..., None], skin_ * .38, skin_)
+        hem = 236 - 11 * S.step(29, 37, np.abs(gx + 4)) + 1.5 * np.sin(gx * .4); cloth = S.step(hem - .8, hem + .8, gy)[..., None]; skin_ = skin_ * (1 - cloth) + np.array([24, 23, 28.]) * cloth; k = S.step(-6, -.5, out)[..., None]; sheet[b0:b0 + h, a0:a0 + wide] = s * (1 - k) + skin_ * k
+    V = p['V']; t = np.stack([x0 + (V[:, 0] + 56) / 104 * (w - 1), y0 + (V[:, 1] - 196) / 70 * (h - 1)], 1); back = S.step(14, 2, V[:, 2]); side = np.where(V[:, 0] > 0, 38., -46.); x = np.clip(V[:, 0] * (1 - back) + side * back, -46, 38); t[:, 0] = x0 + (x + 56) / 104 * (w - 1); sheet[y0 + h - 12:y0 + h, x0:x0 + 12] = (30, 29, 34); t[(V[:, 2] < -4) & ((V[:, 1] > 234) | (p['name'] == 'collar'))] = (x0 + 6, y0 + h - 6); 
+    if p['name'] == 'shirt': a0, b0, wide = NECK; x = V[:, 0].copy(); side = x > -4; round_ = S.step(16, 8, V[:, 2]); far = np.clip((14 - V[:, 2]) * .9, 0, 53); x = np.where(side, np.minimum(x, 38) * (1 - round_) + (38 + far) * round_, np.maximum(x, -46) * (1 - round_) - (46 + far) * round_); t = np.stack([a0 + (x + 100) / 192 * (wide - 1), t[:, 1] - y0 + b0], 1); t[:, 1] = b0 + (V[:, 1] - 196) / 70 * (h - 1)
+    return t          # round the back it is plain dark shirt
 
 
 _ears = {}
