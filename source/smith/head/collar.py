@@ -63,6 +63,24 @@ def sleeves(skin):
         for i in range(1, 4): skin[y:y + h, x - i] = was[:, w - i]; skin[y:y + h, x + w - 1 + i] = was[:, i - 1]
 
 
+# the rolled cuffs, the same way
+CUFFS = dict(R=(1042, 1912, 448, 103, 141, 298), L=(578, 1912, 456, 103, 398, 531))
+
+
+def cuffs(skin):
+    """Only the front of each rolled cuff is drawn; the rest was the same torn filling. The far side now wears the other cuff's drawn front and then its own again, so no fold sits beside its own copy."""
+    seen, fade = {}, 9
+    for s, (x, y, w, h, a, b) in CUFFS.items(): seen[s] = skin[y:y + h, x:x + w][:, np.arange(a, b) % w].copy()
+    for s, (x, y, w, h, a, b) in CUFFS.items():
+        gap = w - (b - a); one, two = seen['L' if s == 'R' else 'R'], seen[s]; n = round(gap * one.shape[1] / (one.shape[1] + two.shape[1])); was = skin[y:y + h, x:x + w].copy()
+        for start, wide, new in ((b, n, one), (b + n, gap - n, two)):
+            d = np.arange(-fade, wide + fade); new = cv2.resize(new, (len(d), h), interpolation=cv2.INTER_CUBIC); k = np.clip((d + fade) / (2. * fade), 0, 1)[None, :, None]; k[:, d >= 0 if start == b else d >= fade] = 1
+            if start != b: k = k * np.clip((wide + fade - 1 - d) / (2. * fade), 0, 1)[None, :, None]
+            at = (start + d) % w; was[:, at] = was[:, at] * (1 - k) + new * k
+        skin[y:y + h, x:x + w] = was
+        for i in range(1, 4): skin[y:y + h, x - i] = was[:, w - i]; skin[y:y + h, x + w - 1 + i] = was[:, i - 1]
+
+
 def main(page):
     page = Path(page)
     m = json.loads((page / 'herrin.json').read_text())
@@ -161,7 +179,7 @@ def main(page):
     b = a + 2
     k = step(b - 2, b + 2, across) * step(200, 210, X[:, 1]) * step(300, 288, X[:, 1]) * step(-.1, .1, X[:, 5])
     skin[y, x] = skin[y, x] * (1 - k[:, None]) + cloth * k[:, None]
-    sleeves(skin)
+    sleeves(skin); cuffs(skin)
     sheet[..., :3] = np.clip(skin, 0, 255)
     np.savez(FACE / 'collar.npz', M=M, tone=tone)
     Image.fromarray(sheet).save(page / m['skin'], quality=92, method=4, exact=True)

@@ -41,25 +41,38 @@ def rolled(axis, deg):
     return np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
 
 
+HAMMER = dict(at=[2.856, 4.562, .804], way=[.42, 0, 1.], roll=90)          # the middle of its head in the room, the way its handle points from him in the body's x, y, z, and how far it tips onto its side when he lets go: he sets it down upright, as he holds it
+TONGS = dict(at=[2.665, 4.455, .797], way=[0, 0, 1.])                       # the tip of the jaws
+
+
 def tools(m, raw, book, room):
     """Hammer and tongs get a joint each, so he can put them down, and the hot bar comes off the room's anvil so it can move with the tongs. Returns the new file.
 
-    Where they lie: the hammer flat on the anvil's face, head on it and handle toward him, "flat on the anvil's face" [ch02]. The tongs stand on the stump, jaws down, against the anvil's near edge: there is no hook in reach (a guess)."""
+    Where they lie: the hammer flat on the anvil's face, head on it and handle toward him, "flat on the anvil's face" [ch02]. The tongs lie flat across the anvil's table, by the horn, straight ahead of his left hand, so he only leans and lets go (a guess)."""
     v = np.frombuffer(raw, VERTEX, m['verts']).copy(); idx = np.frombuffer(raw, '<u4', m['idx'], m['verts'] * 24); B = m['bones']; hand = dict(hammer=BONE['Rhand'], tongs=BONE['Lhand']); P = {}
     for i, (part, b) in enumerate(hand.items()):
         a, n = m['range'][part]; q = np.unique(idx[a:a + n]); assert (v['b'][q, 0] == b).all(); v['b'][q] = [B + i, 0, 0, 0]; v['w'][q] = [255, 0, 0, 0]; P[part] = v['p'][q, :3] / 16.
+    # turning the palm over turns the lower forearm, not the wrist: two joints share the turn out along it
+    for k, s in enumerate('LR'):
+        F, E, W_ = BONE[s + 'fore'], np.array(m['joints']['at'][s + 'fore']), np.array(m['joints']['at'][s + 'hand']); u = (W_ - E) / ((W_ - E) @ (W_ - E)); a, n = m['range'][s + ' cuff']; cuff = np.zeros(len(v), bool); cuff[idx[a:a + n]] = True
+        q = np.where(((v['b'] == F) & (v['w'] > 0)).any(1) & ~cuff)[0]; w = np.zeros((len(q), B + 6)); f = np.clip((v['p'][q, :3] / 16. - E) @ u, 0, 1)
+        for i in range(4): np.add.at(w, (np.arange(len(q)), v['b'][q, i]), v['w'][q, i] / 255.)
+        one, two = np.interp(f, [.30, .62, .95], [0, 1, 0]), np.interp(f, [.62, .95], [0, 1]); part = w[:, F].copy(); w[:, F] = part * (1 - one - two); w[:, B + 2 + 2 * k] += part * one; w[:, B + 3 + 2 * k] += part * two
+        top = np.argsort(-w, 1)[:, :4]; g = np.take_along_axis(w, top, 1); g = np.round(g / g.sum(1, keepdims=True) * 255).astype(int); g[:, 0] += 255 - g.sum(1); v['b'][q], v['w'][q] = top, g
     blobs = [v.tobytes(), idx.tobytes()]; to = sum(map(len, blobs)); count = m['range']['apronv'][1]; loops = {}
     for k, c in m['clips'].items():
-        J = np.frombuffer(raw, '<f4', c['n'] * B * 12, c['b']).reshape(c['n'], -1, 3, 4); J = np.concatenate([J, *(J[:, b][:, None] for b in hand.values())], 1).astype('<f4'); A = raw[c['a']:c['a'] + c['n'] * count * 6]; A += b'\0' * (-len(A) % 4); c['b'], c['a'] = to, to + J.nbytes; blobs += [J.tobytes(), A]; to += J.nbytes + len(A); loops[k] = J.astype(float)
-    m['bones'] = B + 2
+        J = np.frombuffer(raw, '<f4', c['n'] * B * 12, c['b']).reshape(c['n'], -1, 3, 4); J = np.concatenate([J, *(J[:, b][:, None] for b in (*hand.values(), *(BONE[s + 'fore'] for s in 'LLRR')))], 1).astype('<f4'); A = raw[c['a']:c['a'] + c['n'] * count * 6]; A += b'\0' * (-len(A) % 4); c['b'], c['a'] = to, to + J.nbytes; blobs += [J.tobytes(), A]; to += J.nbytes + len(A); loops[k] = J.astype(float)
+    m['bones'] = B + 6
     # his place at the anvil: x to his left, y down, z ahead, to the room's meters
     HOME, ppm = np.array([3.48, 4.70]), m['ppm']; body = lambda w: np.array([(HOME[1] - w[1]) * ppm, m['floor'] - w[2] * ppm, (HOME[0] - w[0]) * ppm])
     work = loops['strike'][0]; lay = {}
-    H = work[hand['hammer']]; p = P['hammer'] @ H[:, :3].T + H[:, 3]; far = p[p[:, 2] > p[:, 2].max() - 40]; near = p[p[:, 2] < p[:, 2].min() + 20]; way = far.mean(0) - near.mean(0); way /= np.linalg.norm(way)
-    flat = np.array([.10, .0, 1.]); flat /= np.linalg.norm(flat); ax = np.cross(way, flat); R = rolled(ax, np.degrees(np.arcsin(np.linalg.norm(ax)))) if np.linalg.norm(ax) > 1e-6 else np.eye(3); R = rolled(flat, 90) @ R
-    q = p @ R.T; head = q[q[:, 2] > q[:, 2].max() - 40]; t = body([2.856, 4.578, .804]) - np.array([(head[:, 0].min() + head[:, 0].max()) / 2, head[:, 1].max(), (head[:, 2].min() + head[:, 2].max()) / 2]); lay['R'] = np.c_[R @ H[:, :3], R @ H[:, 3] + t]
-    T = work[hand['tongs']]; p = P['tongs'] @ T[:, :3].T + T[:, 3]; o = np.argsort(p[:, 2]); end, jaw = p[o[:12]].mean(0), p[o[-12:]].mean(0); way = (jaw - end) / np.linalg.norm(jaw - end)
-    foot, top = body([3.005, 4.455, .478]), body([2.925, 4.475, .804]); want = (foot - top) / np.linalg.norm(foot - top); ax = np.cross(way, want); R = rolled(ax, np.degrees(np.arctan2(np.linalg.norm(ax), way @ want))); lay['L'] = np.c_[R @ T[:, :3], R @ T[:, 3] + foot - R @ jaw]
+    def level(M, p, way, to, roll=0):          # turned as little as it takes to lie flat along `to`
+        way, to = np.array(way, float) / np.linalg.norm(way), np.array(to, float) / np.linalg.norm(to); ax = np.cross(way, to); return rolled(to, roll) @ (rolled(ax, np.degrees(np.arctan2(np.linalg.norm(ax), way @ to))) if np.linalg.norm(ax) > 1e-6 else np.eye(3))
+    H = work[hand['hammer']]; p = P['hammer'] @ H[:, :3].T + H[:, 3]; far = p[p[:, 2] > p[:, 2].max() - 40]; near = p[p[:, 2] < p[:, 2].min() + 20]; way = far.mean(0) - near.mean(0); hold = {}
+    for roll, put in ((0, hold), (HAMMER['roll'], lay)):
+        R = level(H, p, way, HAMMER['way'], roll); q = p @ R.T; head = q[q[:, 2] > q[:, 2].max() - 40]; t = body(HAMMER['at']) - np.array([(head[:, 0].min() + head[:, 0].max()) / 2, head[:, 1].max(), (head[:, 2].min() + head[:, 2].max()) / 2]); put['R'] = np.c_[R @ H[:, :3], R @ H[:, 3] + t]
+    T = work[hand['tongs']]; p = P['tongs'] @ T[:, :3].T + T[:, 3]; o = np.argsort(p[:, 2]); R = level(T, p, p[o[-12:]].mean(0) - p[o[:12]].mean(0), TONGS['way']); q = p @ R.T
+    t = body(TONGS['at']) - np.array([(q[:, 0].min() + q[:, 0].max()) / 2, q[:, 1].max(), q[:, 2].max()]); lay['L'] = np.c_[R @ T[:, :3], R @ T[:, 3] + t]
     # where each finger joint bends, so an empty hand can open
     rest, knuckles = loops['rest'][0], {}; full = lambda M: np.r_[M, [[0, 0, 0, 1]]]
     for s in 'LR':
@@ -68,8 +81,21 @@ def tools(m, raw, book, room):
     # the bar: out of the room's own list of triangles, into one of its own
     g = book['groups'][1]; lo, hi = np.array(g['lo']), np.array(g['hi']); rv = np.frombuffer(room, '<u2', book['verts'] * 8).reshape(-1, 8); ri = np.frombuffer(room, '<u4', book['idx'], book['verts'] * 16).copy(); F = ri[g['start']:g['start'] + g['count']].reshape(-1, 3); W = lo + rv[:, :3] / 65535 * (hi - lo); X = W[F]
     k = ((X > [2.845, 4.663, .8155]) & (X < [2.875, 4.961, .8315])).all((1, 2)); assert 150 < k.sum() < 260, k.sum(); bar = F[k].copy(); keep = np.concatenate([F[~k], np.repeat(F[~k][:1, :1], k.sum() * 3).reshape(-1, 3)]); ri[g['start']:g['start'] + g['count']] = keep.ravel()
-    m['tools'] = dict(bones=dict(R=B, L=B + 1), lay={s: np.round(M, 4).tolist() for s, M in lay.items()}, knuckles=knuckles, bar=bar.ravel().tolist())
+    m['tools'] = dict(bones=dict(R=B, L=B + 1), wrist=dict(L=[B + 2, B + 3], R=[B + 4, B + 5]), lay={s: np.round(M, 4).tolist() for s, M in lay.items()}, hold={s: np.round(M, 4).tolist() for s, M in hold.items()}, knuckles=knuckles, bar=bar.ravel().tolist())
     return b''.join(blobs), room[:book['verts'] * 16] + ri.tobytes() + room[book['verts'] * 16 + ri.nbytes:]
+
+
+def wrists(m, raw):
+    """The forearms ended like open sleeves, wider than the hands coming out of them, and it showed as a step at the wrist. Each now narrows to the hand's own shape and tucks in under it."""
+    v = np.frombuffer(raw, VERTEX, m['verts']).copy(); idx = np.frombuffer(raw, '<u4', m['idx'], m['verts'] * 24); turns = np.linspace(-np.pi, np.pi, 25)
+    for s in 'LR':
+        E, W = (np.array(m['joints']['at'][s + k]) for k in ('fore', 'hand')); l = np.linalg.norm(W - E); u = (W - E) / l; a = np.cross(u, [0, 0, 1.]); a /= np.linalg.norm(a); b = np.cross(u, a)
+        def seen(part):
+            o, n = m['range'][s + part]; q = np.unique(idx[o:o + n]); p = v['p'][q, :3] / 16. - E; f = p @ u / l; return q, f, p @ a, p @ b
+        q, f, x, y = seen(' hand'); k = (f > .885) & (f < .945); r, th = np.hypot(x, y)[k], np.arctan2(y, x)[k]; edge = np.array([r[np.abs((th - t + np.pi) % (2 * np.pi) - np.pi) < .22].max() for t in turns]); edge[-1] = edge[0]
+        q, f, x, y = seen(' arm'); k = f > .5; q, f, x, y = q[k], f[k], x[k], y[k]; r = np.hypot(x, y); to = np.interp(np.arctan2(y, x), turns, edge) * np.interp(f, [.88, .93, 1.], [1.03, .99, .8]); g = np.clip((f - .5) / .38, 0, 1); g = g * g * (3 - 2 * g); less = np.minimum(0, to - r) * g / np.maximum(r, 1e-6)
+        v['p'][q, :3] += np.round(((x * less)[:, None] * a + (y * less)[:, None] * b) * 16).astype('<i2')
+    return v.tobytes() + raw[m['verts'] * 24:]
 
 
 STIFF = [('R', 0, .30, .55, .8), ('L', 3, .34, .6, .8), ('L', 2, .16, .4, .6)]          # which hand, which finger (0 is the first), how much of the bend at its root, middle and end is gone
@@ -78,9 +104,9 @@ STIFF = [('R', 0, .30, .55, .8), ('L', 3, .34, .6, .8), ('L', 2, .16, .4, .6)]  
 def main(out):
     out = Path(out); book = json.loads((out / 'forge.json').read_text()); m = book['bodies']['herrin']; raw = (out / 'herrin.bin').read_bytes()
     loops = [np.frombuffer(raw, '<f4', c['n'] * m['bones'] * 12, c['b']).reshape(c['n'], -1, 3, 4).astype(float) for c in m['clips'].values()]
-    raw = grip(m, raw); raw, room = tools(m, raw, book, (out / 'forge.bin').read_bytes()); (out / 'herrin.bin').write_bytes(raw); (out / 'forge.bin').write_bytes(room); book['size']['herrin.bin'] = len(raw)
-    # net: his apron has 53 points across, so one string in four; thick: how far from the bone his thighs and shins hold it off; palm: the middle of his free hand; wide: half the width of his walk; boot: how far ahead of and behind the ankle his stiff soles rock, and how much
-    m['joints'] = dict(names=list(BONES), at=pivots(loops), net=4, thick=[72, 58], palm=[196, 606, 28], wide=52, boot=[138, 52, .72], work=1)
+    # arm: how far his arms swing, in degrees. turn: how much of the slow turn on the spot he has. net: his apron has 53 points across, so one string in four; thick: how far from the bone his thighs and shins hold it off; palm: the middle of his free hand; wide: half the width of his walk; boot: how far ahead of and behind the ankle his stiff soles rock, and how much
+    m['joints'] = dict(names=list(BONES), at=pivots(loops), net=4, thick=[72, 58], palm=[196, 606, 28], wide=52, boot=[138, 52, .72], turn=1, arm=11, work=1)
+    raw = wrists(m, grip(m, raw)); raw, room = tools(m, raw, book, (out / 'forge.bin').read_bytes()); (out / 'herrin.bin').write_bytes(raw); (out / 'forge.bin').write_bytes(room); book['size']['herrin.bin'] = len(raw)
     (out / 'forge.json').write_text(json.dumps(book, separators=(',', ':')))
     s = (out / 'app.js').read_text()
 
@@ -108,7 +134,7 @@ def main(out):
     swap('R3.mul(R3.y((yaw + wind) * w), R3.mul(R3.z((-list * 1.15 + roll) * w), R3.x(lean * .65 * w)))', 'R3.mul(R3.y((yaw + wind + (W ? W.twist * W.on || 0 : 0)) * w), R3.mul(R3.z((-list * 1.15 + roll) * w), R3.x((lean * .65 + (W ? W.bow * W.on || 0 : 0)) * w)))')
     swap('R3.mul(R3.y(-wind * w * .9), R3.mul(R3.z((list * .15 - roll) * .8 * w), R3.x(nod * w)))', 'R3.mul(R3.y((-wind * .9 - (W ? W.twist * W.on || 0 : 0)) * w), R3.mul(R3.z(((list * .15 - roll) * .8 + (W && W.on ? W.peer[0] * .10 : 0)) * w), R3.x((nod - (W && W.on ? W.bow * .55 * W.on + W.jolt[0] * .55 + W.peer[0] * .10 : 0)) * w)))')
     swap("if (typeof sculpt !== 'undefined' && sculpt.p === p) sculpt.lead = lead;", "if (typeof sculpt !== 'undefined' && sculpt.p === p) sculpt.lead = lead; if (p === bust.p) { bust.lead = lead; S.eyes = (S.eyes || 0) + ((G.ahead || 0) - (S.eyes || 0)) * (1 - Math.exp(-dt * 9)); }")
-    swap('const lead = spring(S.lead, clamp(S.w * .42 +', 'const lead = spring(S.lead, clamp(S.w * .42 + (G.ahead || 0) * .45 +')
+    swap('const lead = spring(S.lead, clamp(S.w * .42 +', 'const lead = spring(S.lead, clamp(S.w * .42 + (S.look || 0) * .45 +')
     swap("/* loose cloth: the ends of the sleeves", "if (W) hold_(J, W, L, G);\n  /* loose cloth: the ends of the sleeves")
     swap('coatHang(G, L, dt, X, Z, ch, sh); G.awake = true;', 'if (m.tools) carry_(p, J, L, W, dt, toBody); coatHang(G, L, dt, X, Z, ch, sh); G.awake = true;')
     # the bar and the sparks
@@ -117,15 +143,28 @@ def main(out):
     swap('geo = { vao, empty: gl.createVertexArray() };', 'geo = { vao, vb, empty: gl.createVertexArray() };')
     # his round: the legs are worked out, so the loops only say what his arms do; he speeds up, slows down and swings round instead of starting and stopping dead
     swap("function play(G, k) {", "function play(G, k) { if (lively_(G) && (k === 'walk' || k === 'step')) k = 'rest';")
-    swap('s = clamp(d, -rate * dt, rate * dt); p.face =', 'fast = lively_(p.g), s = fast ? (p.g.swing = (p.g.swing || 0) + (clamp(d * 3.6, -rate * .75, rate * .75) - (p.g.swing || 0)) * (1 - Math.exp(-dt * 7))) * dt : clamp(d, -rate * dt, rate * dt); p.face =')
+    swap('s = clamp(d, -rate * dt, rate * dt); p.face =', 'fast = lively_(p.g), s = fast ? swing2_(p.g, d, dt) : clamp(d, -rate * dt, rate * dt); p.face =')
     swap("return Math.abs(d) < .03; };", "return Math.abs(d) < (fast ? .05 : .03); };")
     swap("if (G.do === 'work') { play(G, 'strike'); if (G.left < 0 && !still && top.k === 'strike' && top.t % 1 > .5 && top.t % 1 < .7)", "G.ahead = 0; if (G.do === 'work') { if (lively_(G) && !scene) spin(...G.homeFace, 2.2); play(G, 'strike'); if (G.left < 0 && !still && top.k === 'strike' && (lively_(G) ? G.life && G.life.work && G.life.work.see > .9 : top.t % 1 > .5 && top.t % 1 < .7))")
     swap("{ G.do = 'pause'; G.left = 1.4; } }", "{ if (lively_(G) && !scene) { G.do = 'lay'; G.left = WORK_.lay; } else { G.do = 'pause'; G.left = 1.4; } } }\n  else if (G.do === 'lay') { play(G, 'strike'); if (G.left < 0) { G.do = 'pause'; G.left = .15; } }\n  else if (G.do === 'take') { spin(...G.homeFace, 2.2); play(G, 'strike'); if (G.left < 0) { G.do = 'work'; G.left = 9; if (G.life && G.life.work) G.life.work.t = 0; } }")
     swap("{ G.do = 'work'; G.left = 9; } else play(G, 'step');", "{ G.do = lively_(G) ? 'take' : 'work'; G.left = lively_(G) ? WORK_.take : 9; } else play(G, 'step');")
     swap('const FEEL = { work: 0,', 'const FEEL = { work: 0, lay: 2, take: 2,')
-    swap("const wk = G.mix.find((m) => m.k === 'walk'); if (wk && go)", "if (lively_(G)) { const left = w > 0 ? FAR - G.path : G.path, far = along(clamp(G.path + w * .55, 0, FAR)); G.ahead = left < .5 ? 0 : clamp(near(Math.atan2(p.face[1], p.face[0]), Math.atan2(far[1] - p.at[1], far[0] - p.at[0])), -.8, .8); const want = go ? Math.min(WORK_.pace * (1 - .35 * Math.min(1, off)), Math.sqrt(1.5 * left) + .05) : 0; G.going = (G.going || 0) + clamp(want - (G.going || 0), -1.6 * dt, 1.1 * dt); if (go || G.going > .02) { G.path = clamp(G.path + w * dt * G.going, 0, FAR); const z = along(G.path); p.at[0] = z[0]; p.at[1] = z[1]; } } const wk = G.mix.find((m) => m.k === 'walk'); if (wk && go)")
+    swap("const wk = G.mix.find((m) => m.k === 'walk'); if (wk && go)", "if (lively_(G)) { const left = w > 0 ? FAR - G.path : G.path, far = along(clamp(G.path + w * .55, 0, FAR)); G.ahead = left < .5 ? 0 : clamp(near(Math.atan2(p.face[1], p.face[0]), Math.atan2(far[1] - p.at[1], far[0] - p.at[0])), -.8, .8); const want = go ? Math.min(WORK_.pace * (1 - .6 * Math.min(1, off * 1.3)), Math.sqrt(1.5 * left) + .05) : 0; G.going = (G.going || 0) + clamp(want - (G.going || 0), -1.6 * dt, .75 * dt); if (go || G.going > .02) { G.path = clamp(G.path + w * dt * G.going, 0, FAR); const z = along(G.path); p.at[0] = z[0]; p.at[1] = z[1]; } } const wk = G.mix.find((m) => m.k === 'walk'); if (wk && go)")
     swap('last.w = Math.min(1, last.w + dt / .32);', 'last.w = Math.min(1, last.w + dt / (lively_(G) ? .8 : .32));')
     swap("G.moving = false; G.do = w > 0 ? 'greet' : 'settle'; G.left = 4.5;", "G.moving = false; G.going = 0; G.do = w > 0 ? 'greet' : 'settle'; G.left = 4.5;")
+    swap("if (spin(c[0] - p.at[0], c[1] - p.at[1], 2)) play", "if (lively_(G)) heed_(p, c[0] - p.at[0], c[1] - p.at[1]); if (spin(c[0] - p.at[0], c[1] - p.at[1], 2)) play")
+    swap("if (spin(...G.homeFace, 2.2)) { G.do = lively_", "if (lively_(G)) heed_(p, ...G.homeFace); if (spin(...G.homeFace, 2.2)) { G.do = lively_")
+    swap("arm('L', F.arm * RAD", "arm('L', (m.joints.arm || F.arm) * RAD"); swap("arm('R', F.arm * RAD", "arm('R', (m.joints.arm || F.arm) * RAD")
+    # turning on the spot: the eyes and head go first, then the shoulders, then the hips, and the hips only as far as his feet have come
+    swap('clamp((near(h, S.feet[0].h) + near(h, S.feet[1].h)) / 2, -.6, .6) * .45', 'clamp((near(h, S.feet[0].h) + near(h, S.feet[1].h)) / 2, -.6, .6) * (.45 + .4 * S.pivot)')
+    swap("let S = G.life; const fresh", "let S = G.life; const TURN_ = m.joints.turn || 0, fresh")
+    swap("S.anew = fresh;", "S.look = (S.look || 0) + (looks_(G) - (S.look || 0)) * (1 - Math.exp(-dt * 7)); S.pivot = (S.pivot || 0) + (TURN_ * clamp(Math.abs(S.w) * 1.6 - .1, 0, 1) - (S.pivot || 0)) * (1 - Math.exp(-dt * 6)); S.anew = fresh;")
+    swap('amp = Math.max(go, .22 * S.beat)', 'amp = Math.max(go, (.22 + .38 * S.pivot) * S.beat)')
+    # the foot on the side he turns to opens first and furthest; the other comes round to it and stops level, never toes in
+    swap('a = h + clamp(S.w * (left + .1), -.7, .7)', 'a = comes_(h + clamp(S.w * (left + .1 + (i === (S.w > 0 ? 0 : 1) ? .34 : .08) * S.pivot), -.7 - .1 * S.pivot, .7 + .1 * S.pivot), S, i)')
+    swap('a, clamp(go * 1.3, 0, 1))', 'a, clamp(Math.max(go * 1.3, .75 * S.pivot), 0, 1))')
+    swap('(11 + 13 * go)', '(11 + 13 * Math.max(go, .6 * S.pivot))')
+    swap('yaw + wind + (W', 'yaw + wind + clamp(S.w * .24 + S.look * .20, -.4, .4) * TURN_ + (W')
     # the sculpted head: the lead of a turn, and his face
     swap('a = bust.turn, c = Math.cos(a)', 'a = bust.turn + (bust.lead || 0), c = Math.cos(a)')
     swap('worn_(p) && bust.turn ? facing(p)', 'worn_(p) && (bust.turn || bust.lead) ? facing(p)')
