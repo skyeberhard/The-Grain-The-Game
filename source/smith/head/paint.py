@@ -67,30 +67,30 @@ def reflect(color, bad, soft=1.5):
 
 
 def split(color, m, a, e):
-    """One picture for his hair and beard with no skin or cloth in it, and one for his skin with no hair or cloth."""
+    """Two pictures that agree wherever his hair meets his skin, so the drawn hairline is the only edge there. The one for hair has no ear or collar in it, the one for skin no collar."""
     q = gaussian_filter(color, (3, 3, 0), mode=('nearest', 'wrap', 'nearest'))
-    red, light = q[..., 2] / (q[..., 0] + 8), q.mean(-1)
+    red = q[..., 2] / (q[..., 0] + 8)
     U = grid()[2]
     look = lambda k, s: m.at(gaussian_filter(k.astype(float), s, mode=('nearest', 'wrap')), MID + U.reshape(-1, 3)).reshape(a.shape)
-    grown = look(m.hair | m.beard, 1.)
-    y = (MID + U * m.at(m.R, MID + U.reshape(-1, 3)).reshape(a.shape)[..., None])[..., 1]
-    z = m.at(m.R, MID + U.reshape(-1, 3)).reshape(a.shape) * U[..., 2] + MID[2]
-    ear = ((z - sculpt.EAR['z']) / 56) ** 2 + ((y - sculpt.EAR['y']) / 84) ** 2 < 1
-    clean = lambda k: cv2.dilate(cv2.morphologyEx(k.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3))), np.ones((9, 9))) > 0
-    bad = clean((red > 1.19) & (light > 38)) | (grown < .35) | ear | (e > np.interp(np.abs(a), [0, 60, 78, 100, 180], [56, 50, 40, 34, 33]))
-    bad = gaussian_filter(bad.astype(float), 7, mode=('nearest', 'wrap')) > .3          # an even edge, or the reflection crumples
-    fur = reflect(color, bad)
-    bad = ~((red > 1.2) | (np.abs(a) < 42) & (e > -24) & (e < 32)) | (e > np.interp(np.abs(a), [0, 78, 95, 180], [34, 34, 46, 46]))
-    bad |= (light < 34) & (e > 20)
-    bad &= ~ear
-    bad = cv2.dilate(cv2.morphologyEx(bad.astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7))), np.ones((7, 7))) > 0
-    skin = reflect(color, bad, 2)
-    # under his ears and round the back the drawings show mostly cloth: plain skin in the tone of what neck they do show
+    R = m.at(m.R, MID + U.reshape(-1, 3)).reshape(a.shape)
+    y, z = MID[1] + U[..., 1] * R, MID[2] + U[..., 2] * R
+    off = np.sqrt(((z - sculpt.EAR['z']) / 58) ** 2 + ((y - sculpt.EAR['y']) / 86) ** 2)
+    even = lambda k, s, t: gaussian_filter(k.astype(float), s, mode=('nearest', 'wrap')) > t
+    deep = look(m.hair, 1.5) > .93                                    # well inside his hair
+    bald = even(deep & (red > 1.2) & (e < -24), 5, .22)              # the drawing from above shows a little brow there
+    bald |= even((red > 1.15) & (e < -40) & (np.abs(a) < 62), 4, .12)
+    hem = np.interp(np.abs(a), [0, 22, 38, 60, 78, 100, 180], [51, 50, 42, 39, 39, 38, 36.5])
+    hole = off < .98                                                 # where his ear is drawn; the ears have paint of their own
+    neck = even((red > 1.2) & (((np.abs(a) > 60) & (e > 12)) | ((np.abs(a) > 25) & (e > 34))), 3, .2)
+    fur = reflect(color, bald | hole | neck | (e > hem))
+    skin = fur.copy()
     side = (red > 1.22) & (e > 22) & (e < 38) & (np.abs(a) > 78) & (np.abs(a) < 112)
-    tone = np.median(color[side], 0)
-    t = sculpt.step(22, 30, e) * sculpt.step(62, 74, np.abs(a)) + sculpt.step(44, 52, e) * (1 - sculpt.step(62, 74, np.abs(a)))
-    keep = gaussian_filter(side.astype(float), 6, mode=('nearest', 'wrap'))
-    t = (np.clip(t, 0, 1) * (1 - np.clip(keep * 1.6, 0, 1)))[..., None]
+    tone = np.median(color[side], 0) * 1.25
+    t = np.maximum(sculpt.step(22, 30, e) * sculpt.step(62, 74, np.abs(a)), sculpt.step(50, 58, e))
+    t = np.maximum(t, sculpt.step(96, 104, np.abs(a)) * (e > 0))
+    keep = np.clip(gaussian_filter(side.astype(float), 6, mode=('nearest', 'wrap')) * 1.6, 0, 1) * ~hole
+    t = (np.clip(t, 0, 1) * (1 - np.clip(keep, 0, 1)))[..., None]
+    skin = np.where((keep > .02)[..., None], color, skin)
     return fur, skin * (1 - t) + tone * t
 
 
@@ -154,6 +154,21 @@ def main():
     seam = sculpt.step(180, 172, np.abs(a))[..., None]
     color = out[1] * k + out[-1] * (1 - k)
     color = color * (.5 + .5 * seam) + color[:, ::-1] * 0 + (out[-1] * k + out[1] * (1 - k)) * (.5 - .5 * seam)
+    # His ears stand out from his head, so the slides carry them and the hair behind them too far forward. The two side drawings take over there, unmoved
+    for way in (1, -1):
+        f = sculpt.EARS[way][0]
+        tex, see = view(f)
+        fl = dis.calc(gray(np.where((see > .1)[..., None], tex, color)), gray(color), None)
+        d = way * a
+        fl = spread(np.clip(fl, -30, 30), (see > .4).astype(np.float32), 24) * (sculpt.step(44, 60, d) * sculpt.step(150, 124, d))[..., None]
+        color = cv2.remap(color.astype(np.float32), (j + fl[..., 0].astype(np.float32)) % W, i + fl[..., 1].astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        # the front drawing is lit from one side; toward each side the light becomes the side drawing's own
+        on = ((see > .3) & (d > 25) & (d < 90) & (e > -36) & (e < 30)).astype(float)
+        lvl = lambda q: gaussian_filter(q.mean(-1) * on, (45, 45), mode=('nearest', 'wrap')) / (gaussian_filter(on, (45, 45), mode=('nearest', 'wrap')) + 1e-3)
+        gain = np.clip((lvl(tex) + 2) / (lvl(color) + 2), .8, 1.5)
+        color = np.clip(color * (1 + (gain - 1) * sculpt.step(30, 52, d) * sculpt.step(100, 80, d))[..., None], 0, 255)
+        t = (sculpt.step(57, 63, d) * sculpt.step(126, 120, d) * sculpt.step(-44, -38, e) * (see > .1))[..., None]
+        color = color * (1 - t) + tex * t
     # the crown, from the picture that looks down on it, brought to the same tone
     im = cv2.imread(str(FACE / f'up/{TOP:04d}.png')).astype(np.float32)
     uv = above(P)
@@ -162,7 +177,7 @@ def main():
     ring = ((e > -50) & (e < -34))[..., None]
     lvl = lambda q: gaussian_filter(q * ring, (40, 60, 0), mode=wrap) / (gaussian_filter(ring * 1., (40, 60, 0), mode=wrap) + 1e-4)
     top = np.clip(top * np.clip(lvl(color).mean(-1, keepdims=True) / (lvl(top).mean(-1, keepdims=True) + 1), .6, 1.5), 0, 255)
-    w = sculpt.step(-40, -47, e + 5 * np.sin(np.radians(a) * 7))[..., None]
+    w = sculpt.step(0, -7, e + 40 + 13 * sculpt.step(78, 52, np.abs(a)) + 5 * np.sin(np.radians(a) * 7))[..., None]
     color = color * (1 - w) + top * w
     color = np.clip(color, 0, 255)
     fur, skin = split(color, m, a, e)
