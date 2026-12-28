@@ -70,6 +70,17 @@ def char(img, d, seed):
     lay(img, ((d > -5.5 - 3 * noise(d.shape, 7, seed + 3)) & (d < -1.4) & (speck > .16)).astype(np.float32), [100, 74, 52], .9)
 
 
+def sound(d):
+    """Leather that could hang there: no pinpricks, no threads, no crumbs held up by nothing. Seen from the side those broke up into dashes."""
+    n, lab, st, _ = cv2.connectedComponentsWithStats((d > 0).astype(np.uint8))
+    hole = np.isin(lab, 1 + np.where(st[1:, 4] > 260)[0])
+    solid = cv2.morphologyEx((~hole).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
+    solid = cv2.dilate(solid, np.ones((5, 5), np.uint8)) & ~hole                     # points keep their points
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.erode(solid, np.ones((5, 5), np.uint8)))     # what hangs by less than five pixels falls
+    held = cv2.dilate((lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8), np.ones((9, 9), np.uint8)) & solid
+    return old.tidy(old.distance(held == 0))
+
+
 def apron(skin, alpha):
     x, y, w, h = AT['apron']
     img = skin[y:y + h, x:x + w]
@@ -86,6 +97,7 @@ def apron(skin, alpha):
     drawn &= ~(keep > 4)
     drawn[:6] = False
     d = old.tidy(np.maximum(old.distance(drawn), fresh))
+    d = sound(d)
     own = old.distance(drawn)
     char(img, np.where(own > fresh - 3, -99, d), 21)      # the drawn holes have their own burned rims
     near(img, d)

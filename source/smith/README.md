@@ -32,10 +32,8 @@ The blink is drawn: he shuts his eyes once in the close-up clip (drawings 8 to 1
 The three expressions, made by moving the drawn face; his left corner lifts more when he is amused. Where the extra holes are; which three fingers are stiff (right first; left little and ring); inside of the arms; throat behind the beard; skin under the cuffs; trousers under the apron (the drawn cloth from below the hem, carried up); the vest under the bib; burn and split thumbnail drawn as on the first Herrin.
 
 ## Still wrong
-- Shirt collar is broken up beside the beard on his right, and has small paler patches at the back.
-- Skin just under the beard is a little more orange than the chest.
+- The beard's shadow on his throat is a plain dark patch.
 - Palm side of the raised right hand is smoother than the forearm, so the wrist shows as a change of finish.
-- Torn strips at the sides of the apron look crumbly.
 - His mouth stays shut: no drawing shows it open, so he can't talk or shout yet.
 - Past about 50 degrees the far eye doesn't blink; it is nearly hidden there.
 - About a third of the hanging apron is open. The book says mostly holes. Left alone until Skylar has seen it.

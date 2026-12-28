@@ -24,7 +24,12 @@ def main(out):
                      ('float row = floor(d.w / pane.w + .01);', BEND + 'float row = floor(d.w / pane.w + .01);'),
                      ('if (mood.y > 0. && (d.w', 'if (bend.x > 0. && face && shut > .5 && pu.y > band.x + .5 && pu.y < band.x + band.y - 1.5) { vec4 e = texture(lids, (vec2(mod(slot, 10.) * cell.x + pu.x, (floor(slot / 10. + .01) + (shut - 1.) * 4.) * band.y + pu.y - band.x) + .5 * pane.z) / vec2(10. * cell.x, 8. * band.y)); q.rgb = mix(q.rgb, e.rgb, e.a); } if (bend.x <= 0. && mood.y > 0. && (d.w'),
                      ('if (shut > .5 && u.y', 'if (bend.x <= 0. && shut > .5 && u.y'),
-                     ('gl.uniform2fv(P.u.band, m.band);', 'gl.uniform2fv(P.u.band, m.band); gl.uniform2fv(P.u.bend, oil ? [0, 0] : m.bend || [0, 0]);')):
+                     ('gl.uniform2fv(P.u.band, m.band);', 'gl.uniform2fv(P.u.band, m.band); gl.uniform2fv(P.u.bend, oil ? [0, 0] : m.bend || [0, 0]);'),
+                     # torn leather seen exactly edge on broke up into a row of dashes: leave those slivers out
+                     ('uniform float t, dusk, oil; ${LIT}', 'uniform float t, dusk, oil, thin; ${LIT}'),
+                     ('if (c.a < .5) discard;          /* burned through */', 'if (c.a < .5 || thin > .5 && abs(dot(normalize(nn), normalize(eye - ww))) < .2) discard;'),
+                     ('gl.uniform1f(P.u.unit, 1); gl.bindVertexArray(G.cvao); gl.drawElements(gl.TRIANGLES, G.clothIx.length, gl.UNSIGNED_SHORT, 0);\n}',
+                      'gl.uniform1f(P.u.unit, 1); gl.uniform1f(P.u.thin, G.m.bend ? 1 : 0); gl.bindVertexArray(G.cvao); gl.drawElements(gl.TRIANGLES, G.clothIx.length, gl.UNSIGNED_SHORT, 0); gl.uniform1f(P.u.thin, 0);\n}')):
         assert app.count(was) == 1, was
         app = app.replace(was, now)
     (out / 'app.js').write_text(app)

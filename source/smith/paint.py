@@ -54,16 +54,16 @@ def frames():
         hi = c.max(1)
         return c[(hi > 105) & (hi < 235) & (c[:, 1] / np.maximum(hi, 1) > .85) & (hi - c.min(1) > 16) & (c[:, 2] >= c[:, 0])]
     want = np.median(cream(out[0]['rgb'], slice(330, 700)), 0)
-    for v in out[24:]:
-        have = cream(np.where(v['al'][..., None] > 250, v['rgb'], 0), slice(600, 1140))
-        if len(have) > 3000:
-            g = np.clip(want / np.median(have, 0), .7, 1.4)
-            c = v['rgb'].astype(np.float32)
-            hi = c.max(2)
-            a = np.clip((hi - 60) / 40, 0, 1) * np.clip((c[..., 1] / np.maximum(hi, 1) - .78) / .06, 0, 1) * np.clip((c[..., 2] - c[..., 0] - 6) / 10, 0, 1)
-            c = c * (1 + a[..., None] * (g - 1))
-            c *= 1 - a[..., None] * (1 - np.minimum(1, 138 / np.maximum(c.max(2), 1)))[..., None]         # sunlit patches on the collar, held to firelight
-            v['rgb'] = np.clip(c, 0, 255).astype(np.uint8)
+    seen = [cream(np.where(v['al'][..., None] > 250, v['rgb'], 0), slice(600, 1140)) for v in out[24:]]
+    usual = np.median([np.median(c, 0) for c in seen if len(c) > 3000], 0)            # from behind only a sliver of collar shows
+    for v, have in zip(out[24:], seen):
+        g = np.clip(want / (np.median(have, 0) if len(have) > 3000 else usual), .7, 1.4)
+        c = v['rgb'].astype(np.float32)
+        hi = c.max(2)
+        a = np.clip((hi - 60) / 40, 0, 1) * np.clip((c[..., 1] / np.maximum(hi, 1) - .83) / .04, 0, 1) * np.clip((c[..., 2] - c[..., 0] - 6) / 10, 0, 1)
+        c = c * (1 + a[..., None] * (g - 1))
+        c *= 1 - a[..., None] * (1 - np.minimum(1, 138 / np.maximum(c.max(2), 1)))[..., None]         # sunlit patches on the collar, held to firelight
+        v['rgb'] = np.clip(c, 0, 255).astype(np.uint8)
     return out
 
 
@@ -98,6 +98,69 @@ def skinlike(c):
     c = c.astype(np.float32)
     hi, lo = c.max(-1), c.min(-1)
     return (c[..., 2] - c[..., 0] > 18) & ((hi - lo) / np.maximum(hi, 1) > .32) & (hi > 48) & (c[..., 1] / np.maximum(c[..., 2], 1) < .80)
+
+
+def three_front(x, three, X, N, views, names, h, w):
+    """Collar, throat and straps from the front come from one drawing, the head-on close-up, so nothing in them is pieced together.
+    Lower down it is eased onto the full-body picture, bent to meet it."""
+    pick = [next(v for v in views if v['a'] == 0 and ('near' in v) == near) for near in (True, False)]
+    def sample(v, off=0.):
+        q = shot(v, X.reshape(-1, 3))[0].astype(np.float32).reshape(h, w, 2) + off
+        k = v['k']
+        look = lambda m, f=1: cv2.remap(m, q[..., 0], q[..., 1], f)
+        c = cv2.remap(v['rgb'], k[0, 0] * q[..., 0] + k[0, 1] * q[..., 1] + k[0, 2], k[1, 0] * q[..., 0] + k[1, 1] * q[..., 1] + k[1, 2], cv2.INTER_LINEAR)
+        return c, look
+    v, body = pick
+    t = np.radians(v['T'])
+    face = N[..., 0] * np.sin(t) + N[..., 2] * np.cos(t)
+    y = X[..., 1]
+    near, _ = sample(v)
+    full, _ = sample(body)
+    band = (y > 236) & (y < 300) & (face > .3) & (np.abs(X[..., 0]) < 74)
+    off = np.zeros((h, w, 2), np.float32)
+    if band.sum() > 2000:
+        # how far the two drawings of his open shirt disagree, measured on a flat picture of the band and smoothed
+        gx, gy = np.meshgrid(np.arange(-80, 80, .5), np.arange(230, 306, .5))
+        d = np.median(X[..., 2][band])
+        flat = np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, d)], 1)
+        got = []
+        for u in pick:
+            q = shot(u, flat)[0].astype(np.float32).reshape(*gx.shape, 2)
+            k = u['k']
+            c = cv2.remap(u['rgb'], k[0, 0] * q[..., 0] + k[0, 1] * q[..., 1] + k[0, 2], k[1, 0] * q[..., 0] + k[1, 1] * q[..., 1] + k[1, 2], cv2.INTER_LINEAR)
+            got.append(cv2.GaussianBlur(cv2.cvtColor(c, cv2.COLOR_BGR2GRAY), (0, 0), 1.5))
+        flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(got[1], got[0], None)
+        flow = cv2.GaussianBlur(np.stack([cv2.medianBlur(np.ascontiguousarray(flow[..., j]), 5) for j in (0, 1)], -1), (0, 0), 9) * .5
+        fx, fy = ((X[..., 0] + 80) * 2).astype(np.float32), ((y - 230) * 2).astype(np.float32)
+        bend_ = cv2.remap(flow, fx, fy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        off = bend_ * np.clip((y - 212) / 40, 0, 1)[..., None].astype(np.float32) * float(Q.FACE_SCALE)
+        print('close-up and full-body collar differ by', np.abs(flow).max().round(1), 'units')
+        near, _ = sample(v, off)
+        both = band & skinlike(near) & skinlike(full)
+        if both.sum() > 200:
+            gain = np.clip(np.median(full[both], 0) / np.median(near[both], 0), .7, 1.4)
+            a = skinlike(near)[..., None] * np.clip((y - 200) / 45, 0, 1)[..., None]
+            near = np.clip(near * (1 + cv2.GaussianBlur(a.astype(np.float32), (0, 0), 1.2).reshape(h, w, 1) * (gain - 1)), 0, 255)
+    _, look = sample(v, off)
+    who = look(v['who'].astype(np.float32), 0).astype(int)
+    ok = (cv2.dilate(look(v['hair']), np.ones((13, 13), np.uint8)) < .5) & (look(v['inn']) > .5) & ~np.isin(who, [names.index('L arm'), names.index('R arm')]) & (face > .12)
+    ok = cv2.morphologyEx(ok.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)).astype(np.float32)
+    ok = cv2.GaussianBlur(cv2.erode(ok, np.ones((3, 3), np.uint8)), (0, 0), 1.2)
+    ok *= np.clip((66 - np.abs(X[..., 0])) / 8, 0, 1) * np.clip((272 - y) / 18, 0, 1) * np.clip((face - .12) / .12, 0, 1)
+    # the tips of his beard are drawn on the chest behind them: a band of shadow goes there instead. Not on the shirt
+    hair = cv2.dilate(look(v['hair']), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))) > .5
+    shirt = cv2.blur(((near[..., 1] / np.maximum(near.max(2), 1) > .83) & (near.max(2) > 85)).astype(np.float32), (9, 9)) > .3
+    tips = hair & ~(shirt & (np.abs(X[..., 0]) > 20)) & (face > .2) & (np.abs(X[..., 0]) < 42) & (y < 240)
+    tips = cv2.GaussianBlur(tips.astype(np.float32), (0, 0), 1.5)
+    ok = ok * (1 - tips)
+    FRONT[names_key(h, w)] = ok > .5
+    TIPS[names_key(h, w)] = tips > .4
+    a = three(ok.astype(np.float32))[..., None]
+    return x * (1 - a) + three(near.astype(np.float32)) * a
+
+
+FRONT, TIPS = {}, {}
+names_key = lambda h, w: (h, w)
 
 
 def bake(p, i, views, names):
@@ -190,14 +253,20 @@ def bake(p, i, views, names):
     if still.any():                                  # carried-on cloth: calmer than the drawn part, so repeats don't show
         a = cv2.GaussianBlur(still.astype(np.float32), (0, 0), 3)[..., None]
         x = x * (1 - .55 * a) + cv2.bilateralFilter(x.astype(np.float32), 9, 40, 7) * .55 * a
+    if n in ('trunk', 'neck'):
+        x = three_front(x, three, X, N, views, names, h, w)
+    if n == 'trunk':                                 # sunlit chips on the standing collar: the shirt's own color, no brighter than the rest of it
+        hi = x.max(2)
+        a = np.clip((hi - 118) / 20, 0, 1) * np.clip((x[..., 1] / np.maximum(hi, 1) - .73) / .03, 0, 1) * three((X[..., 1] < 236).astype(np.float32))
+        x = x * (1 - a[..., None]) + np.float32([.70, .85, 1.]) * (118 + .25 * (hi - 118))[..., None] * a[..., None]
     if n in ('trunk', 'neck'):                       # the throat behind his beard, which nobody drew: skin in the beard's shadow, hatched
         f = np.degrees(np.arccos(np.clip((X[..., 2] + 16) / np.hypot(X[..., 0], X[..., 2] + 16), -1, 1)))
         lost = cv2.dilate(hole.astype(np.uint8), np.ones((9, 5), np.uint8)) > 0
-        under = three(lost & ((f < 62) & (X[..., 1] < 246) if n == 'trunk' else np.ones_like(lost))).astype(np.float32)
+        under = three(TIPS[names_key(h, w)] | lost & ~FRONT[names_key(h, w)] & ((f < 62) & (X[..., 1] < 246) if n == 'trunk' else np.ones_like(lost))).astype(np.float32)
         a = cv2.GaussianBlur(under, (0, 0), 2.5)[..., None]
         yy, xx = np.mgrid[:under.shape[0], :under.shape[1]]
         lines = np.clip(np.sin((xx * .9 + yy * .35) * .62 + 1.7 * np.sin(yy * .09 + xx * .02)) * 3 - 1.6, 0, 1)[..., None]
-        x = x * (1 - a) + (np.float32([21, 28, 41]) * (1 - .25 * lines)) * a
+        x = x * (1 - a) + (np.float32([17, 22, 31]) * (1 - .12 * lines)) * a
     x = x.astype(np.uint8)
     return (x if op else x[:, w:2 * w]), hole
 
@@ -273,8 +342,13 @@ def heads():
         beard = cv2.dilate(cv2.morphologyEx(beard, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)), np.ones((5, 5), np.uint8)) > 0
         if side_on:
             beard |= (ahead > 14) & (row < 198) | (ahead > 38) & (row < 207)
+        if c > .3:                               # from in front the body carries his neck and collar: only beard goes below his jaw here
+            fur = cv2.morphologyEx((gray > .4).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+            n_, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx(fur, cv2.MORPH_OPEN, np.ones((11, 11), np.uint8)))
+            if n_ > 1:
+                beard = cv2.dilate(np.isin(lab, 1 + np.where(st[1:, 4] > 2500)[0]).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
         stay = np.clip((186 - row) / 12, 0, 1)
-        keep = keep * np.where(beard & (row < 214) & (~side_on | (ahead > 6) | (row < 186)), 1, stay + (1 - stay) * (1 - bare) * (row < 192))
+        keep = keep * np.where(beard & (row < 214) & (~side_on | (ahead > 6) | (row < 186)), 1, stay + (1 - stay) * (1 - bare) * (row < 192) * (c <= .3))
         n_, lab, st, _ = cv2.connectedComponentsWithStats((al * keep > .3).astype(np.uint8))
         big = lab == 1 + int(np.argmax(st[1:, 4]))
         al = al * keep * np.where(low, cv2.dilate(big.astype(np.uint8), np.ones((3, 3), np.uint8)), 1)
