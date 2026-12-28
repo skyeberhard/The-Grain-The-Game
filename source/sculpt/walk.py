@@ -10,11 +10,11 @@ from scipy.spatial.transform import Rotation as Rot
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'refine'))
 import refine, stance, thomas
-from body import BONE, VERTEX
+from body import BONE, BONES, VERTEX
 from stance import ARM, ELBOW, SHOULDER, WRIST, at, between, loop, side, store, turn
 
 LIFT = np.array([-5., -46, 12])          # where his right fist goes from where it rests: out, up, forward
-SPADE = []                               # filled by arms(), one matrix per frame
+SWING = []; SPADE = []                               # filled by arms(), one matrix per frame
 
 
 def full(m):
@@ -23,7 +23,7 @@ def full(m):
 
 def arms(body):
     W, R = loop(body, 'walk'), loop(body, 'rest')[0]; feet = [at(W[:, BONE[s + 'foot']], side((90, 1030, 0), s))[:, 2] for s in 'LR']; swing = feet[1] - feet[0]; swing = swing / np.abs(swing).max()          # +1: right foot ahead, so left arm ahead
-    SPADE.clear()
+    SPADE.clear(); SWING[:] = list(swing)
     for f, k in zip(W, swing):
         go = (full(f[BONE['chest']]) @ np.linalg.inv(full(R[BONE['chest']])))[:3]
         for s in 'LR':
@@ -42,6 +42,16 @@ def arms(body):
     store(body, 'walk', W)
 
 
+def pivots(*loops):
+    """The one point each pair of bones shares in every frame: that is the joint."""
+    up = dict(spine='pelvis', chest='spine', neck='chest', head='neck'); found = {}
+    for s in 'LR': up.update({s + 'arm': 'chest', s + 'fore': s + 'arm', s + 'hand': s + 'fore', s + 'thigh': 'pelvis', s + 'shin': s + 'thigh', s + 'foot': s + 'shin'})
+    for b, a in up.items():
+        A = np.concatenate([M[:, BONE[a], :, :3] - M[:, BONE[b], :, :3] for M in loops]).reshape(-1, 3); t = np.concatenate([M[:, BONE[b], :, 3] - M[:, BONE[a], :, 3] for M in loops]).ravel(); found[b] = [round(float(q), 2) for q in np.linalg.lstsq(A, t, rcond=1e-2)[0]]
+    for s in 'L': found['Lhand'] = [-found['Rhand'][0], *found['Rhand'][1:]]          # his left wrist never bends in the loops
+    return found
+
+
 def build(out):
     """Adds the walk to the copy of the page in out."""
     out = Path(out); was = refine.PAGE, refine.CLIPS['thomas'], thomas.stand; refine.PAGE, refine.CLIPS['thomas'] = out, ('rest', 'walk')
@@ -51,9 +61,27 @@ def build(out):
     finally: refine.PAGE, refine.CLIPS['thomas'], thomas.stand = was
     # one more joint, for the spade: with his foot while he stands, with his fist while he walks
     book = json.loads((out / 'forge.json').read_text()); m = book['bodies']['thomas']; raw = (out / 'thomas.bin').read_bytes(); v = np.frombuffer(raw, VERTEX, m['verts']).copy(); idx = np.frombuffer(raw, '<u4', m['idx'], m['verts'] * 24); s, n = m['range']['hammer']; k = np.unique(idx[s:s + n]); v['b'][k] = [m['bones'], 0, 0, 0]; v['w'][k] = [255, 0, 0, 0]
-    blobs = [v.tobytes(), idx.tobytes()]; to = sum(map(len, blobs)); count = m['range']['apronv'][1]
+    PROP = m['bones']; was_rest = dict(m['clips']['rest']); blobs = [v.tobytes(), idx.tobytes()]; to = sum(map(len, blobs)); count = m['range']['apronv'][1]
     for name, c in m['clips'].items():
         J = np.frombuffer(raw, '<f4', c['n'] * m['bones'] * 12, c['b']).reshape(c['n'], -1, 3, 4); extra = J[:, BONE['Rfoot']] if name == 'rest' else np.array(SPADE); J = np.concatenate([J, extra[:, None]], 1).astype('<f4').tobytes(); A = raw[c['a']:c['a'] + c['n'] * count * 6]; A += b'\0' * (-len(A) % 4); c['b'], c['a'] = to, to + len(J); blobs += [J, A]; to += len(J) + len(A)
+    # three more that motion.js lets trail: the loose end of each sleeve and the standing part of the coat collar. In the loops they do what the forearm and chest do
+    extra_ = dict(Lcuff='Lfore', Rcuff='Rfore', ruff='chest'); more = {k: m['bones'] + 1 + i for i, k in enumerate(extra_)}
+    for k, b in extra_.items():
+        s, n = m['range']['collar' if k == 'ruff' else k[0] + ' arm']; q = np.unique(idx[s:s + n]); t = np.repeat([1, 1, 1, .95, .8, .6, .4, .2, .05, 0, 0], 97) if k == 'ruff' else np.clip((v['p'][q, 1] / 16. - 430) / 90, 0, 1); t = t * t * (3 - 2 * t)
+        for i, share in zip(q, t):
+            w, j = v['w'][i], v['b'][i]; at_ = np.flatnonzero((j == BONE[b]) & (w > 0)); free = np.flatnonzero(w == 0)
+            if len(at_) and len(free) and share > 0: give = int(round(w[at_[0]] * share)); v['b'][i, free[0]] = more[k]; v['w'][i, free[0]] = give; v['w'][i, at_[0]] -= give
+    blobs[0] = v.tobytes(); old_, blobs, to = blobs, blobs[:2], len(blobs[0]) + len(blobs[1])
+    for i, (name, c) in enumerate(m['clips'].items()):
+        J = np.frombuffer(old_[2 + 2 * i], '<f4').reshape(c['n'], -1, 3, 4); J = np.concatenate([J, *(J[:, BONE[b]][:, None] for b in extra_.values())], 1).tobytes(); A = old_[3 + 2 * i]; c['b'], c['a'] = to, to + len(J); blobs += [J, A]; to += len(J) + len(A)
+    m['bones'] += len(extra_)
+    # for motion.js: where each bone turns, and a one-frame pose with the spade carried, taken from the walk with the back put upright again
+    walk_, rest_ = (np.frombuffer(b''.join(blobs), '<f4', m['clips'][k]['n'] * (m['bones'] + 1) * 12, m['clips'][k]['b']).reshape(m['clips'][k]['n'], -1, 3, 4).astype(float) for k in ('walk', 'rest'))
+    f, R = walk_[int(np.argmin([abs(q) for q in SWING]))], rest_[0]; back = full(R[BONE['chest']]) @ np.linalg.inv(full(f[BONE['chest']])); hold = R.copy()
+    for b in [BONE[s + b] for s in 'LR' for b in ARM] + [PROP]: hold[b] = (back @ full(f[b]))[:3]
+    for k in ('Lcuff', 'Rcuff'): hold[more[k]] = hold[BONE[extra_[k]]]
+    A = raw[was_rest['a']:was_rest['a'] + count * 6]; A += b'\0' * (-len(A) % 4); J = hold[None].astype('<f4').tobytes(); m['clips']['carry'] = dict(n=1, b=to, a=to + len(J)); blobs += [J, A]; to += len(J) + len(A)
+    m['joints'] = dict(names=list(BONES), prop=PROP, more=more, at=pivots(walk_, rest_))
     m['bones'] += 1; (out / 'thomas.bin').write_bytes(b''.join(blobs)); book['size']['thomas.bin'] = to; (out / 'forge.json').write_text(json.dumps(book, separators=(',', ':')))
 
 
