@@ -22,7 +22,7 @@ UP, LOW = MOUTH[1:10], MOUTH[11:]
 EYES = [dict(ring=[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], fold=[247, 30, 29, 27, 28, 56, 190], iris=468),
         dict(ring=[263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249], fold=[467, 260, 259, 257, 258, 286, 414], iris=473)]
 BROWS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]]
-BEARD = ([540, 560, 600, 640, 675, 700, 720, 735, 748], [330, 200, 186, 164, 142, 118, 88, 52, 8])          # half its width by height, on the front drawing: broad and rounded
+BEARD = ([540, 560, 600, 640, 675, 700, 720, 735, 748], [330, 207, 197, 172, 144, 118, 88, 52, 8])          # half its width by height, on the front drawing: broad and rounded
 SOCKET = ([30, 50, 67, 85, 100, 116], [221, 225, 223, 213, 198, 176])          # how far forward his eye lies, by distance from the middle of his face
 CENTER = 9.                                                          # the middle of his face stands this far off the axis he turns on
 # how far forward his outline reaches on each level, the same in both drawn profiles to within 3
@@ -91,6 +91,22 @@ def average(F, n):
     M.data[:] = 1
     return sp.diags(1 / np.maximum(np.asarray(M.sum(1)).ravel(), 1)) @ M
 
+# the back corner of his beard, under each ear: how far back it reaches on every height, off the two side drawings, and how wide he is there, off the front one
+CORNER = dict(y=[462, 485, 505, 525, 560, 590, 620, 640, 660, 680, 702], wide=[186, 196, 201, 204, 205, 199, 184, 172, 157, 138, 112],
+              back={-1: [-6, -20, -28, -34, -29, -16, 6, 24, 48, 76, 100], 1: [2, -12, -20, -25, -23, -14, 3, 18, 38, 64, 100]})
+
+
+def corner(m, sx):
+    """That corner as distances from the middle of his head, on the map's own grid; not a number where it isn't."""
+    y = np.arange(462, 702, 4.)[:, None]
+    u = np.linspace(0, 1, 16)[None]
+    wide, back = np.interp(y, CORNER['y'], CORNER['wide']), np.interp(y, CORNER['y'], CORNER['back'][sx])
+    x = wide * (1 - .17 * (1 - u) ** 2.4)
+    P = np.stack(np.broadcast_arrays(CENTER + sx * x, y, back + 74 * u), -1).reshape(-1, 3)
+    a, e, r = angles(P - MID)
+    q = LinearNDInterpolator(np.c_[a, e], np.c_[r, np.broadcast_to(u, x.shape).ravel()])(m.a, m.e)
+    return q[..., 0], q[..., 1]
+
 
 class Map:
     """The measured skin, what grows on it and which way."""
@@ -132,6 +148,13 @@ class Map:
         lim = np.where(over.any(2), q[np.argmax(over, 2)], 999)
         low = step(20, 30, self.e) * step(95, 80, np.abs(self.a))
         self.R = gaussian_filter(np.minimum(self.R, np.maximum(lim, 120)), 1.5, mode=wrap) * low + self.R * (1 - low)
+        for sx in (-1, 1):
+            r, u = corner(self, sx)
+            on = np.isfinite(r)
+            low = MID[1] + self.U[..., 1] * np.nan_to_num(r)
+            k = np.where(on, step(1, .55, np.nan_to_num(u)) * step(702, 655, low), 0)
+            self.R = self.R * (1 - k) + np.where(on, r, 0) * k
+            self.beard |= on & (k > .02) & ~self.hair
         # where the drawings disagree about a strand, the way his hair is combed decides
         N = f['N']
         prior = np.stack([combed(p) if h else hang(p) for p, h in zip(P.reshape(-1, 3), self.hair.ravel())]).reshape(P.shape)
@@ -483,8 +506,9 @@ def trace(m, start, sign, mask, far, back, h=6., give=3):
     return np.array(a[::-1] + [start] + b), len(a) * h < back - h          # the second: it starts at the edge of the patch
 
 
-def clump(path, wide, high, root, tip, m, n=16, belly=.4, wave=0., phase=0., long=120., curl=0., hook=0., square=.6, strands=3):
-    """One solid lock: a flat bundle of a few strands with grooves between them that run its whole length. It sways as it goes and narrows to a curled end."""
+def clump(path, wide, high, root, tip, m, n=16, belly=.4, wave=0., phase=0., long=120., curl=0., hook=0., square=.6, strands=3, wear=None, point=2.2):
+    """One solid lock: a flat bundle of a few strands with grooves between them that run its whole length. It sways as it goes and narrows to a curled end.
+    wear: the drawn lock whose paint it carries, as a path. Past the drawn hem there is only shadow to paint it with."""
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
     t = np.linspace(0, 1, n)
     C = np.stack([np.interp(t * s[-1], s, path[:, k]) for k in range(3)], 1)
@@ -496,11 +520,16 @@ def clump(path, wide, high, root, tip, m, n=16, belly=.4, wave=0., phase=0., lon
         side = unit(np.cross(along, out))
         return np.cross(side, along), side
     out, side = frame(C)
+    worn = C
+    if wear is not None:
+        q = np.r_[0, np.cumsum(np.linalg.norm(np.diff(wear, axis=0), axis=1))]
+        worn = np.stack([np.interp(t * q[-1], q, wear[:, k]) for k in range(3)], 1)
+    across = frame(worn)[1]
     sway = wave * (np.sin(2 * np.pi * t * s[-1] / long + phase) - np.sin(phase) * (1 - t)) * step(0, .35, t) + curl * step(.55, 1, t) ** 1.5
     lift = root + (tip - root) * step(0, .9, t) + hook * step(.6, 1, t) ** 1.3
     C = C + out * lift[:, None] + side * sway[:, None]
     out, side = frame(C)
-    w = wide * np.where(t < belly, square + (1 - square) * np.sin(t / belly * np.pi / 2), 1 - np.clip((t - belly) / (1 - belly), 0, 1) ** 2.2)
+    w = wide * np.where(t < belly, square + (1 - square) * np.sin(t / belly * np.pi / 2), 1 - np.clip((t - belly) / (1 - belly), 0, 1) ** point)
     w[-1] = .5
     thick = high * (.3 + .7 * w / wide)
     k = 2 * strands + 1
@@ -510,6 +539,7 @@ def clump(path, wide, high, root, tip, m, n=16, belly=.4, wave=0., phase=0., lon
     b[[0, -1]] = -.5
     ring = [*zip(a, b), (0, -.9)]
     V = np.concatenate([C + side * (a * w / 2)[:, None] + out * (b * thick)[:, None] for a, b in ring])
+    X = np.concatenate([worn + across * (a * w / 2)[:, None] for a, b in ring])
     k = len(ring)
     F = []
     for i in range(k):
@@ -520,7 +550,7 @@ def clump(path, wide, high, root, tip, m, n=16, belly=.4, wave=0., phase=0., lon
     F = np.array(F)
     cen = C.mean(0)
     vol = np.einsum('ij,ij->i', V[F[:, 0]] - cen, np.cross(V[F[:, 1]] - cen, V[F[:, 2]] - cen)).sum()
-    return V, F if vol > 0 else F[:, ::-1]
+    return V, F if vol > 0 else F[:, ::-1], X
 
 
 def seeds(m, mask, gap, rng):
@@ -536,12 +566,14 @@ def seeds(m, mask, gap, rng):
 
 
 def join(parts):
-    V, F, n = [], [], 0
-    for v, f in parts:
+    """Points, triangles, and where each point takes its paint from."""
+    V, F, X, n = [], [], [], 0
+    for v, f, *x in parts:
         V.append(v)
         F.append(f + n)
+        X.append(x[0] if x else v)
         n += len(v)
-    return np.concatenate(V), np.concatenate(F)
+    return np.concatenate(V), np.concatenate(F), np.concatenate(X)
 
 
 def combed(p):
@@ -597,52 +629,62 @@ def coat(m, mask, thick, bold, fine, ragged, cut=None, gap=1.25, thin_middle=Fal
 
 
 def lips(p, z):
-    """Inside the red of his mouth, or on the bare patch under it."""
+    """Inside the red of his mouth, or on the bare patches under it, either side of the tuft."""
     o = z[MOUTH]
     c = o.mean(0)
     x = (p[:, 0] - c[0]) / 62
-    return (np.abs(x) < 1) & (p[:, 1] > c[1] - 4 + 26 * x ** 2) & (p[:, 1] < c[1] + 30 + 6 * x ** 2)
+    return (np.abs(x) < 1) & (p[:, 1] > c[1] - 4 + 26 * x ** 2) & (p[:, 1] < c[1] + 30 + 6 * x ** 2 + 30 * step(.35, .7, np.abs(x)))
 
 
 def hair(m, rng):
     side = lambda: rng.choice([-1, 1])
-    out = [coat(m, m.hair, 1., 4, 0, .16, (430, 520))]
-    # The drawn strokes do the work on the mass itself. Only what breaks the outline is built: a fringe at the hem
-    for p in seeds(m, m.hair, 42, rng):
-        path, _ = trace(m, p, combed, m.hair, rng.uniform(80, 130), 60, give=2)
-        if len(path) < 10 or path[-1, 1] < 470:
+    y = (MID + m.U * m.R[..., None])[..., 1]
+    out = [coat(m, m.hair & (y < 505), 1., 4, 0, .05, (430, 520))]
+    turn = lambda q: np.abs(np.degrees(np.arctan2(*(q - MID)[[0, 2]])))
+    # small hooks that lift off all down his sides and crown, as in the drawn outline
+    for p in seeds(m, m.hair, 84, rng):
+        if turn(p) < 52 or p[1] > 480:
             continue
-        a = np.abs(np.degrees(np.arctan2(*(path[-1] - MID)[[0, 2]])))
-        if a < 104:
+        path, _ = trace(m, p, combed, m.hair, rng.uniform(80, 130), 20, give=3)
+        if len(path) < 8:
             continue
-        end = np.interp(a, [104, 125, 180], [566, 588, 594]) - 58 * rng.random() ** 1.6
-        drop = max(end - path[-1, 1], 6)                             # it hangs on past the mass and turns up at the tip
-        s = np.linspace(0, 1, 7)[1:, None]
-        out_ = unit((path[-1] - MID) * [1, 0, 1])
-        path = np.r_[path, path[-1] + [0, 1, 0] * s * drop + out_ * s * (1 - s) * -10]
-        w = np.exp(rng.uniform(np.log(46), np.log(78)))
-        out.append(clump(path, w, .14 * w + 3, -8, 4, m, n=22, belly=.28, wave=rng.uniform(7, 12), phase=rng.uniform(0, 6.3), long=rng.uniform(80, 120), curl=side() * rng.uniform(18, 40), hook=rng.uniform(2, 16), square=.3, strands=2))
-    # loose ends that lift off the sides and crown and break up the outline
-    for p in seeds(m, m.hair, 92, rng):
-        a = np.abs(np.degrees(np.arctan2(*(p - MID)[[0, 2]])))
-        if a < 48 or p[1] > 470:
-            continue
-        path, _ = trace(m, p, combed, m.hair, rng.uniform(100, 150), 20, give=3)
-        if len(path) < 9:
-            continue
-        w = rng.uniform(20, 34)
-        out.append(clump(path, w, .2 * w + 2, -4, 5, m, n=16, wave=rng.uniform(3, 7), phase=rng.uniform(0, 6.3), long=rng.uniform(80, 110), curl=side() * rng.uniform(18, 38), hook=rng.uniform(8, 18), square=.3, strands=1))
-    # curls down behind his ears, filling the space to his collar as the front drawing has it
-    t = np.linspace(0, 1, 24)
-    for sx in (-1, 1):
-        for k in range(7):                                           # the outer ones are shorter; every tip turns out and up
-            z0, end = -80 - 13 * k + rng.uniform(-4, 4), (508, 572, 536, 584, 552, 590, 566)[k] + rng.uniform(-8, 8)
-            far = (238, 214, 232, 212, 230, 212, 226)[k]
-            q = np.array([(sx * 200, 318, z0 + 24), (sx * (far + 16), 380, z0 + 4), (sx * (far + 20), .45 * 390 + .55 * end, z0 - 6), (sx * (far - 44), end - 4, z0 - 4), (sx * (far + rng.uniform(16, 34)), end - rng.uniform(4, 16), z0 + 6)])
-            path = sum(np.outer(comb(4, i) * t ** i * (1 - t) ** (4 - i), q[i]) for i in range(5))
-            w = rng.uniform(40, 60)
-            out.append(clump(path, w, .14 * w + 3, -8, 0, m, n=24, belly=.3, wave=rng.uniform(2, 5), phase=rng.uniform(0, 6.3), long=130, square=.4, strands=2))
+        w = rng.uniform(20, 32)
+        out.append(clump(path, w, .2 * w + 2, -4, 5, m, n=14, wave=rng.uniform(3, 7), phase=rng.uniform(0, 6.3), long=rng.uniform(80, 110), curl=side() * rng.uniform(14, 32), hook=rng.uniform(10, 24), square=.3, strands=1, point=1.4))
     return join(out)
+
+
+def hang_hair(m, top=425., low=632., rows=20, cols=150):
+    """The ends of his hair, from ear to ear round the back: the drawn curls themselves, cut out along their own edge (paint.py hem()), on two sheets that hang off the mass and kick out at the hem. The inner one is turned a little, so there are other curls behind the gaps."""
+    from paint import H, HEM, W
+    e = np.radians(np.linspace(-15, 56, 240))
+    V, F, at = [], [], []
+    y = np.linspace(top, low, rows)
+    around = np.linspace(HEM[0] + .3, HEM[1] - .3, cols)
+    for sheet, (inward, shift) in enumerate(((0, 0), (15, 14))):
+        far = []
+        up = []
+        for a in np.radians(around):
+            U = np.stack([np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)], 1)
+            r = m.at(m.R, MID + U)
+            ys, h = MID[1] + U[:, 1] * r, np.cos(e) * r
+            ys = np.maximum.accumulate(ys + np.arange(len(ys)) * 1e-3)
+            far.append(np.interp(np.minimum(y, 478), ys, h))
+            up.append(np.degrees(np.interp(np.where(y < 470, y, 470 + (y - 470) / 1.18), ys, e)))          # a little longer than the side drawings have it: the front one shows them down at his collar
+        far, up = np.array(far), np.array(up)
+        far = gaussian_filter(far, (2.5, 1.5), mode='nearest')
+        up = gaussian_filter(up, (2.5, .8), mode='nearest')
+        t = step(top, top + 60, y)
+        wave = 4 * np.sin(np.radians(around) * 23)[:, None] + 3 * np.sin(np.radians(around) * 41 + 1)[:, None]
+        out = far - 5 + 11 * t - inward * t + (wave + 4 * step(480, 540, y) - 12 * step(520, 600, y) + 20 * step(560, 626, y) ** 2) * step(480, 560, y)
+        a = np.radians(around)[:, None]
+        P = np.stack([MID[0] + out * np.sin(a), np.broadcast_to(y, out.shape), MID[2] + out * np.cos(a)], -1)
+        seen_at = np.clip(around[:, None] + shift * np.sin(np.radians(around[:, None] - 90)), HEM[0], HEM[1])          # the ends of the sheet stay where they are
+        at.append(np.stack(np.broadcast_arrays((seen_at - HEM[0]) / 360 * W, (up - HEM[2]) / 180 * H), -1).reshape(-1, 2))
+        i = np.arange(cols * rows).reshape(cols, rows) + sheet * cols * rows
+        F += [np.stack([i[:-1, :-1], i[1:, :-1], i[:-1, 1:]], -1).reshape(-1, 3), np.stack([i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 3)]
+        V.append(P.reshape(-1, 3))
+    V = np.concatenate(V)
+    return V, outward(V, np.concatenate(F), MID), np.concatenate(at)
 
 
 def beard(m, rng, z, skin):
@@ -672,7 +714,9 @@ def moustache(m, skin):
     P = MID + m.U * m.R[..., None]
     uv = project(c['cam'][0], P.reshape(-1, 3), float(c['dc']), float(c['yc']))
     mask = inside(line, uv).reshape(NE, NA) & (m.U[..., 2] > .2)
-    return coat(m, mask, 10., 4, 0, .10, gap=.8, edge=3.2, skin=skin)
+    V, F = coat(m, mask, 10., 4, 0, .10, gap=.8, edge=3.2, skin=skin)
+    out = unit((V - [CENTER, 0, 60]) * [1, 0, 1])                    # full under his nose, thin where its long ends lie on the beard
+    return join([(V - 8.5 * out * step(30, 72, np.abs(V[:, 0] - CENTER))[:, None], F)])
 
 
 def brows(m, rng, skin):
@@ -713,10 +757,12 @@ def build(seed=3):
         parts.append(dict(name='ear', V=V, F=G, frame=EARS[sx][0], at=seen(EARS[sx][0], V)))          # painted straight from its drawing
     ears = [q['V'] for q in parts if q['name'] == 'ear']
     parts[0]['V'] = sink(skin, ears)
-    V, G = hair(m, rng)
-    parts.append(dict(name='hair', V=sink(V, ears), F=G, N=m.normal(V)))
-    for name, V, G in (('beard', *beard(m, rng, Q, skin)), ('moustache', *moustache(m, skin)), ('brow', *brows(m, rng, skin))):
-        parts.append(dict(name=name, V=V, F=G) if name == 'brow' else dict(name=name, V=sink(V, ears), F=G, N=m.normal(V)))
+    V, G, X = hair(m, rng)
+    parts.append(dict(name='hair', V=sink(V, ears), F=G, N=m.normal(V), wear=X))
+    V, G, X = hang_hair(m)
+    parts.append(dict(name='hem', V=V, F=G, N=m.normal(V), at=X))
+    for name, V, G, X in (('beard', *beard(m, rng, Q, skin)), ('moustache', *moustache(m, skin)), ('brow', *brows(m, rng, skin))):
+        parts.append(dict(name=name, V=V, F=G) if name == 'brow' else dict(name=name, V=sink(V, ears), F=G, N=m.normal(V), wear=X))
     return parts
 
 

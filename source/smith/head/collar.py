@@ -1,0 +1,94 @@
+"""collar.py PAGE_COPY: his collar, open shirt, vest and straps beside the beard, painted from the full-body drawing alone. Run on a page copy before pack.py.
+
+Pieced together from several drawings, the collar broke up where his old, wrapped head covered it. The full-body drawing shows it whole, from under his hair down to the open shirt.
+Behind the beard nothing is drawn, so the shadowed throat already there stays."""
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+from scipy.ndimage import distance_transform_edt
+
+from pack import mark
+from sculpt import step
+
+REF = Path(__file__).parents[3] / 'reference/Herrin new style full body.jpg'
+VERT = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)])
+# the edge of his beard and jaw on that drawing
+BEARD = np.array([(478, 180), (491, 255), (497, 276), (508, 297), (522, 316), (541, 330), (561, 337), (590, 338), (612, 328), (632, 311), (640, 288), (647, 262), (650, 180)], np.int32)
+
+
+def pick(img, p):
+    """Colors at scattered points. OpenCV won't take a list longer than 32,767."""
+    n = -(-len(p) // 1000)
+    q = np.resize(p, (n * 1000, 2)).reshape(n, 1000, 2).astype(np.float32)
+    got = cv2.remap(img, q[..., 0], q[..., 1], cv2.INTER_LINEAR)
+    return got.reshape(n * 1000, *got.shape[2:])[:len(p)]
+
+
+def main(page):
+    page = Path(page)
+    m = json.loads((page / 'herrin.json').read_text())
+    raw = (page / m['bin']).read_bytes()
+    v = np.frombuffer(raw, VERT, m['verts'])
+    sheet = np.array(Image.open(page / m['skin']))
+    skin = sheet[..., :3].astype(np.float32)
+    h, w = skin.shape[:2]
+    F = np.concatenate([np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3) for s, n in (m['range'][k] for k in ('trunk', 'neck'))]).astype(np.int64)
+    P, N, t = v['p'][:, :3] / 16., v['n'][:, :3] / 127., v['t'] / 65535. * [w, h]
+    F = F[(P[F][..., 1].min(1) < 330) & (N[F][..., 2].mean(1) > -.1)]
+
+    def flat(points, z, value, size):
+        """value, spread over triangles laid out at points; the nearest one wins."""
+        buf, ids = np.full(size, -1e9), np.full(size, -1)
+        mark(points, z, F, buf, ids)
+        y, x = np.nonzero(ids >= 0)
+        T = F[ids[y, x]]
+        a, b, c = points[T[:, 0]], points[T[:, 1]], points[T[:, 2]]
+        cross = lambda p, q: p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0]
+        d = cross(b - a, c - a)
+        q = np.stack([x, y], 1)
+        s, r = cross(q - a, c - a) / d, cross(b - a, q - a) / d
+        out = value[T[:, 0]] * (1 - s - r)[:, None] + value[T[:, 1]] * s[:, None] + value[T[:, 2]] * r[:, None]
+        return y, x, out
+    # where the drawing lies on him: his chest, seen straight on, against the drawing
+    y, x, uv = flat((P[:, :2] - [-120, 150]) * 2, P[:, 2], t, (360, 480))
+    now = np.zeros((360, 480, 3), np.float32)
+    now[y, x] = pick(skin, uv)
+    art = cv2.imread(str(REF))[..., ::-1].astype(np.float32)
+    gray = lambda q: cv2.GaussianBlur(cv2.cvtColor(q, cv2.COLOR_RGB2GRAY), (0, 0), 2)
+    s = 1.43
+    M = np.float32([[s / 2, 0, 578 - 120 * s], [0, s / 2, 332 + (150 - 208) * s]])
+    on = np.zeros(art.shape[:2], np.uint8)
+    on[365:505, 440:715] = 255                                          # from the chest, which was right already
+    cc, M = cv2.findTransformECC(gray(now), gray(art), M, cv2.MOTION_AFFINE, (3, 300, 1e-7), on, 5)
+    print('the drawing on his chest: match', round(cc, 3), M.round(3).tolist())
+    # his shoulders are a little higher than drawn: carry vest and straps on up past their drawn edge
+    empty = np.zeros(np.add(art.shape[:2], 2), np.uint8)
+    for corner in ((2, 2), (art.shape[1] - 3, 2)):
+        cv2.floodFill(np.ascontiguousarray(art), empty, corner, 0, (9, 9, 9), (9, 9, 9), cv2.FLOODFILL_MASK_ONLY | 4 | (1 << 8))
+    empty = cv2.dilate(empty[1:-1, 1:-1], np.ones((11, 11), np.uint8))
+    near = distance_transform_edt(empty, return_indices=True, return_distances=False)
+    art = art[near[0], near[1]]
+    # onto his sheet
+    y, x, X = flat(t, P[:, 2] * 0, np.c_[P, N], (h, w))
+    px = np.c_[(X[:, 0] + 120) * 2, (X[:, 1] - 150) * 2, np.ones(len(X))] @ M.T
+    new = pick(art, px)
+    old = skin[y, x]
+    same = (X[:, 1] > 270) & (X[:, 1] < 320) & (np.abs(X[:, 0]) < 90) & (X[:, 5] > .5)
+    new = new * np.clip(np.median(old[same].mean(1)) / np.median(new[same].mean(1)), .6, 1.4)
+    hid = np.zeros(art.shape[:2], np.uint8)
+    cv2.fillPoly(hid, [BEARD], 1)
+    hid = cv2.GaussianBlur(hid.astype(np.float32), (0, 0), 1.2)
+    seen = 1 - np.clip(pick(hid, px) * 1.6, 0, 1)
+    top = np.interp(np.abs(X[:, 0] + 4), [40, 50, 60, 80], [182, 172, 168, 172])          # above this it is hair and neck on the drawing
+    k = seen * step(300, 280, X[:, 1]) * step(100, 92, np.abs(X[:, 0])) * step(-.02, .1, X[:, 5]) * step(top - 2, top + 2, X[:, 1])
+    skin[y, x] = old * (1 - k[:, None]) + new * k[:, None]
+    sheet[..., :3] = np.clip(skin, 0, 255)
+    Image.fromarray(sheet).save(page / m['skin'], quality=92, method=4, exact=True)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1])

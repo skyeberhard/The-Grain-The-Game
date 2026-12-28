@@ -12,6 +12,7 @@ const srv = http.createServer((q, r) => { const f = path.join(dir, decodeURI(q.u
   p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => /error|warn/.test(m.type()) && console.log(m.text().slice(0, 300)));
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction(() => !document.getElementById('go').hidden, null, { polling: 200, timeout: 90000 });
+  if (process.env.BUST) await p.evaluate((s) => window.bust && Object.assign(window.bust, { held: true }, JSON.parse(s)), process.env.BUST);          // BUST='{"turn":.5,"w":{"jaw":1}}': how the sculpted head is held
   await p.evaluate(() => { document.querySelectorAll('#intro,#hud,#look,#rate').forEach((e) => e.style.display = 'none'); });
   const shot = async (n, f, a) => { const d = await p.evaluate(([f, a]) => { const forge = window.forge, he = forge.PEOPLE[0], cam = forge.cam; const at = (ang, dist, tilt = 0) => { const n = Math.hypot(...he.face), t = Math.atan2(he.face[1], he.face[0]) + ang * Math.PI / 180; cam.x = he.at[0] + Math.cos(t) * dist; cam.y = he.at[1] + Math.sin(t) * dist; cam.yaw = Math.atan2(he.at[0] - cam.x, he.at[1] - cam.y); cam.pitch = tilt; cam.vx = cam.vy = 0; }; eval(f); const c = document.getElementById('view'); return c.toDataURL('image/jpeg', .92); }, [f, a]); fs.writeFileSync(`${out}-${n}.jpg`, Buffer.from(d.split(',')[1], 'base64')); };
   if (mode === 'plain' || mode === 'face') { const face = mode === 'face';

@@ -6,3 +6,8 @@ cd /home/user/forge/rig
 python3 "$S/go.py" paint body & python3 "$S/go.py" paint heads & wait
 python3 "$S/go.py" ship
 python3 "$S/try_on.py" "$1"
+# the sculpted head on top: needs head/rig.py's result
+cd "$S/head"
+python3 collar.py "$1"
+python3 pack.py "$1"
+python3 wear.py "$1"
