@@ -10,7 +10,7 @@ from scipy.spatial.transform import Rotation as Ro
 from scipy.interpolate import RBFInterpolator
 import sculpt as S
 
-TONE = os.environ.get('SKIN') == 'hands'          # his face toned to his own hands instead of the brighter clip grade
+TONE = os.environ.get('SKIN') != 'bright'          # his face toned to his own hands: Skylar's choice. SKIN=bright gives the paler one before it
 HERE = Path(__file__).parent; ROOT = HERE.parent.parent; D, W, H, C = 1536, 2048, 2560, 1024     # the skin is a disc unrolled from his nose; the strip beside it holds hair locks, eyes, teeth; below sit the hair mass (another disc) and the eased face
 EASE = (430, 470, 720)                                  # the square of the skin disc that has an eased twin, with the frown lines taken out
 VIEWS = {'248': 1.0, '36': .55, '216': .55, '64': .8, '196': .8}

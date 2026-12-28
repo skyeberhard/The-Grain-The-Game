@@ -107,7 +107,7 @@ def flare(P):
 
 def topheavy(P):
     """The hair is drawn a little wider than the jaw under it, and lies closer to the skull than the outlines alone gave. Only the hair moves; it eases out above the ears."""
-    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .02 * g; o[:, 1] += .07 * np.clip(104 - y, 0, None) * step(56, 30, z); o[:, 2] -= 2.6 * g * step(0, -36, z); return o
+    x, y, z = P.T; g = step(132, 98, y); o = P.copy(); o[:, 0] *= 1 + .02 * g; o[:, 0] += 9. * step(34, 60, -x) * step(150, 136, y) * step(-30, 0, z) + 6.5 * step(22, 44, x) * step(142, 116, y) * step(-60, -20, z); o[:, 1] += .07 * np.clip(104 - y, 0, None) * step(56, 30, z); o[:, 2] -= 2.6 * g * step(0, -36, z); return o
 
 
 def outward(P, F, mid):
