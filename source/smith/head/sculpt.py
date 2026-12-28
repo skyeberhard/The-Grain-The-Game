@@ -653,6 +653,13 @@ def hair(m, rng):
     return join(out)
 
 
+def full(V):
+    """The crown a little higher, most at its two corners: measured against the front drawing it fell short by 10 to 35 there."""
+    x, y = V[:, 0], V[:, 1]
+    lift = step(250, 130, y) * step(190, 90, np.abs(V[:, 2])) * (7 + 17 * np.exp(-((x + 160) / 62) ** 2) + 10 * np.exp(-((x - 140) / 60) ** 2))
+    return V - lift[:, None] * [0, 1, 0]
+
+
 def hang_hair(m, top=425., low=632., rows=20, cols=150):
     """The ends of his hair, from ear to ear round the back: the drawn curls themselves, cut out along their own edge (paint.py hem()), on two sheets that hang off the mass and kick out at the hem. The inner one is turned a little, so there are other curls behind the gaps."""
     from paint import H, HEM, W
@@ -674,9 +681,10 @@ def hang_hair(m, top=425., low=632., rows=20, cols=150):
         far = gaussian_filter(far, (2.5, 1.5), mode='nearest')
         up = gaussian_filter(up, (2.5, .8), mode='nearest')
         t = step(top, top + 60, y)
+        lock, side = np.clip(np.sin(np.radians(around) * 27 + 2 * sheet), 0, 1)[:, None], np.sin(np.radians(around) * 17 + 1 + 3 * sheet)[:, None]          # each lock turns out by its own amount, and to its own side
         wave = 4 * np.sin(np.radians(around) * 23)[:, None] + 3 * np.sin(np.radians(around) * 41 + 1)[:, None]
-        out = far - 5 + 11 * t - inward * t + (wave + 4 * step(480, 540, y) - 12 * step(520, 600, y) + 36 * step(555, 626, y) ** 2) * step(480, 560, y)
-        a = np.radians(around)[:, None]
+        out = far - 5 + 11 * t - inward * t + (wave + 4 * step(480, 540, y) - 12 * step(520, 600, y) + (44 + 40 * lock) * step(532, 628, y) ** 2) * step(480, 560, y)
+        a = np.radians(around[:, None] + 4.2 * side * step(525, 630, y) ** 2)
         P = np.stack([MID[0] + out * np.sin(a), np.broadcast_to(y, out.shape), MID[2] + out * np.cos(a)], -1)
         seen_at = np.clip(around[:, None] + shift * np.sin(np.radians(around[:, None] - 90)), HEM[0], HEM[1])          # the ends of the sheet stay where they are
         at.append(np.stack(np.broadcast_arrays((seen_at - HEM[0]) / 360 * W, (up - HEM[2]) / 180 * H), -1).reshape(-1, 2))
@@ -758,7 +766,7 @@ def build(seed=3):
     ears = [q['V'] for q in parts if q['name'] == 'ear']
     parts[0]['V'] = sink(skin, ears)
     V, G, X = hair(m, rng)
-    parts.append(dict(name='hair', V=sink(V, ears), F=G, N=m.normal(V), wear=X))
+    parts.append(dict(name='hair', V=sink(full(V), ears), F=G, N=m.normal(V), wear=X))
     V, G, X = hang_hair(m)
     parts.append(dict(name='hem', V=V, F=G, N=m.normal(V), at=X))
     for name, V, G, X in (('beard', *beard(m, rng, Q, skin)), ('moustache', *moustache(m, skin)), ('brow', *brows(m, rng, skin))):

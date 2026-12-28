@@ -11,3 +11,5 @@ cd "$S/head"
 python3 collar.py "$1"
 python3 pack.py "$1"
 python3 wear.py "$1"
+# the shared way of moving, and his work at the anvil
+python3 ../move.py "$1"

@@ -13,7 +13,7 @@ VERT = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4
 # on the drawing, twice its size from (330, 200): the edge along his throat, and the outer edge along the vest. From beside his neck down to the last button
 SIDES = [([(620, 176), (606, 222), (586, 262), (560, 300), (534, 345), (512, 395), (490, 445)], [(650, 200), (634, 252), (625, 290), (592, 325), (585, 372), (562, 412), (520, 470)]),
          ([(354, 176), (366, 222), (384, 262), (406, 300), (428, 345), (446, 395), (466, 445)], [(330, 200), (335, 255), (366, 292), (380, 332), (392, 372), (410, 412), (440, 470)])]
-STAND = [2, 10, 15, 14, 9, 5, 2]                                       # how far the throat edge stands off his chest, going down
+STAND = [2, 15, 23, 17, 9, 4, 2]                                      # how far the throat edge stands off his chest, going down
 ALONG, ACROSS = 22, 6
 BOX = (480, 240, 190, 210)                                          # the piece of drawing they are painted with: left, top, width, height
 

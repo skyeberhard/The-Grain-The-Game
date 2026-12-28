@@ -81,6 +81,18 @@ Run these three on a page copy that `try_on.py` made (`make.sh` does it all); ea
 
 Guesses: how far the shirt collar stands off his chest; the vest between strap and armhole, stretched from the strip beside the strap; the underside of his beard, which no drawing shows; how deep his teeth and tongue sit, how far the jaw slides forward when wide open, how strong each expression is in the page, and where he glances.
 
-Still wrong: his hair is lower on top than drawn from the front, and the nape hangs straighter than drawn; from the side the collar has no upright point under his chin; dark patches on his cheeks at three-quarter come from the front drawing's shadow. The curl sets switch as you walk round him, about every 30 degrees.
+Still wrong: the nape still hangs a little straighter than drawn; dark patches on his cheeks at three-quarter come from the front drawing's shadow. The curl sets switch as you walk round him, about every 30 degrees. Height on top was measured through the drawing's own camera: only the two corners of the crown were short (`full` in `sculpt.py`); in the five-view picture the drawings are cropped tighter, which makes him look shorter than he is.
 
 To reuse this for someone else, the measured numbers are his own: `EARS`, `CORNER`, `BEARD`, `THROAT`, `ROWS`, `GAPE`, `HEM`, `SIDE` and the crown frame.
+
+## How he moves (`move.py`, `work.js`)
+Last step of `make.sh`: `python3 move.py PAGE`, after `head/wear.py`. It reads Thomas's `../sculpt/motion.js` as it is and changes only the page copy, by exact swaps that fail loudly. Every swap falls back to Thomas's number, so nobody else changes. It also goes on Thomas's trial copy.
+- `joints` in `forge.json` holds Herrin's own numbers: `net` (strings across his apron; points across minus one must divide by it), `thick` (what his legs push cloth away with), `boot` (his soles are stiff, so they rock on the toe), `wide`, `palm`. Someone new needs these five and `pivots`.
+- His round is the page's own: anvil, Corra, back. He now speeds up, slows and swings round; his eyes go first (`glance`), then his head, then his feet.
+- `work.js` is the anvil: four blows, then a look at the iron, from "four and four" [ch01]. The old loop only says where his hands go; his weight, knees, back and head are worked out, and his elbows make up the difference. `WORK_` holds the timing. `effort` is his face.
+- Apron, burned strips and the rag are one cloth, hung from his waist and knocked about by his legs.
+- `STIFF` in `move.py`: "they didn't all bend the whole way" [ch05]. Three fingers stay out along the handles instead of closing. Which three is a guess.
+
+Page tests pass (walk, lap:herrin, round). Moving him takes 0.9 ms a frame on the build machine; never tried on a real phone.
+Guesses: the pace of the blows, how long he looks, how far the tools droop when he carries them, which fingers.
+Still wrong: the bar on the anvil belongs to the room, so it lies still when he rolls the tongs; no sparks; he takes hammer and tongs with him to Corra.

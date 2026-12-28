@@ -12,7 +12,7 @@ from sculpt import MID, project
 LOOKS = range(0, 180, 30)                                            # directions, in degrees round him
 IN, OUT, ROWS = 10, 44, 5                                            # pixels of drawing kept inside and outside the sculpted outline; points across
 HAIR = ('hair', 'hem', 'beard', 'moustache')
-LOW = 500.                                                           # hair below this is the hanging hem, which has its own curls
+LOW = 596.                                                           # below this it is his collar
 
 
 def main():
@@ -52,7 +52,7 @@ def main():
         tri = ids[q[:, 1], q[:, 0]]
         fur, chin = (tri >= 0) & furry[tri], (tri >= 0) & bearded[tri]
         far = np.clip((line + 30 * way).round().astype(int), 0, [w - 1, h - 1])          # where his beard lies on his chest the drawing doesn't say which is which
-        ok = fur & (chin & (line[:, 1] > 540) & (art[far[:, 1], far[:, 0], 3] < 128) | ~chin & (line[:, 1] < LOW - 60))
+        ok = fur & (chin & (line[:, 1] > 540) & (art[far[:, 1], far[:, 0], 3] < 128) | ~chin & (line[:, 1] < LOW))
         ok = gaussian_filter1d(ok.astype(float), 8, mode='wrap') > .6
         # as far toward the viewer as the hair it grows from
         i = np.flatnonzero(tri >= 0)

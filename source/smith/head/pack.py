@@ -289,6 +289,10 @@ def main(out):
             if name == 'beard':
                 fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
                 chart = np.where((fn[:, 2] < -.2 * np.linalg.norm(fn, axis=1)) & (np.abs(fn[:, 0]) < .3 * np.linalg.norm(fn, axis=1)) & (body[F][..., 1].mean(1) > 160), 6, chart)
+                # behind his jaw the closed underside is one long stretch of a few hairs: shadow there too
+                long = lambda X: np.max([np.linalg.norm(X[F[:, i]] - X[F[:, i - 1]], axis=1) for i in range(3)], 0)
+                pull = long(V) / np.maximum(long(q), .5)
+                chart = np.where((pull > 1.6 * np.median(pull)) & (chart < 2) & (body[F][..., 1].mean(1) > 145) & (fn[:, 2] < .3 * np.linalg.norm(fn, axis=1)), 6, chart)
         # a point is written once for every picture it is used in
         c = np.repeat(chart[:, None], 3, 1)
         if len(uv) > 1:
