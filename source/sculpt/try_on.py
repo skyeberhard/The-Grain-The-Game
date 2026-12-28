@@ -4,6 +4,7 @@
 """
 import json, shutil, sys
 from pathlib import Path
+import cv2
 import numpy as np
 from PIL import Image
 import paint, sculpt as S
@@ -67,8 +68,17 @@ def lapels(out):
     w = v.copy(); w['p'] = y; raw[:m['verts'] * 24] = w.tobytes(); (out / 'thomas.bin').write_bytes(raw)
 
 
+def coat(out):
+    """The page's coat is a cool mid gray; drawn, it is darker and warmer. In this copy only, bring it there, and stop short of the drawing's olive: green is the Society's color and he can't stand it [ch18]."""
+    m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); raw = (out / 'thomas.bin').read_bytes(); v = np.frombuffer(raw, kind, m['verts']); pic = np.array(Image.open(out / 'thomas-skin.webp').convert('RGB')).astype(np.float32); h, w = pic.shape[:2]; uv = v['t'] / 65535. * [w, h]; legs = np.zeros((h, w), np.uint8)
+    for part in ('L leg', 'R leg', 'L boot', 'R boot'):
+        s, n = m['range'][part]
+        for f in np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3): cv2.fillConvexPoly(legs, uv[f].astype(np.int32), 1)
+    lum = pic @ np.array([.3, .59, .11], np.float32); hue = (pic.max(2) - pic.min(2)) / np.maximum(pic.max(2), 1); k = (S.step(26, 44, cv2.GaussianBlur(lum, (0, 0), 4)) * S.step(.22, .14, hue) * S.step(120, 95, lum) * (1 - legs))[..., None]; Image.fromarray(np.clip(pic * (1 - k) + lum[..., None] * np.array([.84, .76, .70]) * k, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
+
+
 def main(out, page=PAGE):
-    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); throat(out); lapels(out); s = (out / 'app.js').read_text()
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); throat(out); lapels(out); coat(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + '/* ---- drawing a frame ---- */')
     s = swap(s, 'for (const p of cast) if (p.body) drawBody(p, vp, eye, t);', 'for (const p of cast) if (p.body) { drawBody(p, vp, eye, t); if (sculpt.on && p === sculpt.p) drawSculpt(p, vp, eye, t); }')

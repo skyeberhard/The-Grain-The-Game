@@ -293,15 +293,17 @@ CLUMPS = [
     ([(-6, 95, 46), (-12, 101, 53), (-16, 110, 52.5), (-17, 120, 53), (-13, 131, 52)], 9),                       # the curl left of the peak
     ([(9, 92, 44), (17, 98, 53), (21.5, 108, 56), (21, 120, 57.5), (16, 132, 58)], 9.5),                         # the hook right of it
     ([(16, 92, 42), (23, 99, 50), (26.5, 110, 53), (25, 124, 54)], 5.5),                                         # its thin partner
-    ([(-6, 88, 45), (-26, 87, 46), (-42, 95, 38), (-52, 107, 32), (-57, 121, 27)], 17),                          # the sweep to his right, three points of it
+    ([(-6, 91, 45), (-26, 92, 43), (-42, 98, 36), (-52, 107, 32), (-57, 121, 27)], 17),                          # the sweep to his right, three points of it
     ([(-6, 93, 48), (-26, 95, 49), (-40, 106, 45), (-49, 119, 41), (-52, 134, 39)], 16),
-    ([(-6, 84, 42), (-30, 81, 42), (-48, 91, 34), (-57, 102, 30), (-60.5, 113, 31)], 14),
-    ([(-20, 91, 44), (-37, 101, 40), (-47, 114, 34), (-52, 128, 29), (-52.5, 141, 27)], 13),
+    ([(-6, 88, 40), (-30, 88, 37), (-47, 96, 31), (-57, 102, 30), (-60.5, 113, 31)], 14),
+    ([(-20, 94, 42), (-37, 103, 38), (-47, 114, 34), (-52, 128, 29), (-52.5, 141, 27)], 13),
     ([(-3, 104, 48), (-1, 100, 57), (2, 95, 62), (7, 91, 62), (14, 88, 57)], 7),                                  # the front, thrown up and back
     ([(-3, 101, 48), (-5, 108, 52), (-4, 114, 49), (-3, 119, 44.5)], 12),                                        # the peak itself
     ([(-12, 80, 22), (-15, 75, 10), (-20, 71, -2)], 10)]
 # his right temple: broad locks running from the crown down into the sweep above, so the front hangs from the mass, not in front of it
 TEMPLE = [([(-18, 77, 2), (-31, 81, 18), (-43, 89, 30), (-51, 100, 32), (-55, 114, 29)], 17), ([(-26, 78, -10), (-41, 84, 8), (-50, 94, 22), (-55, 107, 26), (-56, 123, 25)], 18), ([(-38, 81, -18), (-49, 90, 0), (-54, 104, 13), (-56, 119, 19), (-54, 134, 21)], 18), ([(-45, 94, -18), (-51, 105, -4), (-53, 119, 6), (-51, 134, 12)], 16)]
+# loose strands hanging behind his ears, from the full-body drawing: his left side; the right is the same, turned over and uneven
+STRANDS = [([(43, 114, -37), (51, 124, -40), (55, 136, -41), (63, 148, -39)], 8), ([(44, 122, -32), (51, 135, -35), (54, 149, -36), (62, 164, -33)], 9), ([(43, 134, -30), (49, 148, -33), (50, 160, -34), (54, 172, -32)], 7), ([(42, 106, -40), (51, 113, -45), (56, 122, -47), (64, 131, -46)], 7)]
 # the front mass: broad locks thrown up from the peak, then lying back along the crown. Heights over the hair's own surface follow in locks()
 SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
@@ -345,6 +347,11 @@ def locks(edge, seed=5):
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
     for p, w in FLICKS: horn(p, w, .22, 10, -9)
     for p, w in TEMPLE: horn(p, w, .22, 14, -9)
+    for sx in (1, -1):
+        for n, (p, w) in enumerate(STRANDS): horn(np.array(p) * [sx, 1, 1] + [0, 3 * (sx < 0) * (-1) ** n, 0], w, .22, 10)
+    for row, (e0, e1, n, w) in enumerate(((58, 2, 5, 23), (24, -22, 6, 21), (8, -23, 9, 13))):          # the back, combed down from the crown in three layers of broad overlapping locks painted as one mass, the lowest flicking out over his collar
+        for i in range(n):
+            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (150 - 12 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-9, 9), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 1.8 + 5. * (row == 2)]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
     for x, z, lean, up, back, w in CROWN:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
         v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
