@@ -100,6 +100,19 @@ def skirt(out):
     q = P[f]; under = (q[..., 1].min(1) > 462) & (np.abs(turn(q)).min(1) > 42); panel = q[..., 1].min(1) > 600; f[under | panel] = 0; raw[m['verts'] * 24 + s * 4:m['verts'] * 24 + (s + n) * 4] = f.tobytes(); (out / 'thomas.bin').write_bytes(raw)
 
 
+def soles(out):
+    """The soles were cut from the drawing's edge and came out ragged: a torn corner hangs under his right toe, which shows once the foot lifts. Every row is a ring round one upright line, so the lowest ones take the outline of the shoe just above them."""
+    m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; raw = bytearray((out / 'thomas.bin').read_bytes()); kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); v = np.frombuffer(bytes(raw), kind, m['verts']).copy(); idx = np.frombuffer(bytes(raw), '<u4', m['idx'], m['verts'] * 24)
+    for side, x in (('L boot', 92.), ('R boot', -92.)):
+        s, n = m['range'][side]; k = np.unique(idx[s:s + n]); P = v['p'][k, :3] / 16.; q = P[:, [0, 2]] - [x, -4.]; a, r = np.arctan2(q[:, 0], q[:, 1]), np.hypot(*q.T); y = P[:, 1]; bins = np.linspace(-np.pi, np.pi, 73)
+        def reach(rows):          # the outline of these rows, as a distance for every direction
+            far = [max(r[rows & (np.abs((a - b + np.pi) % (2 * np.pi) - np.pi) < .10)], default=np.nan) for b in bins]; ok = ~np.isnan(far); return np.interp(a, bins[ok], np.array(far)[ok])
+        good, low = reach((y > 1028) & (y < 1040.5)), y >= 1040.5; grow = np.ones(len(P))
+        for h in np.unique(y[low].round()): row = y.round() == h; share = r[row] / np.maximum(reach(row)[row], 1); grow[row] = good[row] * np.where(v['t'][k, 1][row] < v['t'][k, 1][row].min() + 60, 1, share) / np.maximum(r[row], .01)          # the last row also closes the bottom: a second ring and a middle, further down the sheet
+        v['p'][k, 0], v['p'][k, 2] = np.round((x + q[:, 0] * grow) * 16), np.round((-4. + q[:, 1] * grow) * 16)
+    raw[:m['verts'] * 24] = v.tobytes(); (out / 'thomas.bin').write_bytes(raw)
+
+
 def trousers(out):
     """With the flat panel gone his trouser legs show from the belt down, and up there they carried plain cloth. Lay the full-body drawing's own folds on them, down to where the old paint was already the drawing's."""
     m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); raw = (out / 'thomas.bin').read_bytes(); v = np.frombuffer(raw, kind, m['verts']); P = v['p'][:, :3] / 16.; pic = np.array(Image.open(out / 'thomas-skin.webp').convert('RGB')).astype(np.float32); h, w = pic.shape[:2]; uv = v['t'] / 65535. * [w, h]
@@ -135,7 +148,7 @@ def coat(out):
 
 
 def main(out, page=PAGE):
-    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); walk.build(out); paint.main(out); throat(out); lapels(out); skirt(out); trousers(out); coat(out); s = (out / 'app.js').read_text()
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); walk.build(out); paint.main(out); throat(out); lapels(out); skirt(out); trousers(out); soles(out); coat(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + (HERE / 'motion.js').read_text() + '/* ---- drawing a frame ---- */')
     # anyone whose file says where their joints are moves by motion.js; the others move as they did
