@@ -61,7 +61,7 @@ def forehead(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; return 9.4 * np.exp(-((y - 109) / np.where(y < 109, 24., 19.)) ** 2) * step(50, 16, x) * step(4, 34, z) + 2.2 * np.exp(-((y - 125) / 8.5) ** 2) * step(44, 14, x) * step(8, 34, z)          # and rounded, not dished, above the brow
 
 
-DRAWN = os.environ.get('THOMAS') == 'drawn'          # the second version: brow and nose on the drawn line, in the drawn shapes, instead of heavier
+DRAWN = os.environ.get('THOMAS') != 'heavy'          # brow and nose on the drawn line, in the drawn shapes: Skylar's choice. THOMAS=heavy gives the version before it
 TRIM = np.array([[96, 0], [108, 1.6], [120, 2.2], [132, 3.], [138, 4.2], [142, 6.8], [146, 5.2], [150, .6], [154, 2.7], [158, 4.], [163, 5.2], [167, 4.6], [171, 1.6], [173.5, 1.4], [177, 1.], [180, 0]], float)          # height on his head, and how far the heavy version stands past the drawn profiles there
 def trim(P):
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; t = np.interp(y, TRIM[:, 0], TRIM[:, 1]); up = step(149, 144, y)
@@ -77,6 +77,7 @@ def fuller(P):
     chin = step(183, 200, y) * step(226, 212, y) * step(34, 16, x) * step(-2, 24, z); o[:, 2] += 4.0 * chin + 1.9 * np.exp(-((y - 204) / 6.5) ** 2) * step(24, 6, x) * step(0, 24, z) + 1.6 * step(202, 209, y) * step(226, 214, y) * step(32, 14, x) * step(0, 24, z) + .5 * np.exp(-((y - 193) / 5.) ** 2) * step(24, 8, x) * step(20, 34, z); o[:, 1] += 2.6 * step(204, 211, y) * step(232, 216, y) * step(38, 22, x) * step(-14, 0, z) * step(34, 20, z); o[:, 1] += 2.8 * step(192, 206, y) * step(230, 214, y) * step(40, 20, x) * step(-10, 20, z)
     side = np.exp(-((y - 184) / 21) ** 2) * step(14, 30, x) * step(-26, -8, z) * step(218, 206, y); o[:, 0] += np.sign(P[:, 0]) * 5.2 * side; o[:, 2] += 3.0 * side * face          # cheek and jaw
     if DRAWN: o[:, 2] -= trim(P)
+    o[:, 2] -= np.interp(y, [186, 190, 194, 198, 202, 206, 210], [0, 1.3, 2.7, 2.4, 1.3, .7, 0]) * step(30, 10, x) * step(12, 30, z); o[:, 1] += 1.6 * step(203, 212, y) * step(228, 216, y) * step(30, 10, x) * step(8, 26, z)          # a dip under the lip and a chin that rounds under, as both profiles draw it: not a flat front with a corner
     return P + o
 
 
@@ -97,6 +98,11 @@ def closeup(P, wide=.55, tall=.9):
 def spread(P):
     """His eyes a little wider apart, from Skylar's notes. Sideways only: they stay as deep under the brow."""
     x, y, z = P.T; o = P.copy(); o[:, 0] += 1.3 * np.tanh(x / 8) * np.exp(-((y - 150) / 9) ** 2) * step(42, 30, np.abs(x)) * step(6, 24, z); return o
+
+
+def flare(P):
+    """His forehead opens outward from the ends of the brows to the temples, from Skylar's notes. Drawn from the front it is about 1.28 times as wide as his two eyes; the head measured 1.15, and read as a block. The brow, eyes and ears stay; the hair and the painted sideburn go out with the skin."""
+    x, y, z = P.T; o = P.copy(); o[:, 0] += 4.2 * np.sign(x) * step(12, 36, np.abs(x)) * step(145, 121, y) * (1 - .5 * step(100, 72, y)); return o
 
 
 def topheavy(P):
@@ -410,7 +416,7 @@ def build():
         if p['name'] in ('skin', 'lid'): p['V'] = spread(p['V'])
         if p['name'][:3] == 'eye': b = balls[int(p['name'][3])][0]; way = spread(b[None] + [0, 0, 12])[0] - b - [0, 0, 12]; p['V'] = p['V'] + way; b += way          # the whole ball goes, and the point it turns about
         if p['name'] in ('cap', 'hair'): p['V'] = topheavy(p['V'])
-        if p['name'] not in ('shirt', 'collar'): p['V'] = closeup(p['V'])
+        if p['name'] not in ('shirt', 'collar'): p['V'] = closeup(flare(p['V']))
     skin = parts[0]['V']
     for p in parts:
         if p['name'][:3] == 'eye': seat(p, skin[EYES[int(p['name'][3])]['ring']], [skin, skin + parts[0]['D']['blink'], skin + parts[0]['D']['smile'], skin + parts[0]['D']['smile'] + .5 * parts[0]['D']['blink'], skin + parts[0]['D']['browUp'], skin + .5 * parts[0]['D']['browUp']])
