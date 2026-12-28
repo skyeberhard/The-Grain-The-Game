@@ -51,6 +51,8 @@ def frame(cam):
 
 
 def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
+    shut = [q for q in parts if q['name'] == 'layer']                # painted lids (rig.py)
+    parts = [q for q in parts if q['name'] != 'layer']
     h, w = size[0] * up, size[1] * up
     depth, own = np.full((h, w), -1e9), np.full((h, w), -1)
     img = np.zeros((h, w, 6))
@@ -91,14 +93,16 @@ def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
     if LAYERS is None:
         LAYERS = list(np.load(p, allow_pickle=True)) if p.exists() else []
     off = lambda q: abs((np.degrees(cam[0]) - q['look'] + 180) % 360 - 180)
-    for q in sorted(LAYERS, key=off)[:1]:                            # one at a time: two at once look like double hair
+    sides = [dict(q, show=float(np.clip((q['side'][1] - off(q)) / np.ptp(q['side']), 0, 1))) for q in LAYERS if q.get('side') and off(q) < q['side'][1]]
+    hair = [q for q in LAYERS if not q.get('side')]
+    for q in (sides if paint else []) + shut + sorted(hair, key=off)[:1]:          # one at a time: two at once look like double hair
         uv = project(cam, q['V'], dc, yc) * up
         d, o, im = depth.copy(), np.full((h, w), -1), np.zeros((h, w, 3))
         fill(uv[:, 0], uv[:, 1], (q['V'] @ turn.T)[:, 2], q['F'].astype(np.int64), q['T'], h, w, d, im, o, 0)
         on = o == 0
         m = im.astype(np.float32)
         got = cv2.remap(q['tex'], m[..., 0], m[..., 1], cv2.INTER_LINEAR)[on].astype(np.float32)
-        a = got[:, 3:] / 255
+        a = got[:, 3:] / 255 * q.get('show', 1)
         out[on] = out[on] * (1 - a) + (got[:, :3] if paint else np.full(3, 95.)) * a
     return cv2.resize(np.clip(out, 0, 255).astype(np.uint8), None, fx=1 / up, fy=1 / up, interpolation=cv2.INTER_AREA)
 

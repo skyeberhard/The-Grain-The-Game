@@ -80,4 +80,8 @@ def reach(U, form, power=2.2, far=460):
         gone = ~ins
         first = np.where(gone.any(1), gone.argmax(1), len(q) - 1)
         out[i:i + 20000] = q[first]
+    if form is HAIR:                                                 # the drawn mass, without the loose hairs over it, lies lower on top than the table read off her outline; not so over her forehead
+        a, e = np.abs(np.degrees(np.arctan2(U[:, 0], U[:, 2]))), np.degrees(np.arcsin(np.clip(U[:, 1], -1, 1)))
+        brow = step(62, 25, a) * step(-68, -54, e)
+        out = out - 20 * step(-8, -36, e) * (1 - .85 * brow)
     return out

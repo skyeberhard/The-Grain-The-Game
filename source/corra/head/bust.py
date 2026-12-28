@@ -159,9 +159,6 @@ def main():
                    for q in (Q[3:], np.cross(np.gradient(Q[3:], axis=1), np.gradient(Q[3:], axis=0))))
     along /= np.linalg.norm(along, axis=1, keepdims=True) + 1e-9
     along *= np.sign((along * (fine - [CENTER, 900, -60])).sum(1).mean())
-    inner = np.zeros(Q[3:].shape[:2], np.float32)
-    inner[:-2, :-2] = 1                                              # not past its edges
-    inner = cv2.resize(inner, None, fx=6, fy=8, interpolation=cv2.INTER_NEAREST).ravel() > 0
     # the shirt goes on under it up to a collar's width from her neck
     ed = Q[-1]
     th, rad = np.arctan2(ed[:, 0] - CENTER, -(ed[:, 2] + 60)), np.hypot(ed[:, 0] - CENTER, ed[:, 2] + 60)
@@ -176,13 +173,14 @@ def main():
         k = np.where(near, k, 0)
         P_ = np.stack([X, Y, Z], -1)[full]
         out_ = ((P_ - at[k]) * no[k]).sum(1)
-        keep = ~(near & inner[k] & (out_ > -8)) & ~(near & (d < 8))
+        aside = np.sqrt(np.maximum(d ** 2 - out_ ** 2, 0))           # what lies out past its edges stays
+        keep = ~(near & (aside < 9) & (out_ > -8))
         full[full] = keep
     lab, n = label(full)
     full = lab == 1 + np.bincount(lab.ravel())[1:].argmax()
     full &= ~flesh
     parts = []
-    for q, soft in ((full, 1.), (flesh & (Y > 715) & (Y < 1130) & (np.abs(X) < 190), 1.4)):
+    for q, soft in ((full, 1.7), (flesh & (Y > 715) & (Y < 1130) & (np.abs(X) < 190), 1.4)):
         V, F, _, _ = marching_cubes(gaussian_filter(np.pad(q, 2).astype(np.float32), soft), .5)
         parts += [np.stack([np.interp(V[:, k] - 2, np.arange(len(q)), q) for k, q in enumerate((XS, YS, ZS))], 1), F[:, ::-1]]
     print('shirt', len(parts[1]), 'throat', len(parts[3]))
@@ -192,6 +190,13 @@ def main():
 # ---- paint: each stretch of cloth wears the drawing that looks at it most squarely
 VIEWS = (1, 85, 150, 200)
 FIRST = (.3, 0, .15, 0)                                                # the front drawing before the others: it shows both points of the collar whole
+
+
+def flaps(f):
+    """The drawn collar in one drawing, as the lines along its fold and its edge."""
+    if f == 1:
+        return [[np.array([(392 + way * w, y) for y, w in FRONT[n]], np.int32) for n in ('fold', 'edge')] for way in (1, -1)]
+    return [[np.array({85: SIDE, 200: OTHER, 150: BACK}[f][n], np.int32) for n in ('fold', 'edge')]]
 
 
 def dressed():
@@ -234,11 +239,7 @@ def dressed():
             art = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)
             ok = cv2.erode((art[..., 3] > 250).astype(np.uint8), np.ones((5, 5) if name == 'throat' else (17, 17)))
             if name == 'shirt':                                      # the drawn collar is on the collar; under it plain cloth runs on
-                for way in ((1, -1) if f in (1, 150) else (1,)):
-                    if f == 1:
-                        a_, b_ = (np.array([(392 + way * w, y) for y, w in FRONT[n]], np.int32) for n in ('fold', 'edge'))
-                    else:
-                        a_, b_ = (np.array({85: SIDE, 200: OTHER, 150: BACK}[f][n], np.int32) for n in ('fold', 'edge'))
+                for a_, b_ in flaps(f):
                     m = cv2.fillPoly(np.zeros(ok.shape, np.uint8), [np.r_[a_, b_[::-1]]], 1)
                     ok &= 1 - cv2.dilate(m, np.ones((17, 17), np.uint8))
                     if f in (1, 150):                                # and the dark right under its edge
@@ -258,10 +259,19 @@ def dressed():
                 hair = (np.arange(len(ok))[:, None] < 800) & ((hue[..., 2] < 1.2 * hue[..., 0]) | (hue.mean(-1) < 45)) & (np.abs(np.arange(784) - 392) > 70)
                 ok &= 1 - cv2.dilate(hair.astype(np.uint8), np.ones((7, 7), np.uint8))
             near = distance_transform_edt(ok == 0, return_indices=True, return_distances=False)
-            i, j = np.mgrid[:ok.shape[0], :ok.shape[1]]                # what is hidden is the cloth next to it, turned over
-            i, j = np.clip(2 * near[0] - i, 0, ok.shape[0] - 1), np.clip(2 * near[1] - j, 0, ok.shape[1] - 1)
-            near = near[:, i, j]
+            if name == 'shirt':                                      # what the collar hides is the cloth further down; its folds run that way
+                i, j = np.mgrid[:ok.shape[0], :ok.shape[1]]
+                down = {1: 170, 85: 190, 200: 190, 150: 135}[f]
+                i = np.where((ok == 0) & (i < 960), np.minimum(i + down, 1140), i)
+                j = np.where((ok == 0) & (i >= 960) & (f == 85), j + 150, j)
+                if f == 1:                                           # not over her badge: from her other side
+                    j = np.where((ok == 0) & (j > 392), 784 - j, j)
+                near = near[:, i, np.clip(j, 0, 783)]
             tex = art[near[0], near[1]][..., :3].astype(np.float32)
+            if name == 'shirt':                                      # the collar throws one hard shadow on it
+                for a_, b_ in flaps(f) if f == 1 else []:
+                    m = cv2.fillPoly(np.zeros(ok.shape, np.uint8), [np.r_[a_, b_[::-1]] + [0, 5]], 1)
+                    tex[m > 0] *= .62
             if name == 'throat':                                     # on her skin plain tone, or the turned lines make rings
                 k = ok.astype(np.float32)[..., None]
                 far = cv2.GaussianBlur(art[..., :3] * k, (0, 0), 14) / (cv2.GaussianBlur(k, (0, 0), 14)[..., None] + 1e-4)

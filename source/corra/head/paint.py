@@ -81,7 +81,7 @@ def even(tex, color, where, s=50, least=.7):
 def fur(V):
     L = Laid(far(V, HAIR))
     a, e = L.a, L.e
-    color, see = L.view(1, (1 - .07 * step(-34, -60, e))[..., None])                          # her outline there is drawn a little inside the sculpt's
+    color, see = L.view(1, (1 - .025 * step(-34, -60, e))[..., None])                          # her outline there is drawn a little inside the sculpt's
     have = (see > .2) * 1.
     for way, f in ((1, 85), (-1, 200)):
         tex, s2 = L.view(f, (.975 - .03 * step(-30, -52, e))[..., None])                                    # drawn in a little, so that the page beyond her outline never shows
@@ -245,13 +245,15 @@ def flesh(V):
     neck = front
     for way, f in ((1, 85), (-1, 200)):
         side, _ = L.view(f)
-        t = step(34, 50, a * way)[..., None]
+        soft = cv2.GaussianBlur(front, (0, 0), 5)
+        lock = cv2.GaussianBlur(((soft[..., 2] < 1.25 * soft[..., 0]) | (soft.mean(-1) < 48)).astype(np.float32), (0, 0), 6)
+        t = np.maximum(step(62, 80, a * way), step(.05, .4, lock) * step(34, 42, a * way))[..., None]          # hair hanging beside her neck is not on it
         neck = neck * (1 - t) + side * t
     w, _, fr = HEAD(np.array(720.))
     out_by = np.abs((L.P[..., 0] - 2) / w) ** 2.2 + np.abs((L.P[..., 2] + 45) / (fr + 45)) ** 2.2
-    below = step(1.04, 1.25, out_by) * step(40, 8, L.P[..., 1] - 640) * (L.P[..., 2] > -45)          # the underside of her jaw faces no drawing: one flat shadow
+    below = step(1.04, 1.25, out_by) * step(20, -6, L.P[..., 1] - 640) * (L.P[..., 2] > -45)          # the underside of her jaw faces no drawing: one flat shadow
     neck = neck * (1 - below[..., None]) + got * .66 * below[..., None]
-    inside = (step(676, 700, L.P[..., 1]) * step(46, 56, np.abs(a)))[..., None]          # down inside the collar nothing is drawn
+    inside = (step(676, 700, L.P[..., 1]) * step(82, 92, np.abs(a)))[..., None]          # down inside the collar nothing is drawn
     neck = neck * (1 - inside) + got * .7 * inside
     t = (step(0, 5, e - line - 1.5 - 4 * step(20, 40, np.abs(a))) * step(120, 100, np.abs(a)))[..., None]
     out = out * (1 - t) + neck * t

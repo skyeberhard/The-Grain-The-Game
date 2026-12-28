@@ -109,9 +109,56 @@ def cut(look):
     return dict(name='layer', look=float(look), V=P, F=F.reshape(-1, 3), T=np.c_[px, 0 * px[:, :1]], tex=tex)
 
 
+def cheek(f, whole):
+    """From the side her face wears the side drawing whole: brow, eye, temple and cheek. The head-on drawing can't show those. It gives way to the paint below as she turns to the front: brow, eye, nose and mouth at once (whole), temple and cheek later."""
+    cam, dc, yc = cameras()
+    c = cam[f - 1]
+    parts = [q for q in np.load(FACE / 'parts.npy', allow_pickle=True) if q['name'] != 'locks'] + list(np.load(FACE / 'shirt.npy', allow_pickle=True))
+    R = frame(c)
+    up = 2
+    h, w = 820 * up, WIDE * up
+    depth, own, img = np.full((h, w), -1e9), np.full((h, w), -1), np.zeros((h, w, 3))
+    for i, q in enumerate(parts):
+        uv = project(c, q['V'], dc, yc) * up
+        fill(uv[:, 0], uv[:, 1], (q['V'] @ R.T)[:, 2], q['F'].astype(np.int64), q['V'], h, w, depth, img, own, i)
+    depth, own, img = depth[::up, ::up], own[::up, ::up], img[::up, ::up]
+    name = np.array([q['name'] for q in parts] + [''])[own]
+    a, e, _ = angles(img - MID)
+    a = a * np.sign(np.sin(c[0]))
+    art = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[:820].astype(np.float32)
+    face = np.isin(name, ('skin', 'eye', 'lid', 'mouth', 'hair', 'throat'))
+    # how squarely it is seen: from depth alone
+    gy, gx = np.gradient(cv2.GaussianBlur(np.where(own < 0, depth[own >= 0].min(), depth).astype(np.float32), (0, 0), 2))
+    square = 1 / np.sqrt(1 + gx ** 2 + gy ** 2)
+    neck = step(585, 615, img[..., 1])
+    alpha = face * step(.12, .3, square) * np.maximum(step(78, 58, a), neck * step(125, 100, a)) * step(-46, -34, e) * (step(-10, 3, a) if whole else step(40, 54, a))
+    hue = cv2.GaussianBlur(art[..., :3], (0, 0), 3)
+    cloth = (hue[..., 2] < 1.12 * hue[..., 0]) & (hue.mean(-1) > 34) & (img[..., 1] > 640)
+    alpha = alpha * (1 - cv2.GaussianBlur(cv2.dilate(cloth.astype(np.float32), np.ones((13, 13))), (0, 0), 3))
+    alpha = np.minimum(alpha, step(1.5, 7, distance_transform_edt(own >= 0))) * step(1, 5, distance_transform_edt(art[..., 3] > 250))
+    alpha = alpha * (name != 'ear')
+    alpha = np.minimum(cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 3), face)
+    z = np.where(own >= 0, depth, np.nan)
+    ij = np.mgrid[0:820:4, 0:WIDE:4]
+    gy, gx = ij
+    good = own[gy, gx] >= 0
+    i = np.arange(gy.size).reshape(gy.shape)
+    Z = z[gy, gx]
+    q4 = [np.s_[:-1, :-1], np.s_[:-1, 1:], np.s_[1:, :-1], np.s_[1:, 1:]]
+    zz = np.stack([Z[k] for k in q4])
+    use = np.stack([good[k] for k in q4]).all(0) & (np.nan_to_num(np.ptp(zz, axis=0), nan=99) < 30) & (np.stack([alpha[gy, gx][k] for k in q4]).max(0) > .02)
+    p, q, r, s = (i[k][use] for k in q4)
+    F = np.r_[np.c_[p, r, q], np.c_[q, r, s]]
+    P, px = img[gy, gx].reshape(-1, 3) + R[2] * (3.5 if whole else 3), np.c_[gx.ravel(), gy.ravel()].astype(float)
+    keep, F = np.unique(F, return_inverse=True)
+    tex = np.dstack([art[..., :3], alpha * 255]).clip(0, 255).astype(np.uint8)
+    return dict(name='layer', side=(20., 29.) if whole else (28., 56.), look=float(np.degrees(c[0]) % 360), V=P[keep], F=F.reshape(-1, 3), T=np.c_[px[keep], 0 * px[keep][:, :1]], tex=tex)
+
+
 if __name__ == '__main__':
     cut(0)
     with Pool(4) as pool:
         out = pool.map(cut, range(0, 360, STEP), chunksize=2)
+    out += [cheek(f, w) for f in (85, 200) for w in (False, True)]
     print(len(out), 'pieces,', sum(len(q['F']) for q in out), 'triangles, about', sum(len(q['F']) for q in out) // 24, 'seen at a time')
     np.save(FACE / 'layers.npy', np.array(out, object), allow_pickle=True)
