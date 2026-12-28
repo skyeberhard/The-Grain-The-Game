@@ -24,13 +24,13 @@ node source/smith/look.js OUTDIR /tmp/him plain      # also face, room, clip
 | `try_on.py` | the trial copy of the page |
 
 ## Guesses
-Where the extra holes are; which three fingers are stiff (right first; left little and ring); inside of the arms; throat behind the beard; trousers under the apron; the vest under the bib; burn and split thumbnail drawn as on the first Herrin.
+Where the extra holes are; which three fingers are stiff (right first; left little and ring); inside of the arms; throat behind the beard; skin under the cuffs; trousers under the apron (the drawn cloth from below the hem, carried up); the vest under the bib; burn and split thumbnail drawn as on the first Herrin.
 
 ## Still wrong
-- Throat under the beard is a plain dark patch, and from the side the collar ends abruptly.
-- Collar and the tops of the sleeves are smeared close up.
-- Back of the right forearm is nearly plain when the hammer is up.
-- Hands are the first Herrin's, toned to match: smoother than the new forearms.
+- Shirt collar is broken up beside the beard on his right, and has small bright yellow patches at the back.
+- Skin just under the beard is a little more orange than the chest.
+- Palm side of the raised right hand is smoother than the forearm, so the wrist shows as a change of finish.
+- Torn strips at the sides of the apron look crumbly.
 - No blinking, no expressions.
-- About a third of the hanging apron is open. The book says mostly holes.
+- About a third of the hanging apron is open. The book says mostly holes. Left alone until Skylar has seen it.
 - Never tried on a real phone.

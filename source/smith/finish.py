@@ -23,7 +23,7 @@ import herrin as old                                    # noqa: E402
 import herrin_hands as hh                               # noqa: E402
 from ink import INK, lay, line, noise, shape            # noqa: E402
 
-sys.path[:0] = [str(HERE)]
+sys.path[:0] = [str(HERE), str(HERE.parent / 'rig'), str(FORGE / 'walk')]
 import body3                                            # noqa: E402
 
 AT = json.loads((packed.PACKED / 'herrin-at.json').read_text())
@@ -157,12 +157,59 @@ def shade(skin):
         tone = cv2.GaussianBlur(img, (0, 0), 45) * .95                # nobody drew the inside of his legs: plain cloth with a few folds
         old.plain(skin, (x, y, w, h), tone, gap, 60 + (n[0] == 'R'))
         th = np.arange(w) / w * 360                                # 90 is straight ahead
-        front = np.clip((96 - np.abs(th - 90)) / 14, 0, 1)[None]
-        down = np.clip((252 - np.arange(h) + 7 * noise((1, h), 9, 3)[0]) / 8, 0, 1)[:, None]
-        base = np.ones_like(img) * np.float32([44, 36, 33])
-        a = (front * down)[..., None].astype(np.float32)
-        rough = np.abs(img - cv2.GaussianBlur(img, (0, 0), 6)).max(2, keepdims=True) * .3
-        img[...] = img * (1 - a) + (base * .62 - rough) * a
+        front = np.clip((100 - np.abs(th - 90)) / 10, 0, 1)[None]
+        # cloth: the drawn trouser below the hem, turned round and carried up
+        k, cut = 165, 392
+        sheet = img.copy()
+        for r0 in range(cut - k, -k, -k):
+            a = img[cut + 8:cut + 8 + k][::-1, ::-1] if (cut - r0) // k % 2 else img[cut + 8:cut + 8 + k]
+            lo = max(r0, 0)
+            sheet[lo:r0 + k] = a[lo - r0:]
+        down = np.clip((cut - np.arange(h)) / 10, 0, 1)[:, None]
+        a = (front * down)[..., None]
+        img[...] = img * (1 - a) + sheet * a
+        # the leather's own torn shape, thrown a little lower as a hard-edged shadow
+        P = PLACE[n]
+        P = cv2.resize(np.concatenate([P, P[:, :1]], 1).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+        ax, ay, aw, ah = AT['apron']
+        leather = shape((ah, aw), np.array(EDGE) / 1.6)
+        phi = np.degrees(np.arctan2(P[..., 0], P[..., 2] + 10))
+        u, v = (phi + 104) / 208 * (aw - 1), (P[..., 1] + 24 - 444) / 408 * (ah - 1)
+        dark = cv2.remap(leather, u.astype(np.float32), v.astype(np.float32), cv2.INTER_LINEAR, borderValue=0) * (np.abs(phi) < 103)
+        lay(img, (dark > .5).astype(np.float32), [19, 15, 14], .5)
+
+
+def bare_arms(skin):
+    """Inside of the arm, and what the rolled cuff hides: nobody drew them, and they show when the hammer goes up. The drawn skin,
+    turned round, goes there."""
+    unseen = np.load(FORGE / 'rig/herrin/unseen.npz')
+    for n in ('L arm', 'R arm'):
+        x, y, w, h = AT[n]
+        img = skin[y:y + h, x:x + w]
+        top, start = int(h * .535), int(h * .715)
+        gone = unseen[n].copy()
+        gone[top:start] = True
+        gone[:top] = False
+        k = h - start - 8
+        good = img[start:start + k].copy()
+        seen = ~unseen[n][start:start + k]
+        # best run of columns: the most ink
+        detail = cv2.blur((np.abs(good - cv2.GaussianBlur(good, (0, 0), 3)).max(2) * seen).astype(np.float32).mean(0)[None], (121, 1))[0]
+        c = int(np.argmax(detail[60:w - 60])) + 60
+        strip = good[:, c - 60:c + 60]
+        tile = np.concatenate([strip, strip[:, ::-1]], 1)
+        wide = np.tile(tile, (1, w // 240 + 2, 1))[:, :w]
+        sheet = np.empty_like(img)
+        for r0 in range(start, -k, -k):                               # upwards, every other one upside down
+            a = wide if (start - r0) // k % 2 == 0 else wide[::-1]
+            lo = max(r0, 0)
+            sheet[lo:r0 + k] = a[lo - r0:]
+        sheet[start + k:] = wide[-1]
+        m = cv2.GaussianBlur(cv2.dilate(gone.astype(np.float32), np.ones((7, 7))), (0, 0), 4)
+        m[:top] = 0
+        around = cv2.GaussianBlur(img, (0, 0), 30) / np.maximum(cv2.GaussianBlur(sheet, (0, 0), 30), 1)
+        sheet = sheet * np.clip(around.mean(2, keepdims=True), .72, 1.05)
+        img[...] = img * (1 - m[..., None]) + sheet * m[..., None]
 
 
 def wrists(skin):
@@ -171,6 +218,53 @@ def wrists(skin):
         x, y, w, h = AT[n]
         img = skin[y:y + h, x:x + w]
         img[h - 30:] = img[h - 60:h - 30][::-1]
+
+
+# the backs of his hands as the turning clip draws them from each side: the same spots on the hand's chart and in the clip
+CHART = [(64.5, 60), (48.5, 61), (32.5, 61), (18, 60), (67, 90), (49.5, 95), (32.3, 94), (17, 89), (54, 8), (20, 8), (54, -10), (22, -10), (64, 34), (15, 34)]
+DRAWN = {'L': (90, 0, [(132, 738), (166, 740), (200, 733), (230, 717), (122, 787), (150, 806), (183, 816), (215, 806), (181, 612), (247, 622), (196, 577), (262, 590), (146, 676), (243, 672)]),
+         'R': (270, 500, [(782, 712), (752, 720), (718, 731), (684, 728), (793, 785), (766, 802), (731, 803), (692, 784), (735, 608), (664, 620), (722, 575), (644, 588), (768, 662), (668, 676)])}
+
+
+def drawn_back(side):
+    from scipy.interpolate import RBFInterpolator
+    a, x0, pts = DRAWN[side]
+    j = int(np.argmin(np.abs((body3.T - a + 180) % 360 - 180)))
+    pic = cv2.imread(str(FORGE / f'up8/{int(body3.F[j]):04d}.png'))[..., ::-1].astype(np.float32)
+    to = np.array([(260 + (x - x0) * .52, 500 + (y - 500) * .52) for x, y in pts])
+    yy, xx = np.mgrid[:460, :346]
+    at = np.stack([(xx.ravel() - hh.BACK[0]) / 3, (yy.ravel() - hh.BACK[1]) / 3 - 10], 1)
+    q = RBFInterpolator(np.array(CHART, float), to, kernel='thin_plate_spline', smoothing=2.)(at).reshape(460, 346, 2).astype(np.float32)
+    img = cv2.remap(pic, q[..., 0], q[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    img = img + 1.1 * (img - cv2.GaussianBlur(img, (0, 0), 3.2))          # the clip is soft here
+    skin_ = (img[..., 0] - img[..., 2] > 22) & (img.max(2) > 60)
+    good = cv2.erode(cv2.morphologyEx(skin_.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8)), np.ones((9, 9), np.uint8))
+    y = at.reshape(460, 346, 2)[..., 1]
+    return img.clip(0, 255), cv2.GaussianBlur(good.astype(np.float32), (0, 0), 3) * np.clip((92 - y) / 7, 0, 1)
+
+
+def hatch(img, box, seed, count, ink=(34, 22, 18), much=.55):
+    """Short strokes the way his arms are shaded."""
+    x0, y0, x1, y1 = box
+    rng = np.random.default_rng(seed)
+    m = np.zeros(img.shape[:2], np.float32)
+    for _ in range(count):
+        x, y, k, a = rng.uniform(x0, x1), rng.uniform(y0, y1), rng.uniform(7, 19), rng.normal(1.45, .28)
+        dx, dy = np.cos(a) * k, np.sin(a) * k
+        cv2.polylines(m, [np.int32(np.array([(x, y), (x + dx * .5 + 1.2, y + dy * .5), (x + dx, y + dy)]) * 16)], False, float(rng.uniform(.5, 1)), 1 if rng.random() < .7 else 2, cv2.LINE_AA, 4)
+    lay(img, m.clip(0, 1), ink, much)
+
+
+def scar(img):
+    """The burn across the heel of his right hand [ch09]. On the palm side only and thinning out at both ends, so it no longer reads as a band round his wrist."""
+    s = np.linspace(0, 1, 40)
+    mid = np.stack([8 + 50 * s, 25 - 9 * s + 2.2 * np.sin(s * 5)], 1)
+    wob = noise((2, 40), 3, 77)
+    for grow, color in ((1.7, [92, 42, 32]), (0, [138, 106, 88]), (-1.5, [152, 122, 104])):
+        half = (3.4 + grow) * np.sin(np.pi * np.clip(s * .94 + .03, 0, 1)) ** .6 + .8 * wob
+        half = np.maximum(half, 0)
+        up, dn = mid - np.stack([0 * s, half[0]], 1), mid + np.stack([0 * s, half[1]], 1)
+        lay(img, shape(img.shape[:2], hh.on(hh.PALM, np.concatenate([up, dn[::-1]]))), color, .92)
 
 
 def hands(body, skin):
@@ -183,6 +277,7 @@ def hands(body, skin):
     wide = np.zeros((460, 692 * 2, 3), np.float32)
     wide[:, :692] = sheet[tile[1]:tile[1] + 460, tile[0]:tile[0] + 692]
     hh.TILE = (0, 0, 692, 460)
+    hh.burn_bar = lambda img: None                                    # scar() draws it instead
     hh.skins(wide)
     arm = AT['L arm']
     bare = skin[arm[1] + int(arm[3] * .72):arm[1] + arm[3] - 20, arm[0]:arm[0] + arm[2]].reshape(-1, 3)
@@ -194,6 +289,18 @@ def hands(body, skin):
     wide = wide * gain
     mid = want * .8
     wide = np.clip(mid + (wide - mid) * 1.12, 4, 255)
+    for k, side in enumerate('LR'):
+        half = wide[:, 692 * k:692 * k + 346]
+        drawn, m = drawn_back(side)
+        drawn = drawn * (want / np.percentile(drawn[(m > .9)], 74, 0))
+        half[...] = half * (1 - m[..., None]) + drawn * m[..., None]
+        hatch(half, (20, 300, 240, 400), 3 + k, 60, much=.4)
+        palm = wide[:, 692 * k + 348:692 * k + 684]
+        hatch(palm, (10, 30, 260, 400), 13 + k, 170, much=.42)
+        for x, y, r_ in hh.FINGERS:                                   # shaded side of each finger
+            pts = [((x[i] - r_[i] * .75) * 3, (y[i] + 10) * 3) for i in range(4)]
+            lay(half, cv2.GaussianBlur(line(half.shape[:2], np.add(pts, hh.BACK), 3.), (0, 0), .7), INK, .5)
+    scar(wide[:, 692:])
     skin[tile[1]:tile[1] + 440, tile[0] + 2:tile[0] + 684] = wide[:440, 2:684]
     skin[FREE:FREE + 458, 0:692] = wide[:458, 692:]
     hh.thicken(body, 'L', .12, .10, tile)
@@ -229,8 +336,14 @@ def chart_offset():
     return m(a) - (AT['handback'][0] - 4, AT['handback'][1] - 4) - first
 
 
+def places():
+    import parts
+    return {p['name']: p['P'] for p in parts.build() if 'leg' in p['name']}
+
+
 def main(out):
-    global OFF
+    global OFF, PLACE
+    PLACE = places()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     off = chart_offset()
@@ -242,6 +355,7 @@ def main(out):
     shade(skin)
     apron(skin, alpha)
     bib(body, skin, alpha)
+    bare_arms(skin)
     wrists(skin)
     hands(body, skin)
     forearms(body)
@@ -263,6 +377,6 @@ def main(out):
     print({f.name: f'{f.stat().st_size // 1024} KB' for f in out.glob('herrin*')})
 
 
-TONE, OFF = 1.0, 0
+TONE, OFF, PLACE = 1.0, 0, {}
 if __name__ == '__main__':
     main(sys.argv[1])

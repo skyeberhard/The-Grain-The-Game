@@ -14,9 +14,11 @@ def main(out):
     shutil.copytree(PAGE, out, dirs_exist_ok=True)
     finish.main(out)
     app = (out / 'app.js').read_text()
-    was = 'oil ? o.pane : [0, 0, 1, 10]'
-    assert app.count(was) == 1
-    (out / 'app.js').write_text(app.replace(was, 'o.pane || [0, 0, 1, 10]'))
+    for was, now in (('oil ? o.pane : [0, 0, 1, 10]', 'o.pane || [0, 0, 1, 10]'),
+                     ('clamp((f - .44) / .12, 0, 1)', '(m.pane ? clamp((f - .485) / .03, 0, 1) : clamp((f - .44) / .12, 0, 1))')):        # two drawings at once show as a pale double edge on his hair
+        assert app.count(was) == 1, was
+        app = app.replace(was, now)
+    (out / 'app.js').write_text(app)
     book = json.loads((out / 'forge.json').read_text())
     meta = json.loads((out / 'herrin.json').read_text())
     book['bodies']['herrin'] = meta

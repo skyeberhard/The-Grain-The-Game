@@ -94,6 +94,10 @@ def trunk():
     seat = np.minimum(R, I(y, (450, 170), (600, 170), (650, 116), (690, 60))[:, None])
     R = np.where(low, np.where(np.sin(a)[None] < -.05, np.maximum(seat, oval * .7), np.minimum(R - 8, oval)), R)
     R = ndi.gaussian_filter(R, (1.6, 1.4), mode=('nearest', 'wrap'))
+    # the points of his vest's shoulders, which the smoothing rounded off: out to where the drawn outline has them
+    flat = np.abs(np.cos(a))[None]
+    out = I(y, (188, 40), (193, 82), (198, 96), (206, 104), (300, 104), (330, 60))[:, None] / np.maximum(flat, .3)
+    R = np.where((y[:, None] > 190) & (y[:, None] < 320), np.maximum(R, out * ss(.90, .97, flat)), R)
     top = np.interp(front, [0, 48, 66, 90, 118, 150, 180], [186, 184, 180, 173, 164, 157, 155])
     s = np.linspace(0, 1, rows)[:, None] ** 1.06
     yy_ = top[None] + (688 - top[None]) * s
@@ -103,8 +107,9 @@ def trunk():
     z = np.interp(yy_, y, cz)
     P = np.stack([np.cos(a)[None] * r, yy_, z + np.sin(a)[None] * r], 2)
     lip = P[0] * 1.
-    lip[:, [0, 2]] = (lip[:, [0, 2]] - [0, -16]) * .84 + [0, -16]                    # the collar has an inside
-    lip[:, 1] += 9
+    tuck = ss(40, 62, front)[:, None]                                                # the collar has an inside; at the throat skin carries on up instead
+    lip[:, [0, 2]] = (lip[:, [0, 2]] - [0, -16]) * (1 - .16 * tuck - .03) + [0, -16]
+    lip[:, 1] += (9 * tuck - 4 * (1 - tuck))[:, 0]
     P = np.concatenate([lip[None], P])
     v = P.reshape(-1, 3)
     yv = v[:, 1]
@@ -112,6 +117,23 @@ def trunk():
     st, lf = ss(560, 670, yv) * .55, ss(-44, 44, v[:, 0])
     add('trunk', P, 'trunk', weigh(len(v), neck=nk, chest=(1 - nk) * ch, spine=(1 - nk) * (1 - ch) * (1 - pl), pelvis=(1 - nk) * (1 - ch) * pl * (1 - st),
                                    Lthigh=pl * st * lf, Rthigh=pl * st * (1 - lf)))
+
+
+def neck():
+    """One surface from inside his jaw down behind the collar and the open shirt. It meets the chest at the throat and moves with it."""
+    nu = 160
+    y = np.arange(138, 214, 2.5)
+    a = np.linspace(0, 2 * np.pi, nu, endpoint=False)
+    f = np.degrees(np.arccos(np.clip(np.sin(a), -1, 1)))[None]
+    front = I(y, (138, 24), (160, 33), (186, 41.5), (205, 48), (214, 51))[:, None]
+    sides = I(y, (138, 42), (165, 45), (190, 47), (214, 52))[:, None]
+    back = I(y, (138, 42), (155, 44), (180, 48), (214, 54))[:, None]
+    R = front + (sides - front) * ss(20, 84, f) + (back - sides) * ss(96, 160, f)
+    z = I(y, (138, -10), (170, -15), (190, -16))[:, None]
+    P = np.stack([np.cos(a)[None] * R, np.broadcast_to(y[:, None], R.shape), z + np.sin(a)[None] * R], 2)
+    yv = P.reshape(-1, 3)[:, 1]
+    hd, nk = ss(188, 146, yv), ss(215, 178, yv) * .4
+    add('neck', P, 'neck', weigh(len(yv), head=hd, neck=(1 - hd) * (nk + (1 - nk) * ss(196, 160, yv)), chest=(1 - hd) * (1 - nk) * (1 - ss(196, 160, yv))))
 
 
 def face_field(level):
@@ -293,6 +315,7 @@ def apron():
 def build():
     parts.clear()
     trunk()
+    neck()
     head()
     for s, n in ((1, 'L'), (-1, 'R')):
         arm(s, n)

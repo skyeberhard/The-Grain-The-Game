@@ -15,11 +15,12 @@ import parts as Q
 from draw import cam, raster
 
 FORGE = Path('/home/user/forge')
-SHARP = dict(trunk=1.3, apron=1.42, arm=1.25, sleeve=1.25, leg=1.1, boot=1.0)        # picture pixels to a unit. The sheet is full
+SHARP = dict(trunk=1.3, apron=1.42, arm=1.25, sleeve=1.2, neck=1.25, leg=1.1, boot=1.0)        # picture pixels to a unit. The sheet is full
 spec = importlib.util.spec_from_file_location('old_tex', Path(__file__).parents[1] / 'rig/tex.py')
 old_tex = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(old_tex)                    # for up() and mirror()
 MAIN = {'trunk': {0: .5, 90: .30, 180: .5, 270: .30}, 'apron': {0: 2., 90: .2, 270: .2}}
+MAIN['neck'] = {0: 1.2, 90: .4, 180: .3, 270: .4}
 LIMB = {0: .30, 90: .45, 180: .30, 270: .45}
 W, H = 768, 1152
 
@@ -40,7 +41,49 @@ def frames():
     same = cv2.warpAffine(small, k, (W, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
     print('front picture against the clip: off by', np.abs(same[on].astype(int) - first[on]).mean().round(1), 'tone', first[on].mean(0) / same[on].mean(0))
     out[0].update(rgb=np.clip(big * (first[on].mean(0) / same[on].mean(0)), 0, 255).astype(np.uint8), k=k * 1.5)
+    # the close-up turn, almost four times as sharp: collar, neck, shoulders
+    F = Q.FACE
+    pick = [k for k, f in enumerate(F['F']) if f >= 15]
+    for a in range(0, 360, 15):
+        j = min(pick, key=lambda k: abs((F['T'][k] - a + 180) % 360 - 180))
+        q = cv2.imread(str(FORGE / f"face/fq/{int(F['F'][j]):04d}.png"), -1)
+        out.append(dict(rgb=q[..., :3], al=q[..., 3], T=F['T'][j], A=F['A'][j], a=a, k=np.float32([[1, 0, 0], [0, 1, 0]]), near=True))
+    # shirts: the close-ups are lit yellower from in front, so each one's cream is brought to the full-body picture's
+    def cream(im, rows):
+        c = im[rows].reshape(-1, 3).astype(np.float32)
+        hi = c.max(1)
+        return c[(hi > 105) & (hi < 235) & (c[:, 1] / np.maximum(hi, 1) > .85) & (hi - c.min(1) > 16) & (c[:, 2] >= c[:, 0])]
+    want = np.median(cream(out[0]['rgb'], slice(330, 700)), 0)
+    for v in out[24:]:
+        have = cream(np.where(v['al'][..., None] > 250, v['rgb'], 0), slice(600, 1140))
+        if len(have) > 3000:
+            g = np.clip(want / np.median(have, 0), .7, 1.4)
+            c = v['rgb'].astype(np.float32)
+            hi = c.max(2)
+            a = np.clip((hi - 60) / 40, 0, 1) * np.clip((c[..., 1] / np.maximum(hi, 1) - .78) / .06, 0, 1) * np.clip((c[..., 2] - c[..., 0] - 6) / 10, 0, 1)
+            c = c * (1 + a[..., None] * (g - 1))
+            c *= 1 - a[..., None] * (1 - np.minimum(1, 178 / np.maximum(c.max(2), 1)))[..., None]         # sunlit patches on the collar, held to firelight
+            v['rgb'] = np.clip(c, 0, 255).astype(np.uint8)
     return out
+
+
+def shot(v, X):
+    """Where points land in a view, and how near they are."""
+    if 'near' not in v:
+        return cam(X, v['T'], v['A'])
+    t = np.radians(v['T'])
+    c, s = np.cos(t), np.sin(t)
+    q = (X - np.array(Q.FACE_AT)) * Q.FACE_SCALE
+    d, yc = q[:, 0] * s + q[:, 2] * c, float(Q.FACE['YC'])
+    k = 1 + d / float(Q.FACE['DC'])
+    return np.stack([v['A'] + (q[:, 0] * c - q[:, 2] * s) * k, yc + (q[:, 1] - yc) * k], 1), X[:, 0] * s + X[:, 2] * c
+
+
+def gray_hair(rgb, sigma):
+    rgb = rgb.astype(np.float32)
+    hi, sat = rgb.max(2), rgb.max(2) - rgb.min(2)
+    g = cv2.GaussianBlur(((sat < 21) & (hi > 62) & (hi < 215)).astype(np.float32), (0, 0), sigma)
+    return cv2.dilate((cv2.morphologyEx((g > .42).astype(np.uint8), cv2.MORPH_OPEN, np.ones((int(sigma * 3),) * 2, np.uint8))), np.ones((int(sigma * 2.4),) * 2, np.uint8)).astype(np.float32)
 
 
 def scene(ps):
@@ -70,20 +113,33 @@ def bake(p, i, views, names):
     n = p['name']
     kin = {i} | {k for k, m in enumerate(names) if {n, m} == {'trunk', 'apron'}}
     main = MAIN.get(n, LIMB)
-    score, color = [], []
+    score, color, turn = [], [], []
     for v in views:
-        q, dist = cam(X.reshape(-1, 3), v['T'], v['A'])
+        near = 'near' in v
+        if near and n not in ('trunk', 'neck', 'L arm', 'R arm'):
+            continue
+        q, dist = shot(v, X.reshape(-1, 3))
         q, dist = q.astype(np.float32).reshape(h, w, 2), dist.reshape(h, w)
         look = lambda m, f=1: cv2.remap(m, q[..., 0], q[..., 1], f)
         t = np.radians(v['T'])
         face = N[..., 0] * np.sin(t) + N[..., 2] * np.cos(t)
         who = look(v['who'].astype(np.float32), 0).astype(int)
         see = np.isin(who, list(kin)) & (dist > look(v['z'], 0) - 8) & (look(v['inn']) > .5)
+        inside = (q[..., 0] > 4) & (q[..., 0] < W - 5) & (q[..., 1] > 4) & (q[..., 1] < H - 8)
+        if n == 'neck':                              # the shell his head is drawn on has a neck of its own: go by color there
+            see = np.isin(who, [i, names.index('head'), names.index('trunk')]) & (look(v['inn']) > .5)
+        see &= inside
         k = v['k']
         c = cv2.remap(v['rgb'], k[0, 0] * q[..., 0] + k[0, 1] * q[..., 1] + k[0, 2], k[1, 0] * q[..., 0] + k[1, 1] * q[..., 1] + k[1, 2], cv2.INTER_LINEAR)
         light = c.max(2)
         if n == 'trunk':                             # a neighbor's sleeve is not his vest; his beard is not his chest
-            see &= ~((light > 95) & (np.abs(X[..., 0]) > 80) & (X[..., 1] > 225)) & ((X[..., 1] > 205) | (v['a'] not in (0, 15, 345)) | (np.abs(X[..., 0]) > 44))
+            see &= ~((light > 95) & (np.abs(X[..., 0]) > 80) & (X[..., 1] > 225)) 
+            see &= (look(v['hair']) < .5) | (X[..., 1] > 262) | (np.cos(t) < .2)
+            see &= ~((light > 66) & (np.abs(X[..., 0]) > 64) & (X[..., 1] > 188) & ((np.cos(t) < .5) | near))
+            if near and v['a'] in (0, 15, 345):      # the shell's neck stands in front of his chest here, but the drawing shows skin
+                see |= (who == names.index('head')) & (look(v['hair']) < .5) & (X[..., 1] > 186) & inside & (look(v['inn']) > .5)
+        elif n == 'neck':
+            see &= ((cv2.blur(skinlike(c).astype(np.float32), (5, 5)) > .3) | (light < 45) & (np.cos(t) > .5)) & (look(v['hair']) < .5)
         elif n == 'apron':                           # his drawn hands hang in front of it and are wider than the modelled ones
             see &= (look(v['arms']) < .5) & ((v['a'] == 0) | ~(cv2.blur(skinlike(c).astype(np.float32), (9, 9)) > .3))
             see &= (v['a'] == 0) | (light < 100)     # the rag comes from the front picture only
@@ -96,10 +152,24 @@ def bake(p, i, views, names):
         elif p['cls'] == 'sleeve':
             see &= (cv2.blur(c.max(2), (9, 9)) > 60) & (cv2.blur(c[..., 1].astype(np.float32), (9, 9)) / cv2.blur(np.maximum(c[..., 2], 1).astype(np.float32), (9, 9)) > .83)
         s = np.where(see & (face > .14), face + main.get(v['a'], 0) * (face > .32), 0)
-        if n in ('trunk', 'apron') and v['a'] not in main:
+        if near:                                     # sharpest at collar height, fading into the full-body drawings lower down
+            low = X[..., 1] + 20 * ndi.gaussian_filter(np.random.default_rng(3).standard_normal((h, w)), 11, mode='wrap') * 11 * 1.8        # a wandering edge, not a line across him
+            s = s * (np.interp(X[..., 1], [244, 256], [.35, 0]) if np.cos(t) > .8 else np.interp(low, [236, 250], [3.2, 0])) if n == 'trunk' else s * np.interp(low, [266, 286], [3., 0]) if n != 'neck' else s * 3
+        if n in ('trunk', 'apron', 'neck') and v['a'] not in main:
             s = s * .05                              # in between, chest and hips turn at different speeds from drawing to drawing
+        if near and n != 'neck':                     # the two clips were lit a little differently
+            for s2, c2, a2 in zip(score, color, turn):
+                both = (s > 0) & (s2 > 0) & (X[..., 1] > 196) & (X[..., 1] < 262)
+                if a2 == v['a'] and both.sum() > 300:
+                    for this in ((light < 60) & (c2.max(2) < 60),) if n == 'trunk' else (light > 0,):     # black vest and pale shirt each their own
+                        k2 = both & this
+                        if k2.sum() > 150:
+                            part = np.clip((95 - light) / 35, 0, 1) if n == 'trunk' else np.ones_like(light)
+                            c = np.clip(c * (1 + part[..., None] * (np.clip(c2[k2].mean(0) / c[k2].mean(0), .7, 1.4) - 1)), 0, 255)
+                    break
         score.append(s.astype(np.float32))
         color.append(c)
+        turn.append(v['a'])
     S = np.stack(score)
     md = 'nearest' if op else 'wrap'
     soft = np.stack([ndi.gaussian_filter(s, (8, 8), mode=('nearest', md)) for s in S])
@@ -120,11 +190,14 @@ def bake(p, i, views, names):
     if still.any():                                  # carried-on cloth: calmer than the drawn part, so repeats don't show
         a = cv2.GaussianBlur(still.astype(np.float32), (0, 0), 3)[..., None]
         x = x * (1 - .55 * a) + cv2.bilateralFilter(x.astype(np.float32), 9, 40, 7) * .55 * a
-    if n == 'trunk':                                 # the throat behind his beard: skin, in the beard's shadow
+    if n in ('trunk', 'neck'):                       # the throat behind his beard, which nobody drew: skin in the beard's shadow, hatched
         f = np.degrees(np.arccos(np.clip((X[..., 2] + 16) / np.hypot(X[..., 0], X[..., 2] + 16), -1, 1)))
-        under = three((f < 62) & (X[..., 1] < 238) & (cv2.dilate(hole.astype(np.uint8), np.ones((15, 1), np.uint8)) > 0)).astype(np.float32)
-        a = cv2.GaussianBlur(cv2.dilate(under, np.ones((7, 7))), (0, 0), 2, sigmaY=7)[..., None]
-        x = x * (1 - a) + np.float32([22, 29, 42]) * a
+        lost = cv2.dilate(hole.astype(np.uint8), np.ones((9, 5), np.uint8)) > 0
+        under = three(lost & ((f < 62) & (X[..., 1] < 246) if n == 'trunk' else np.ones_like(lost))).astype(np.float32)
+        a = cv2.GaussianBlur(under, (0, 0), 2.5)[..., None]
+        yy, xx = np.mgrid[:under.shape[0], :under.shape[1]]
+        lines = np.clip(np.sin((xx * .9 + yy * .35) * .62 + 1.7 * np.sin(yy * .09 + xx * .02)) * 3 - 1.6, 0, 1)[..., None]
+        x = x * (1 - a) + (np.float32([21, 28, 41]) * (1 - .25 * lines)) * a
     x = x.astype(np.uint8)
     return (x if op else x[:, w:2 * w]), hole
 
@@ -134,7 +207,7 @@ def heads():
     F = Q.FACE
     T, A, FR = F['T'], F['A'], F['F']
     shell = next(p for p in Q.parts if p['name'] == 'head')
-    rest = [p for p in Q.parts if p['name'] in ('trunk', 'L arm', 'R arm')]
+    rest = [p for p in Q.parts if p['name'] in ('trunk', 'neck', 'L arm', 'R arm')]
     V, FA, ID = scene([shell, *rest])
     V = V.astype(np.float64)
     lens, yc = float(F['DC']) / Q.FACE_SCALE, (float(F['YC']) / Q.FACE_SCALE) + Q.FACE_AT[1]
@@ -166,7 +239,12 @@ def heads():
         keep = np.where(cloth, 0., 1.) * np.where((who < 0) & (row > 178), 0, 1)
         al = pic[..., 3].astype(np.float32) / 255
         rgb = pic[..., :3] / np.maximum(al, .02)[..., None]
-        pale = (rgb.min(2) > 176) & (rgb.max(2) - rgb.min(2) < 16) & (row < 172) & (ndi.distance_transform_edt(al > .5) < 9)      # paper showing between strands of hair
+        lum = rgb.mean(2)
+        calm = cv2.blur(lum * lum, (5, 5)) - cv2.blur(lum, (5, 5)) ** 2 < 14
+        paper = (lum > 168) & (rgb.max(2) - rgb.min(2) < 12) & calm & (al > .5)
+        pale = (cv2.dilate(paper.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & (lum > 150)
+        pale |= (lum > 160) & (ndi.distance_transform_edt(cv2.erode((al > .5).astype(np.uint8) * (1 - pale.astype(np.uint8)), np.ones((2, 2), np.uint8))) < 5)
+        pale &= (rgb.max(2) - rgb.min(2) < 16) & (row < 172)      # paper showing between strands of hair
         al = al * (1 - cv2.GaussianBlur(cv2.dilate(pale.astype(np.float32), np.ones((3, 3))), (0, 0), .7).clip(0, 1))
         sat, hi = rgb.max(2) - rgb.min(2), rgb.max(2)
         # along the collar the drawing decides: beard and hair are gray, shirt, strap and vest are not
@@ -186,23 +264,20 @@ def heads():
         # what the collar hid or the tests above took off his neck: bare neck in shadow, down to where the body's own collar starts
         side_on = abs(s) > .85
         if side_on:                              # in profile the shell's throat reaches past his shirt: only beard belongs out there
-            keep = np.where((row > 201) & (ahead > 14) | (row > 161) & (ahead < -30), 0, keep)      # his beard ends at 198, his hair at 157
-        sound = (keep > .9) & (al > .9) & (cv2.blur(rgb[..., 2] / np.maximum(rgb[..., 0], 1), (5, 5)) > 1.25)
-        bare = mine & (al > .9) & low & (keep < .6) & (~side_on | (ahead < 14))
-        # and a little further, because his neck moves inside the collar
-        bare |= cloth & low & (~side_on | (ahead < 14)) & (cv2.dilate((sound | bare).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))) > 0) & (keep < .6)
-        if bare.any() and sound.any():
-            at = ndi.distance_transform_edt(~sound, return_distances=False, return_indices=True)
-            tone = cv2.GaussianBlur(rgb[at[0], at[1]], (0, 0), 9) * .62
-            a = cv2.GaussianBlur(bare.astype(np.float32), (0, 0), .8)[..., None]
-            rgb = rgb * (1 - a) + tone * a
-            keep = np.maximum(keep, a[..., 0])
-        if c > .3:                                   # his neck runs into the chest without a line across it
-            keep = keep * np.where(gray < .5, np.clip((232 - row) / 16, 0, 1), 1)
+            keep = np.where((row > 198) & (ahead > 14) & (ahead < 38) | (row > 207) & (ahead > 14) | (row > 161) & (ahead < -30), 0, keep)      # his beard ends at 198, his hair at 157
+        # his neck is part of the body: the drawn one fades into it below the ears
+        bare = cv2.GaussianBlur((skinlike(rgb[..., ::1]) | (hi < 40)).astype(np.float32), (0, 0), 2)
+        bare = np.where(gray > .35, 0, np.clip(bare * 1.6, 0, 1))
+        beard = cv2.morphologyEx(((gray > .4) | (hi < 62) & (sat < 15)).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((13, 13), np.uint8))
+        beard = cv2.dilate(cv2.morphologyEx(beard, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8)), np.ones((5, 5), np.uint8)) > 0
+        if side_on:
+            beard |= (ahead > 14) & (row < 198) | (ahead > 38) & (row < 207)
+        stay = np.clip((186 - row) / 12, 0, 1)
+        keep = keep * np.where(beard & (row < 214) & (~side_on | (ahead > 6) | (row < 186)), 1, stay + (1 - stay) * (1 - bare) * (row < 192))
         n_, lab, st, _ = cv2.connectedComponentsWithStats((al * keep > .3).astype(np.uint8))
         big = lab == 1 + int(np.argmax(st[1:, 4]))
         al = al * keep * np.where(low, cv2.dilate(big.astype(np.uint8), np.ones((3, 3), np.uint8)), 1)
-        solid = al > .75
+        solid = cv2.erode((al > .97).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0        # colors at the edge come from inside it, so no paper shows
         lab = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
         out = np.where(solid[..., None], rgb, rgb[lab[0], lab[1]])
         out = np.dstack([out[..., ::-1], al * 255]).clip(0, 255).round().astype(np.uint8)
@@ -223,10 +298,11 @@ if __name__ == '__main__':
         V, FA, ID = scene(ps)
         KEEP = ~np.isin(ID, [i for i, p in enumerate(ps) if p['cls'] == 'prop'])
         for v in views:
-            P, D = cam(V, v['T'], v['A'])
+            P, D = shot(v, V)
             z, t, _ = raster(P, D, FA[KEEP], W, H, False)
             v['z'], v['who'] = z.astype(np.float32), np.where(t >= 0, ID[KEEP][np.maximum(t, 0)], -1)
             v['arms'] = cv2.dilate(np.isin(v['who'], [i for i, n in enumerate(names) if 'hand' in n or 'arm' in n]).astype(np.uint8), np.ones((25, 25), np.uint8)).astype(np.float32)
+            v['hair'] = gray_hair(v['rgb'] if v['rgb'].shape[1] == W else cv2.warpAffine(v['rgb'], v['k'], (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP), 2.2 if 'near' in v else 1.1)
             v['inn'] = cv2.erode((v['al'] > 247).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
         out, unseen = {'head': np.zeros((16, 16, 3), np.uint8)}, {}
         for i, p in enumerate(ps):
