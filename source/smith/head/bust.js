@@ -5,7 +5,7 @@ uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; unif
 void main(){ float hold = fract(m) / .9; int j = bone * 3, k = chest * 3; vec4 v = vec4(p, 1.), a = mix(J[j], J[k], hold), b = mix(J[j + 1], J[k + 1], hold), c = mix(J[j + 2], J[k + 2], hold); vec3 q = vec3(dot(a, v), dot(b, v), dot(c, v)), e = vec3(dot(a.xyz, n.xyz), dot(b.xyz, n.xyz), dot(c.xyz, n.xyz));
   vec2 l = vec2(-dir.y, dir.x); ww = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * e.x + dir * e.z, -e.y); rest = p; uv = t; uw = t2; soft = n.w; made = floor(m + .001); gl_Position = vp * vec4(ww, 1.);
   /* how far round to his side we look at him, whichever way his head is turned */
-  vec3 g = eye - ww, y = vec3(dot(g.xz, l), -g.y, dot(g.xz, dir)); vec2 h = vec2(dot(y, vec3(a.x, b.x, c.x)), dot(y, vec3(a.z, b.z, c.z))); float r = degrees(atan(h.x, h.y)) * (t3.x < .5 ? -1. : 1.); us = vec3(t3.xy, t3.z * smoothstep(46., 60., r)); }`,
+  vec3 g = eye - ww, y = vec3(dot(g.xy, l), -g.z, dot(g.xy, dir)); vec2 h = vec2(dot(y, vec3(a.x, b.x, c.x)), dot(y, vec3(a.z, b.z, c.z))); float r = degrees(atan(h.x, h.y)) * (t3.x < .5 ? 1. : -1.); us = vec3(t3.xy, t3.z * smoothstep(68., 80., r - (t3.x < .5 ? 0. : 12.))); }`,
 `${V}
 in vec2 uv, uw; in vec3 us, nn, rest, ww; in float soft; flat in float made; uniform vec3 eye, amb, fire, fdir; uniform sampler2D tex; uniform float t, dusk, open; ${LIT}
 layout(location=0) out vec4 o; layout(location=1) out vec4 n;

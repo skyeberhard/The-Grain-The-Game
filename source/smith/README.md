@@ -54,11 +54,31 @@ Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`
 
 The turn is one full circle, and the marks have to be followed on from the last drawing to the first. Without that every depth comes out wrong.
 Building hair from many small separate locks looked like feathers; one mass with the drawn relief doesn't.
-Guesses: the three locks over his forehead are placed by eye; the neck is a plain column in one tone. The crown comes from the end of the close-up clip, which looks down on him.
+Guesses: the three locks over his forehead are placed by eye; The crown comes from the end of the close-up clip, which looks down on him.
 
 ### How the sculpted head moves
 `head/rig.py` runs last and writes `face/rig.npy`: for every part, how far each point goes for `jaw`, `blink`, `browUp`, `browDown`, `smile`, `frown`, `wide` and `snarl`.
 - The jaw is one hinge turned 23 degrees, read off Skylar's open-mouth drawing (`reference/Herrin new style open mouth.jpg`): lower lip down about 120, beard tip about 65. The lips open to the traced outline; the teeth and tongue are painted from it. From about half open, the paint round his mouth fades to that drawing's own (`at2`, `ease`).
 - Full `jaw` is the widest shout. Talking sits at .1 to .35.
 - Guessed, because no drawing shows them: how far brows, lids and mouth corners go, the half smile, and the brow tightening in a shout.
-- Not done: head turn, the page, one neck from jaw to chest, trimming triangles.
+- The inside of his mouth is real: two curved rows of teeth laid on the open drawing, gums, tongue, and a dark bag behind his lips. Shut, the lower row and tongue draw back behind his lip.
+
+### Onto his body
+Run these three on a page copy that `try_on.py` made (`make.sh` does it all); each takes the page's folder:
+
+| script | what it does |
+|---|---|
+| `collar.py` | open shirt, vest and straps from the full-body drawing; the sides of his neck and collar from the two side drawings (frames 60 and 151) |
+| `pack.py` | one sheet and one points file (`bust.*`): leaves out triangles nobody can see, lays his skin over the body's own neck so there is one neck surface, adds the side drawings' faces |
+| `wear.py` | puts `bust.js` into the page's `app.js` by exact swaps. It also fits Thomas's trial page (his `app.js` needs `bare` allowed for in `try_on.py`'s swaps) |
+
+- Seen from past about 70 degrees his face wears that side's own drawing (`from_side` in `pack.py`, `us` in `bust.js`). That is how his brow hangs over the eye in profile while the front stays the front drawing. Lips stay the front drawing's.
+- `window.bust`: `turn` turns his head, `look` his eyes, `w` holds each move, `held` stops the page moving his face itself.
+- About 55,000 points and 101,000 triangles, 2.2 MB of points and a 1 MB sheet (328 KB on phones). Reshaping his face took 0.8 ms on the build machine. Never tried on a real phone.
+- `reference/Herrin new style open mouth, turned.jpg` checks the shout from his right.
+
+Guesses: how deep his teeth and tongue sit, how far the jaw slides forward when wide open, how strong each expression is in the page, and where he glances.
+
+Still wrong: his hair lies flatter and with fewer loose curls than drawn, most of all from the front; the vest is smeared at the front of each shoulder; a hard line where the light side of his neck meets the shaded chest; dark patches on his cheeks at three-quarter come from the front drawing's shadow.
+
+To reuse this for someone else, the measured numbers are his own: `EARS`, `CORNER`, `BEARD`, `THROAT`, `ROWS`, `GAPE`, `HEM`, `SIDE` and the crown frame.

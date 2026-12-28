@@ -149,8 +149,8 @@ def onto_neck(V):
     return out
 
 
-SIDE = {1: (40, 225, 270, 345), -1: (450, 225, 270, 345)}               # the part of each side drawing that shows his face: left, top, width, height
-SPARE = {1: (0, 620), -1: (W - 270, 620)}                               # and where it goes on the skin's map: the back of his head, which his hair covers
+SIDE = {1: (40, 165, 270, 400), -1: (450, 165, 270, 400)}               # the part of each side drawing that shows his face: left, top, width, height
+SPARE = {1: (0, 610), -1: (W - 270, 610)}                               # and where it goes on the skin's map: the back of his head, which his hair covers
 
 
 def from_side(V, N):
@@ -161,6 +161,7 @@ def from_side(V, N):
         a = np.degrees(np.arctan2(sx * (V[:, 0] - CENTER), V[:, 2]))
         edge = np.minimum(np.minimum(q[:, 0], w - q[:, 0]), np.minimum(q[:, 1], h - q[:, 1]))
         k = step(2, 10, edge) * step(-.25, .1, N[:, 0] * sx) * step(74, 62, a) * (sx * (V[:, 0] - CENTER) > -14)
+        k *= 1 - step(490, 502, V[:, 1]) * step(80, 66, np.abs(V[:, 0] - CENTER))          # his lips keep the front drawing
         at = np.where((k > much)[:, None], np.clip(q, 1, [w - 1, h - 1]) + SPARE[sx], at)
         much = np.maximum(much, k)
     return at, much
@@ -210,7 +211,13 @@ def main(out):
     ends[:, :curls.shape[1]] = curls
     held = bald.copy()
     for sx, (l, t, w, h) in SIDE.items():
-        bald[SPARE[sx][1]:SPARE[sx][1] + h, SPARE[sx][0]:SPARE[sx][0] + w] = cv2.imread(str(FACE / f'up/{EARS[sx][0]:04d}.png'))[t:t + h, l:l + w]
+        side, solid = (cv2.imread(str(FACE / f'{d}/{EARS[sx][0]:04d}.png'), -1)[t:t + h, l:l + w] for d in ('up', 'fq'))
+        soft = cv2.GaussianBlur(side[..., :3], (0, 0), 1.5).astype(int)
+        flesh_ = (soft[..., 2] - soft[..., 0] > 30) & (soft[..., 2] > 95)
+        bare = (solid[..., 3] < 250) | ((soft.min(-1) > 170) & (np.ptp(soft, axis=-1) < 14))
+        rim_ = [cv2.dilate(bare.astype(np.uint8), np.ones((k, k))) > 0 for k in (13, 27)]
+        near = distance_transform_edt(rim_[0] | (rim_[1] & ~flesh_), return_indices=True, return_distances=False)          # past his outline, and in place of it, the skin beside it: the page inks its own outline
+        bald[SPARE[sx][1]:SPARE[sx][1] + h, SPARE[sx][0]:SPARE[sx][0] + w] = side[near[0], near[1], :3]
     spot['hem'] = np.array([0, 2 * H + SIZE + TALL])
     last = np.zeros((TALL, W + PAD, 3), np.uint8)
     last[:, :WRAP + PAD] = np.pad(neck_paint(Path(out), held, parts[0]['V'] / SCALE + AT), ((0, 0), (0, PAD), (0, 0)), 'wrap')
@@ -269,7 +276,7 @@ def main(out):
                 chart = np.where(on, np.where(np.ptp(na[F], axis=1) > 180, 5, 4), chart)
             if name == 'beard':
                 fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
-                chart = np.where((fn[:, 2] < -.2 * np.linalg.norm(fn, axis=1)) & (body[F][..., 1].mean(1) > 160), 6, chart)
+                chart = np.where((fn[:, 2] < -.2 * np.linalg.norm(fn, axis=1)) & (np.abs(fn[:, 0]) < .3 * np.linalg.norm(fn, axis=1)) & (body[F][..., 1].mean(1) > 160), 6, chart)
         # a point is written once for every picture it is used in
         c = np.repeat(chart[:, None], 3, 1)
         if len(uv) > 1:

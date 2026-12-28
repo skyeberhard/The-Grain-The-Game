@@ -236,6 +236,10 @@ def main():
     gain = np.clip((tone(60) + 6) / (tone(9) + 6), .8, 1.7)
     k = sculpt.step(34, 42, np.abs(a)) * sculpt.step(82, 74, np.abs(a)) * sculpt.step(-38, -28, e) * sculpt.step(22, 12, e)
     fur = np.clip(fur * (1 + (gain - 1) * k)[..., None], 0, 255)
+    # and a black blotch where the front drawing meets the next under the left side of his chin
+    k = sculpt.step(4, 12, a) * sculpt.step(56, 44, a) * sculpt.step(34, 40, e) * sculpt.step(62, 56, e)
+    gain = np.clip((tone(70) + 10) / (tone(10) + 10), 1, 2.2)
+    fur = np.clip(fur * (1 + (gain - 1) * k)[..., None] + (12 * k * (gain - 1))[..., None], 0, 255)
     cv2.imwrite(str(FACE / 'paint.png'), color.astype(np.uint8))
     cv2.imwrite(str(FACE / 'fur.png'), fur.astype(np.uint8))
     cv2.imwrite(str(FACE / 'skin.png'), skin.astype(np.uint8))
