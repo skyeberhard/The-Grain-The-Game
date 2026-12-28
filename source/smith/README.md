@@ -69,7 +69,7 @@ Run these three on a page copy that `try_on.py` made (`make.sh` does it all); ea
 
 | script | what it does |
 |---|---|
-| `collar.py` | open shirt, vest and straps from the full-body drawing; the sides of his neck and collar from the two side drawings (frames 60 and 151) |
+| `collar.py` | open shirt, vest and straps from the full-body drawing; the unseen side of each sleeve from the drawn side of the other; the sides of his neck and collar from the two side drawings (frames 60 and 151) |
 | `lapel.py` | used by `pack.py`: the open shirt collar as cloth standing off his chest |
 | `pack.py` | one sheet and one points file (`bust.*`): leaves out triangles nobody can see, lays his skin over the body's own neck so there is one neck surface, adds the side drawings' faces |
 | `wear.py` | puts `bust.js` into the page's `app.js` by exact swaps. It also fits Thomas's trial page (his `app.js` needs `bare` allowed for in `try_on.py`'s swaps) |
@@ -95,4 +95,9 @@ Last step of `make.sh`: `python3 move.py PAGE`, after `head/wear.py`. It reads T
 
 Page tests pass (walk, lap:herrin, round). Moving him takes 0.9 ms a frame on the build machine; never tried on a real phone.
 Guesses: the pace of the blows, how long he looks, how far the tools droop when he carries them, which fingers.
-Still wrong: the bar on the anvil belongs to the room, so it lies still when he rolls the tongs; no sparks; he takes hammer and tongs with him to Corra.
+- His tools have a joint each. Before he leaves he lets go of the bar, stands the tongs on the stump against the anvil, and lays the hammer "flat on the anvil's face" [ch02]; back again, he takes up the hammer, then the tongs. `put_` in `work.js` holds the timing, `tools()` in `move.py` where they lie. The tongs' place is a guess.
+- The hot bar was part of the room. `tools()` takes its triangles out of the room's list and the page draws them on their own, so it lifts and rolls with the tongs while he looks at it.
+- Sparks: eight to a blow, eleven on the last, flat slivers with an ink edge, gone in about a third of a second. None when the visitor asked for less motion.
+- To give another person tools that come out of the hand, reuse `tools()` and `carry_`.
+
+Still wrong: the bar never cools and never goes back in the fire; the hammer's head turns near white when it lies on its side by the fire.

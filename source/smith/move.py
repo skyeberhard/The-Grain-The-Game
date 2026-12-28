@@ -36,13 +36,49 @@ def grip(m, raw):
     return v.tobytes() + raw[m['verts'] * 24:]
 
 
+def rolled(axis, deg):
+    k = np.array(axis, float); k /= np.linalg.norm(k); a = np.radians(deg); K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
+
+
+def tools(m, raw, book, room):
+    """Hammer and tongs get a joint each, so he can put them down, and the hot bar comes off the room's anvil so it can move with the tongs. Returns the new file.
+
+    Where they lie: the hammer flat on the anvil's face, head on it and handle toward him, "flat on the anvil's face" [ch02]. The tongs stand on the stump, jaws down, against the anvil's near edge: there is no hook in reach (a guess)."""
+    v = np.frombuffer(raw, VERTEX, m['verts']).copy(); idx = np.frombuffer(raw, '<u4', m['idx'], m['verts'] * 24); B = m['bones']; hand = dict(hammer=BONE['Rhand'], tongs=BONE['Lhand']); P = {}
+    for i, (part, b) in enumerate(hand.items()):
+        a, n = m['range'][part]; q = np.unique(idx[a:a + n]); assert (v['b'][q, 0] == b).all(); v['b'][q] = [B + i, 0, 0, 0]; v['w'][q] = [255, 0, 0, 0]; P[part] = v['p'][q, :3] / 16.
+    blobs = [v.tobytes(), idx.tobytes()]; to = sum(map(len, blobs)); count = m['range']['apronv'][1]; loops = {}
+    for k, c in m['clips'].items():
+        J = np.frombuffer(raw, '<f4', c['n'] * B * 12, c['b']).reshape(c['n'], -1, 3, 4); J = np.concatenate([J, *(J[:, b][:, None] for b in hand.values())], 1).astype('<f4'); A = raw[c['a']:c['a'] + c['n'] * count * 6]; A += b'\0' * (-len(A) % 4); c['b'], c['a'] = to, to + J.nbytes; blobs += [J.tobytes(), A]; to += J.nbytes + len(A); loops[k] = J.astype(float)
+    m['bones'] = B + 2
+    # his place at the anvil: x to his left, y down, z ahead, to the room's meters
+    HOME, ppm = np.array([3.48, 4.70]), m['ppm']; body = lambda w: np.array([(HOME[1] - w[1]) * ppm, m['floor'] - w[2] * ppm, (HOME[0] - w[0]) * ppm])
+    work = loops['strike'][0]; lay = {}
+    H = work[hand['hammer']]; p = P['hammer'] @ H[:, :3].T + H[:, 3]; far = p[p[:, 2] > p[:, 2].max() - 40]; near = p[p[:, 2] < p[:, 2].min() + 20]; way = far.mean(0) - near.mean(0); way /= np.linalg.norm(way)
+    flat = np.array([.10, .0, 1.]); flat /= np.linalg.norm(flat); ax = np.cross(way, flat); R = rolled(ax, np.degrees(np.arcsin(np.linalg.norm(ax)))) if np.linalg.norm(ax) > 1e-6 else np.eye(3); R = rolled(flat, 90) @ R
+    q = p @ R.T; head = q[q[:, 2] > q[:, 2].max() - 40]; t = body([2.856, 4.578, .804]) - np.array([(head[:, 0].min() + head[:, 0].max()) / 2, head[:, 1].max(), (head[:, 2].min() + head[:, 2].max()) / 2]); lay['R'] = np.c_[R @ H[:, :3], R @ H[:, 3] + t]
+    T = work[hand['tongs']]; p = P['tongs'] @ T[:, :3].T + T[:, 3]; o = np.argsort(p[:, 2]); end, jaw = p[o[:12]].mean(0), p[o[-12:]].mean(0); way = (jaw - end) / np.linalg.norm(jaw - end)
+    foot, top = body([3.005, 4.455, .478]), body([2.925, 4.475, .804]); want = (foot - top) / np.linalg.norm(foot - top); ax = np.cross(way, want); R = rolled(ax, np.degrees(np.arctan2(np.linalg.norm(ax), way @ want))); lay['L'] = np.c_[R @ T[:, :3], R @ T[:, 3] + foot - R @ jaw]
+    # where each finger joint bends, so an empty hand can open
+    rest, knuckles = loops['rest'][0], {}; full = lambda M: np.r_[M, [[0, 0, 0, 1]]]
+    for s in 'LR':
+        for b, a in ((s + 'fingers', s + 'hand'), (s + 'mids', s + 'fingers'), (s + 'tips', s + 'mids'), (s + 'thumb', s + 'hand'), (s + 'thumbtip', s + 'thumb')):
+            M = np.linalg.inv(full(rest[BONE[a]])) @ full(rest[BONE[b]]); knuckles[b] = [BONE[a], *np.round(np.linalg.lstsq(np.eye(3) - M[:3, :3], M[:3, 3], rcond=1e-3)[0], 2).tolist()]
+    # the bar: out of the room's own list of triangles, into one of its own
+    g = book['groups'][1]; lo, hi = np.array(g['lo']), np.array(g['hi']); rv = np.frombuffer(room, '<u2', book['verts'] * 8).reshape(-1, 8); ri = np.frombuffer(room, '<u4', book['idx'], book['verts'] * 16).copy(); F = ri[g['start']:g['start'] + g['count']].reshape(-1, 3); W = lo + rv[:, :3] / 65535 * (hi - lo); X = W[F]
+    k = ((X > [2.845, 4.663, .8155]) & (X < [2.875, 4.961, .8315])).all((1, 2)); assert 150 < k.sum() < 260, k.sum(); bar = F[k].copy(); keep = np.concatenate([F[~k], np.repeat(F[~k][:1, :1], k.sum() * 3).reshape(-1, 3)]); ri[g['start']:g['start'] + g['count']] = keep.ravel()
+    m['tools'] = dict(bones=dict(R=B, L=B + 1), lay={s: np.round(M, 4).tolist() for s, M in lay.items()}, knuckles=knuckles, bar=bar.ravel().tolist())
+    return b''.join(blobs), room[:book['verts'] * 16] + ri.tobytes() + room[book['verts'] * 16 + ri.nbytes:]
+
+
 STIFF = [('R', 0, .30, .55, .8), ('L', 3, .34, .6, .8), ('L', 2, .16, .4, .6)]          # which hand, which finger (0 is the first), how much of the bend at its root, middle and end is gone
 
 
 def main(out):
     out = Path(out); book = json.loads((out / 'forge.json').read_text()); m = book['bodies']['herrin']; raw = (out / 'herrin.bin').read_bytes()
     loops = [np.frombuffer(raw, '<f4', c['n'] * m['bones'] * 12, c['b']).reshape(c['n'], -1, 3, 4).astype(float) for c in m['clips'].values()]
-    raw = grip(m, raw); (out / 'herrin.bin').write_bytes(raw)
+    raw = grip(m, raw); raw, room = tools(m, raw, book, (out / 'forge.bin').read_bytes()); (out / 'herrin.bin').write_bytes(raw); (out / 'forge.bin').write_bytes(room); book['size']['herrin.bin'] = len(raw)
     # net: his apron has 53 points across, so one string in four; thick: how far from the bone his thighs and shins hold it off; palm: the middle of his free hand; wide: half the width of his walk; boot: how far ahead of and behind the ankle his stiff soles rock, and how much
     m['joints'] = dict(names=list(BONES), at=pivots(loops), net=4, thick=[72, 58], palm=[196, 606, 28], wide=52, boot=[138, 52, .72], work=1)
     (out / 'forge.json').write_text(json.dumps(book, separators=(',', ':')))
@@ -73,12 +109,20 @@ def main(out):
     swap('R3.mul(R3.y(-wind * w * .9), R3.mul(R3.z((list * .15 - roll) * .8 * w), R3.x(nod * w)))', 'R3.mul(R3.y((-wind * .9 - (W ? W.twist * W.on || 0 : 0)) * w), R3.mul(R3.z(((list * .15 - roll) * .8 + (W && W.on ? W.peer[0] * .10 : 0)) * w), R3.x((nod - (W && W.on ? W.bow * .55 * W.on + W.jolt[0] * .55 + W.peer[0] * .10 : 0)) * w)))')
     swap("if (typeof sculpt !== 'undefined' && sculpt.p === p) sculpt.lead = lead;", "if (typeof sculpt !== 'undefined' && sculpt.p === p) sculpt.lead = lead; if (p === bust.p) { bust.lead = lead; S.eyes = (S.eyes || 0) + ((G.ahead || 0) - (S.eyes || 0)) * (1 - Math.exp(-dt * 9)); }")
     swap('const lead = spring(S.lead, clamp(S.w * .42 +', 'const lead = spring(S.lead, clamp(S.w * .42 + (G.ahead || 0) * .45 +')
-    swap("/* loose cloth: the ends of the sleeves", "if (W) hold_(J, W, L);\n  /* loose cloth: the ends of the sleeves")
+    swap("/* loose cloth: the ends of the sleeves", "if (W) hold_(J, W, L, G);\n  /* loose cloth: the ends of the sleeves")
+    swap('coatHang(G, L, dt, X, Z, ch, sh); G.awake = true;', 'if (m.tools) carry_(p, J, L, W, dt, toBody); coatHang(G, L, dt, X, Z, ch, sh); G.awake = true;')
+    # the bar and the sparks
+    swap('for (const p of cast) if (p.body) ', 'if (!scene) hotBar(P, vp); for (const p of cast) if (p.body) ')
+    swap('if (scene === 3) { P = prog.rain;', 'if (!scene) sparks(vp);\n  if (scene === 3) { P = prog.rain;')
+    swap('geo = { vao, empty: gl.createVertexArray() };', 'geo = { vao, vb, empty: gl.createVertexArray() };')
     # his round: the legs are worked out, so the loops only say what his arms do; he speeds up, slows down and swings round instead of starting and stopping dead
     swap("function play(G, k) {", "function play(G, k) { if (lively_(G) && (k === 'walk' || k === 'step')) k = 'rest';")
     swap('s = clamp(d, -rate * dt, rate * dt); p.face =', 'fast = lively_(p.g), s = fast ? (p.g.swing = (p.g.swing || 0) + (clamp(d * 3.6, -rate * .75, rate * .75) - (p.g.swing || 0)) * (1 - Math.exp(-dt * 7))) * dt : clamp(d, -rate * dt, rate * dt); p.face =')
     swap("return Math.abs(d) < .03; };", "return Math.abs(d) < (fast ? .05 : .03); };")
     swap("if (G.do === 'work') { play(G, 'strike'); if (G.left < 0 && !still && top.k === 'strike' && top.t % 1 > .5 && top.t % 1 < .7)", "G.ahead = 0; if (G.do === 'work') { if (lively_(G) && !scene) spin(...G.homeFace, 2.2); play(G, 'strike'); if (G.left < 0 && !still && top.k === 'strike' && (lively_(G) ? G.life && G.life.work && G.life.work.see > .9 : top.t % 1 > .5 && top.t % 1 < .7))")
+    swap("{ G.do = 'pause'; G.left = 1.4; } }", "{ if (lively_(G) && !scene) { G.do = 'lay'; G.left = WORK_.lay; } else { G.do = 'pause'; G.left = 1.4; } } }\n  else if (G.do === 'lay') { play(G, 'strike'); if (G.left < 0) { G.do = 'pause'; G.left = .15; } }\n  else if (G.do === 'take') { spin(...G.homeFace, 2.2); play(G, 'strike'); if (G.left < 0) { G.do = 'work'; G.left = 9; if (G.life && G.life.work) G.life.work.t = 0; } }")
+    swap("{ G.do = 'work'; G.left = 9; } else play(G, 'step');", "{ G.do = lively_(G) ? 'take' : 'work'; G.left = lively_(G) ? WORK_.take : 9; } else play(G, 'step');")
+    swap('const FEEL = { work: 0,', 'const FEEL = { work: 0, lay: 2, take: 2,')
     swap("const wk = G.mix.find((m) => m.k === 'walk'); if (wk && go)", "if (lively_(G)) { const left = w > 0 ? FAR - G.path : G.path, far = along(clamp(G.path + w * .55, 0, FAR)); G.ahead = left < .5 ? 0 : clamp(near(Math.atan2(p.face[1], p.face[0]), Math.atan2(far[1] - p.at[1], far[0] - p.at[0])), -.8, .8); const want = go ? Math.min(WORK_.pace * (1 - .35 * Math.min(1, off)), Math.sqrt(1.5 * left) + .05) : 0; G.going = (G.going || 0) + clamp(want - (G.going || 0), -1.6 * dt, 1.1 * dt); if (go || G.going > .02) { G.path = clamp(G.path + w * dt * G.going, 0, FAR); const z = along(G.path); p.at[0] = z[0]; p.at[1] = z[1]; } } const wk = G.mix.find((m) => m.k === 'walk'); if (wk && go)")
     swap('last.w = Math.min(1, last.w + dt / .32);', 'last.w = Math.min(1, last.w + dt / (lively_(G) ? .8 : .32));')
     swap("G.moving = false; G.do = w > 0 ? 'greet' : 'settle'; G.left = 4.5;", "G.moving = false; G.going = 0; G.do = w > 0 ? 'greet' : 'settle'; G.left = 4.5;")

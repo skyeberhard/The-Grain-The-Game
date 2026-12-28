@@ -47,6 +47,22 @@ def pick(img, p):
     return got.reshape(n * 1000, *got.shape[2:])[:len(p)]
 
 
+# each sleeve on the sheet: x, y, width, height, and the columns where the drawing shows it, in chart pixels from x
+SLEEVES = dict(R=(5, 1397, 430, 246, 136, 303), L=(1283, 768, 447, 246, 322, 447 + 74))
+
+
+def sleeves(skin):
+    """The far side of each upper arm is in no drawing. It was filled line by line, which tore the strokes into gray blotches that showed when he raised the arm. Each now wears the drawn cloth of the other arm there: both run from light to dark, so the shading carries on round."""
+    seen, fade = {}, 12
+    for s, (x, y, w, h, a, b) in SLEEVES.items(): seen[s] = skin[y:y + h, x:x + w][:, np.arange(a, b) % w].copy()
+    for s, (x, y, w, h, a, b) in SLEEVES.items():
+        was = skin[y:y + h, x:x + w].copy(); gap = w - (b - a); d = np.arange(-fade, gap + fade); new = cv2.resize(seen['L' if s == 'R' else 'R'], (len(d), h), interpolation=cv2.INTER_CUBIC)
+        k = np.clip(np.minimum(d + fade, gap + fade - 1 - d) / (2. * fade), 0, 1)
+        at = (b + d) % w; edge = was[:, np.where(d < gap / 2, np.minimum(b + d, b - 1), np.maximum(a + w + d - gap, a + w)) % w]
+        k = k[None, :, None]; was[:, at] = edge * (1 - k) + new * k; skin[y:y + h, x:x + w] = was
+        for i in range(1, 4): skin[y:y + h, x - i] = was[:, w - i]; skin[y:y + h, x + w - 1 + i] = was[:, i - 1]
+
+
 def main(page):
     page = Path(page)
     m = json.loads((page / 'herrin.json').read_text())
@@ -145,6 +161,7 @@ def main(page):
     b = a + 2
     k = step(b - 2, b + 2, across) * step(200, 210, X[:, 1]) * step(300, 288, X[:, 1]) * step(-.1, .1, X[:, 5])
     skin[y, x] = skin[y, x] * (1 - k[:, None]) + cloth * k[:, None]
+    sleeves(skin)
     sheet[..., :3] = np.clip(skin, 0, 255)
     np.savez(FACE / 'collar.npz', M=M, tone=tone)
     Image.fromarray(sheet).save(page / m['skin'], quality=92, method=4, exact=True)
