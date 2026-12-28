@@ -55,3 +55,10 @@ Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`
 The turn is one full circle, and the marks have to be followed on from the last drawing to the first. Without that every depth comes out wrong.
 Building hair from many small separate locks looked like feathers; one mass with the drawn relief doesn't.
 Guesses: the three locks over his forehead are placed by eye; the neck is a plain column in one tone. The crown comes from the end of the close-up clip, which looks down on him.
+
+### How the sculpted head moves
+`head/rig.py` runs last and writes `face/rig.npy`: for every part, how far each point goes for `jaw`, `blink`, `browUp`, `browDown`, `smile`, `frown`, `wide` and `snarl`.
+- The jaw is one hinge turned 23 degrees, read off Skylar's open-mouth drawing (`reference/Herrin new style open mouth.jpg`): lower lip down about 120, beard tip about 65. The lips open to the traced outline; the teeth and tongue are painted from it. From about half open, the paint round his mouth fades to that drawing's own (`at2`, `ease`).
+- Full `jaw` is the widest shout. Talking sits at .1 to .35.
+- Guessed, because no drawing shows them: how far brows, lids and mouth corners go, the half smile, and the brow tightening in a shout.
+- Not done: head turn, the page, one neck from jaw to chest, trimming triangles.
