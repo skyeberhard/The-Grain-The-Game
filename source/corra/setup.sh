@@ -1,0 +1,9 @@
+#!/bin/sh
+# setup.sh MODELS: from the drawings in reference/ to measured cameras and depths, in /home/user/forge/corra. Once per machine, about four minutes. Then head/run.sh.
+# Needs ffmpeg, libegl1, and python3 with numpy scipy opencv-python-headless numba mediapipe. MODELS holds face_landmarker.task and canonical_face_model.obj (Google's, Apache 2.0).
+set -e
+S=$(cd "$(dirname "$0")" && pwd); F=/home/user/forge/corra
+mkdir -p $F/up $F/fq
+ffmpeg -y -loglevel error -i "$S/../../reference/Corra new style head circle.mp4" -map 0:0 $F/up/%04d.png
+cd $S/head
+python3 cut.py; python3 marks.py "$1"; python3 solid.py; python3 depth.py

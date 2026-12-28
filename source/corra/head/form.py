@@ -1,0 +1,75 @@
+"""form.py: Corra's measurements, read off the drawings, and the plain volumes they give. Units are the close-up clip's pixels: x to the viewer's right, y down, z toward the viewer."""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+import depth
+import shell                                                         # noqa: F401  sets the middle of her head for the borrowed scripts
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'smith/head'))
+FACE, MID, NA, NE, rays, angles = shell.FACE, shell.MID, shell.NA, shell.NE, shell.rays, shell.angles
+CENTER = 3.
+step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+unit = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
+
+# her outline in the two side drawings, 85 and 200. Moved into line they agree to about 3; the left one is drawn 12 higher
+LEFT = np.array([(187, 215), (177, 240), (170, 265), (164, 290), (160, 315), (160, 330), (163, 348), (166, 362), (166, 375), (160, 392), (148, 408), (135, 425), (122, 440), (117, 453), (118, 463), (126, 473), (138, 479), (146, 482), (152, 490), (152, 502), (146, 510), (145, 518), (152, 526), (163, 531), (155, 538), (154, 547), (158, 557), (168, 567), (172, 576), (169, 588), (167, 600), (169, 612), (178, 624), (190, 631)], float)
+RIGHT = np.array([(657, 350), (654, 372), (655, 388), (662, 405), (674, 425), (690, 443), (702, 457), (706, 467), (700, 481), (685, 491), (672, 498), (669, 508), (672, 518), (677, 527), (672, 538), (656, 545), (666, 553), (668, 563), (664, 572), (652, 580), (649, 590), (652, 605), (652, 620), (645, 635), (632, 643)], float)
+
+
+def cameras():
+    """The solved cameras, with the side views moved so that her ear and nose lie equally deep from both sides (they came out 27 apart)."""
+    c = np.load(FACE / 'cameras.npz')
+    cam = c['cam'].copy()
+    f = np.arange(1, len(cam) + 1)
+    cam[:, 2] += 13 * np.abs(np.sin(cam[:, 0]))
+    cam[:, 3] += np.interp(f, [40, 85, 125], [0, -8, 0])
+    return cam, float(c['dc']), float(c['yc'])
+
+
+def ridge():
+    """Forehead to chin down the middle of her face: height, depth."""
+    cam, dc, yc = cameras()
+    y = np.arange(215, 641.)
+    a, b = cam[84], cam[199]
+    zl, yl = (a[2] - LEFT[:, 0]) / a[4], LEFT[:, 1] + np.interp(LEFT[:, 1], [330, 368, 453, 633], [10, 10, 14, 12])
+    zr, yr = (RIGHT[:, 0] - b[2]) / b[4], RIGHT[:, 1]
+    l, r = np.interp(y, yl, zl), np.interp(y, yr, zr)
+    k = step(345, 365, y) * .5
+    return y, l * (1 - k) + r * k
+
+
+def table(rows):
+    r = np.array(rows, float).T
+    return lambda y: [np.interp(y, r[0], q) for q in r[1:]]
+
+
+# height, half width, back, front of her hair as one mass, without the bun; and of the bare head under it
+HAIR = table([(40, 4, -40, 0), (44, 40, -76, 34), (52, 70, -106, 66), (65, 106, -138, 100), (90, 146, -172, 142), (115, 174, -196, 168), (140, 194, -212, 188), (165, 210, -230, 208), (190, 222, -248, 226), (215, 234, -260, 238), (240, 243, -270, 246), (265, 251, -278, 252), (290, 256, -280, 256),
+              (315, 259, -278, 258), (340, 257, -270, 256), (365, 251, -258, 250), (400, 238, -240, 240), (450, 214, -212, 220), (500, 186, -188, 200), (540, 160, -170, 180), (575, 136, -156, 160), (620, 120, -146, 140)])
+HEAD = table([(66, 4, -36, 4), (72, 50, -84, 44), (84, 82, -114, 82), (100, 112, -142, 112), (140, 150, -180, 150), (180, 178, -212, 190), (220, 194, -232, 214), (260, 202, -244, 226), (300, 203, -246, 230), (340, 196, -238, 230), (380, 184, -222, 225), (430, 173, -198, 215), (480, 164, -172, 205), (530, 148, -150, 190), (570, 126, -140, 186), (600, 114, -136, 184), (618, 108, -134, 172), (630, 104, -134, 138), (642, 101, -134, 104), (656, 100, -136, 82), (700, 103, -146, 56), (760, 116, -160, 34), (800, 130, -172, 22)])
+BUN = dict(mid=np.array([0., 448., -240.]), size=np.array([92., 100., 88.]))
+
+
+def fits(P, form, power=2.2, mid=-30.):
+    y = P[..., 1]
+    w, b, f = form(y)
+    z = P[..., 2]
+    c = np.minimum(mid, f - 1)
+    deep = np.where(z < c, c - b, f - c)
+    lo = 40 if form is HAIR else 66
+    return (np.abs((P[..., 0] - 2) / np.maximum(w, 1)) ** power + np.abs((z - c) / np.maximum(deep, 1)) ** power < 1) & (y > lo)
+
+
+def reach(U, form, power=2.2, far=460):
+    """How far out a volume goes in each direction from the middle of her head."""
+    q = np.arange(20, far, 2.)
+    U = U.reshape(-1, 3)
+    out = np.zeros(len(U))
+    for i in range(0, len(U), 20000):
+        ins = fits(MID + U[i:i + 20000, None] * q[:, None], form, power)
+        gone = ~ins
+        first = np.where(gone.any(1), gone.argmax(1), len(q) - 1)
+        out[i:i + 20000] = q[first]
+    return out
