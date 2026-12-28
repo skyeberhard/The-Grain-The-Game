@@ -93,9 +93,21 @@ def render(parts, cam, dc, yc, size=(780, 784), paint=False, up=2):
     if LAYERS is None:
         LAYERS = list(np.load(p, allow_pickle=True)) if p.exists() else []
     off = lambda q: abs((np.degrees(cam[0]) - q['look'] + 180) % 360 - 180)
-    sides = [dict(q, show=float(np.clip((q['side'][1] - off(q)) / np.ptp(q['side']), 0, 1))) for q in LAYERS if q.get('side') and off(q) < q['side'][1]]
-    hair = [q for q in LAYERS if not q.get('side')]
-    for q in (sides if paint else []) + shut + sorted(hair, key=off)[:1]:          # one at a time: two at once look like double hair
+    # she wears the drawing nearest to where she is seen from, and changes to the next one within a few degrees
+    def two(have, width):
+        a, b = sorted(have, key=off)[:2]
+        t = float(np.clip(.5 + (off(b) - off(a)) / width, 0, 1))
+        return a, b, t
+    coats = [q for q in LAYERS if q.get('side')]
+    sides = []
+    if coats and paint:                                              # head on (and mirrored from there), and from behind, the paint itself
+        a, b, t = two(coats + [dict(look=k) for k in (0., 14., 142., 218., 326., 346.)], 2)
+        if 'V' in b and t < 1:
+            sides.append(dict(b, show=1. if 'V' in a else 1 - t))
+        if 'V' in a:
+            sides.append(dict(a, show=t))
+    a, b, t = two([q for q in LAYERS if not q.get('side')], 2)
+    for q in sides + shut + ([dict(b, show=1 - t)] if t < 1 else []) + [dict(a, show=t)]:
         uv = project(cam, q['V'], dc, yc) * up
         d, o, im = depth.copy(), np.full((h, w), -1), np.zeros((h, w, 3))
         fill(uv[:, 0], uv[:, 1], (q['V'] @ turn.T)[:, 2], q['F'].astype(np.int64), q['T'], h, w, d, im, o, 0)

@@ -44,7 +44,7 @@ def moves(P, Q):
         D['blink'][:, 1] += upper * gap * .92 - lower * gap * .1
         D['blink'][:, 2] += upper * wide * ((zl - zu) * .86 + 9 * np.sin(np.pi * t) * (gap > 0)) + lower * wide * 4 * np.sin(np.pi * t)
         lids = np.maximum(lids, np.where(wide, step(CREASE, LASH, np.abs(y - np.clip(y, yu, yl))), 0))
-        D['smile'][:, 1] -= .13 * lower * gap
+        D['smile'][:, 1] -= .2 * lower * gap
         D['browDown'][:, 1] += .13 * upper * gap
         D['browUp'][:, 1] -= .06 * upper * gap
     for ids in BROWS:
@@ -57,8 +57,8 @@ def moves(P, Q):
         D['browDown'] += w[:, None] * [0, 5, 1] + (w * inner)[:, None] * [-sx * 6, 5, 2]
     for c, cheek in ((61, 202), (291, 422)):
         sx = np.sign(Q[c, 0] - CENTER)
-        a, b = near(Q[c], 27, 24), near(Q[c] + [sx * 24, -48, 0], 40, 36)
-        D['smile'] += a[:, None] * [sx * 6, -7, -3] + b[:, None] * [sx * 1, -5, 3]
+        a, b = near(Q[c], 22, 24), near(Q[c] + [sx * 24, -48, 0], 40, 36)
+        D['smile'] += a[:, None] * [sx * 7, -10, -2] + b[:, None] * [sx * 1, -5, 3]
     return D
 
 
@@ -78,7 +78,12 @@ def painted_lids(parts, R):
     i, j = np.mgrid[:art.shape[0], :art.shape[1]].astype(float)
     c = project(cam[SHUT - 1], mids[main][None], dc, yc)[0]
     d = np.hypot((j - c[0] - 12) / (.86 * wide[main]), (i - c[1]) / 32)
-    tex = np.dstack([art[..., :3], 255 * step(1, .74, d)]).astype(np.uint8)
+    # the drawing has a soft shine on her lid; flat skin instead, the ink stays
+    flat = art[..., :3].astype(np.float32)
+    lit = flat.mean(-1, keepdims=True)
+    tone = np.median(flat[(d < .6) & (lit[..., 0] > 70)], 0)
+    flat = np.where(lit > .8 * tone.mean(), tone * .97, flat)
+    tex = np.dstack([flat, 255 * step(1, .74, d)]).astype(np.uint8)
     out = []
     for k, m in enumerate(mids):
         P = V if k == main else (V - m) * [-wide[main] / wide[k], 1, 1] + mids[main]

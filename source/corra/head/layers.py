@@ -14,7 +14,8 @@ from look import fill, frame
 from sculpt import face_points
 from sculpt import line_at
 
-STEP, CELL, TALL, WIDE = 10, 10, 940, 784
+CELL, TALL, WIDE = 10, 940, 784
+LOOKS = [0, 9, 17, 25, 34, 43, 51, 59, 68, 77, 86, 96, 106, 118, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 241, 252, 262, 272, 281, 291, 301, 311, 321, 331, 341, 351]          # degrees round her
 SOLID = ('hair', 'bun', 'locks')
 
 
@@ -73,6 +74,16 @@ def cut(look):
     inside = distance_transform_edt(mass)
     alpha = np.where(mass, dark * art[..., 3] / 255 * step(16, 4, inside), alpha)
     alpha = np.where(on_skin & (name == 'skin'), alpha * (1 - under), alpha)
+    # the last of her face and its ink outline, where the drawing goes a little past the sculpt; and the same at her collar, or a pale line shows
+    coat = turned > .42 and not flip
+    outline = bare & (by(skin) | (by(name) == 'mouth')) & (np.abs(by(a)) < 80) & (away < 16) & (art[..., 3] > 200) & (skinny | (away < 9)) & coat
+    lip = lambda q: q | (own >= 0) & (cv2.dilate(q.astype(np.uint8), np.ones((5, 5))) > 0)          # lapped over the edge
+    outline = lip(outline)
+    alpha = np.where(outline, art[..., 3] / 255, alpha)
+    seam = bare & (cv2.dilate(cloth, np.ones((9, 9))) > 0) & (distance_transform_edt(name != 'shirt') < 22) & (art[..., 3] > 200) & ~ahead
+    seam = lip(seam)
+    alpha = np.where(seam, art[..., 3] / 255, alpha)
+    gone &= ~seam
     alpha[gone] = 0
     alpha *= np.clip((TALL - 4 - np.arange(TALL)[:, None]) / 30, 0, 1)
     # only what hangs together with her hair; short marks on the skin are drawing, not hair
@@ -104,13 +115,13 @@ def cut(look):
     P, px = P[keep], px[keep]
     if flip:
         P[:, 0] = 2 * CENTER - P[:, 0]
-    paint = np.where((alpha > .03)[..., None], np.minimum(rgb, 105), 0)
+    paint = np.where((alpha > .03)[..., None], np.where(outline[..., None], rgb, np.minimum(rgb, 105)), 0)
     tex = np.dstack([paint, alpha * 255]).astype(np.uint8)
     return dict(name='layer', look=float(look), V=P, F=F.reshape(-1, 3), T=np.c_[px, 0 * px[:, :1]], tex=tex)
 
 
-def cheek(f, whole):
-    """From the side her face wears the side drawing whole: brow, eye, temple and cheek. The head-on drawing can't show those. It gives way to the paint below as she turns to the front: brow, eye, nose and mouth at once (whole), temple and cheek later."""
+def cheek(f):
+    """Turned away from the front her face wears the drawing nearest to that direction, whole. The head-on drawing can't show brow, eye and jaw from there."""
     cam, dc, yc = cameras()
     c = cam[f - 1]
     parts = [q for q in np.load(FACE / 'parts.npy', allow_pickle=True) if q['name'] != 'locks'] + list(np.load(FACE / 'shirt.npy', allow_pickle=True))
@@ -131,11 +142,14 @@ def cheek(f, whole):
     gy, gx = np.gradient(cv2.GaussianBlur(np.where(own < 0, depth[own >= 0].min(), depth).astype(np.float32), (0, 0), 2))
     square = 1 / np.sqrt(1 + gx ** 2 + gy ** 2)
     neck = step(585, 615, img[..., 1])
-    alpha = face * step(.12, .3, square) * np.maximum(step(78, 58, a), neck * step(125, 100, a)) * step(-46, -34, e) * (step(-10, 3, a) if whole else step(40, 54, a))
+    alpha = face * step(.02, .1, square) * np.maximum(step(78, 58, a), neck * step(125, 100, a)) * step(-46, -34, e) * step(-70, -50, a)
     hue = cv2.GaussianBlur(art[..., :3], (0, 0), 3)
     cloth = (hue[..., 2] < 1.12 * hue[..., 0]) & (hue.mean(-1) > 34) & (img[..., 1] > 640)
     alpha = alpha * (1 - cv2.GaussianBlur(cv2.dilate(cloth.astype(np.float32), np.ones((13, 13))), (0, 0), 3))
-    alpha = np.minimum(alpha, step(1.5, 7, distance_transform_edt(own >= 0))) * step(1, 5, distance_transform_edt(art[..., 3] > 250))
+    ok = distance_transform_edt(art[..., 3] > 250)                   # where the sculpt goes past her drawn outline, the skin just inside it goes on
+    ni, nj = distance_transform_edt(ok < 6, return_indices=True, return_distances=False)
+    art[..., :3] = np.where((ok < 3)[..., None], art[ni, nj][..., :3], art[..., :3])
+    alpha = alpha * step(26, 14, distance_transform_edt(ok == 0))
     alpha = alpha * (name != 'ear')
     alpha = np.minimum(cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 3), face)
     z = np.where(own >= 0, depth, np.nan)
@@ -146,19 +160,21 @@ def cheek(f, whole):
     Z = z[gy, gx]
     q4 = [np.s_[:-1, :-1], np.s_[:-1, 1:], np.s_[1:, :-1], np.s_[1:, 1:]]
     zz = np.stack([Z[k] for k in q4])
-    use = np.stack([good[k] for k in q4]).all(0) & (np.nan_to_num(np.ptp(zz, axis=0), nan=99) < 30) & (np.stack([alpha[gy, gx][k] for k in q4]).max(0) > .02)
+    use = np.stack([good[k] for k in q4]).all(0) & (np.nan_to_num(np.ptp(zz, axis=0), nan=999) < 70) & (np.stack([alpha[gy, gx][k] for k in q4]).max(0) > .02)
     p, q, r, s = (i[k][use] for k in q4)
     F = np.r_[np.c_[p, r, q], np.c_[q, r, s]]
-    P, px = img[gy, gx].reshape(-1, 3) + R[2] * (3.5 if whole else 3), np.c_[gx.ravel(), gy.ravel()].astype(float)
+    P, px = img[gy, gx].reshape(-1, 3) + R[2] * 3.5, np.c_[gx.ravel(), gy.ravel()].astype(float)
     keep, F = np.unique(F, return_inverse=True)
     tex = np.dstack([art[..., :3], alpha * 255]).clip(0, 255).astype(np.uint8)
-    return dict(name='layer', side=(20., 29.) if whole else (28., 56.), look=float(np.degrees(c[0]) % 360), V=P[keep], F=F.reshape(-1, 3), T=np.c_[px[keep], 0 * px[keep][:, :1]], tex=tex)
+    return dict(name='layer', side=True, look=float(np.degrees(c[0]) % 360), V=P[keep], F=F.reshape(-1, 3), T=np.c_[px[keep], 0 * px[keep][:, :1]], tex=tex)
 
 
 if __name__ == '__main__':
     cut(0)
     with Pool(4) as pool:
-        out = pool.map(cut, range(0, 360, STEP), chunksize=2)
-    out += [cheek(f, w) for f in (85, 200) for w in (False, True)]
+        out = pool.map(cut, LOOKS, chunksize=2)
+    turn = np.degrees(cameras()[0][:231, 0])
+    with Pool(4) as pool:
+        out += pool.map(cheek, [int(np.argmin(np.abs(turn - t))) + 1 for t in (29, 34, 39, 45, 51, 57, 66, 75, 85, 95, 106, 118, 130, 230, 241, 252, 262, 272, 281, 288, 295, 303, 311)])
     print(len(out), 'pieces,', sum(len(q['F']) for q in out), 'triangles, about', sum(len(q['F']) for q in out) // 24, 'seen at a time')
     np.save(FACE / 'layers.npy', np.array(out, object), allow_pickle=True)
