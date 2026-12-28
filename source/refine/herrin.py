@@ -5,6 +5,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 import collars
+import stance
 from body import BONE
 from herrin_hands import hands
 from ink import INK, lay, line, noise, shape
@@ -203,6 +204,23 @@ def smears(skin):
     lay(side, fleck.astype(np.float32), [58, 45, 38])
 
 
+def bare(body, skin):
+    """What the peeling left on his bare forearms: a ghost of the cuff's edge near the elbow, a gray hole in it, and pale streaks that
+    made a white ring at the wrist when the hammer went up."""
+    for n in ('L arm', 'R arm'):
+        v = body.verts(n)
+        lo, hi = body.uv[v].min(0).astype(int), body.uv[v].max(0).astype(int) + 1
+        top = lo[1] + 356                                               # first row below the cuff
+        img = skin[top:hi[1], lo[0]:hi[0]].clip(0, 255).astype(np.uint8)
+        rows = np.arange(len(img))[:, None]
+        soft = cv2.medianBlur(img, 41).astype(int)
+        f = img.astype(int)
+        ghost = (rows < 56) & ((f.max(2) < 72) | (f[..., 0] - f[..., 2] < 26))
+        pale = (f.sum(2) - soft.sum(2) > 60) & (f[..., 0] - f[..., 2] < 75)
+        mask = cv2.dilate(ghost.astype(np.uint8), np.ones((13, 13), np.uint8)) | cv2.dilate(pale.astype(np.uint8), np.ones((5, 5), np.uint8))
+        skin[top:hi[1], lo[0]:hi[0]] = cv2.inpaint(img, mask, 6, cv2.INPAINT_TELEA)
+
+
 def forearm(body):
     """Thickens the right forearm round its own bone; nothing at the elbow bend moves out from under the cuff."""
     bone = (WRIST - ELBOW) / np.linalg.norm(WRIST - ELBOW)
@@ -210,9 +228,9 @@ def forearm(body):
     for name in ('R arm', 'R cuff'):
         k = body.verts(name)
         t = (body.pos[k] - ELBOW) @ bone / length
-        grow = np.interp(t, [-.75, -.35, 0, .18, .5, .75, 1.0, 1.1], [0, .16, .42, .56, .54, .38, .14, .05])
+        grow = np.interp(t, [-.75, -.35, 0, .18, .5, .75, 1.0, 1.1], [0, .14, .38, .50, .48, .34, .12, .05])
         if name == 'R cuff':                                          # the rolled cloth stays outside the arm
-            grow = np.interp(t, [-.4, -.15, .05, .5], [.22, .50, .70, .74])
+            grow = np.interp(t, [-.4, -.15, .05, .5], [.20, .45, .63, .67])
         axis = ELBOW + np.outer(t * length, bone)
         inside = np.where(t < 0, .55, 1)                              # above the elbow the bone bends away
         body.pos[k] += (body.pos[k] - axis) * (grow * inside)[:, None]
@@ -311,7 +329,9 @@ def refine(body, skin, heads):
     collars.fit(body, heads, body.meta['cell'], collars.HERRIN)
     shoulders(body, skin)
     soft_neck(heads, body.meta['cell'])
+    bare(body, skin)
     forearm(body)
+    stance.slope(body, [(58, 188), (74, 196), (90, 205), (106, 214), (122, 227), (138, 243), (150, 262), (159, 288)])
     stiff(body, 'R', 0, .45, .75)        # first finger lies along the hammer
     stiff(body, 'L', 3, .70, .90)        # little finger stands off the tongs
     stiff(body, 'L', 2, .25, .60)
