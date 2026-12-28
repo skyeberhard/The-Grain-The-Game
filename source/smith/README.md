@@ -41,14 +41,16 @@ The three expressions, made by moving the drawn face; his left corner lifts more
 
 ## The sculpted head (`head/`, started 28 December 2026)
 Skylar: "I think we need to sculpt Herrin fully. Just like Thomas." So far the bare shape only: no paint, no rig, not in the trial page yet.
-Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`, `sculpt.py`. Everything lands in /home/user/forge/face.
+Run in order, after `setup.sh`: `depth.py` (2 min), `skin.py` (1 min), `flow.py`, `relief.py`, `sculpt.py`. Everything lands in /home/user/forge/face.
 
 | File | What it does |
 |---|---|
 | `depth.py` | follows marks and then every fourth pixel through the whole turn, and works out one camera per drawing and how deep everything lies |
 | `skin.py` | settles those points into one skin, stretched to his drawn outline |
 | `flow.py` | which color each part of the skin is, and which way its strands lie |
-| `sculpt.py` | the head: face from the 478 measured points, skull, ears, eyes, and hair, beard, moustache and brows as solid locks along the drawn strands |
+| `relief.py` | the drawn locks as height: bright backs up, black lines in, drawn out along the strands |
+| `sculpt.py` | the head: face from the 478 measured points, skull, ears, eyes; hair and beard as one mass each with the drawn locks standing on it, and loose locks only at the edges |
 
 The turn is one full circle, and the marks have to be followed on from the last drawing to the first. Without that every depth comes out wrong.
-Guesses: the four locks over his forehead are placed by eye, the top of his crown is rounded over (no drawing in the turn looks down on it), and so is the neck under his beard.
+Building hair from many small separate locks looked like feathers; one mass with the drawn relief doesn't.
+Guesses: the three locks over his forehead are placed by eye, the top of his crown is rounded over (no drawing in the turn looks down on it), and so is the neck under his beard.

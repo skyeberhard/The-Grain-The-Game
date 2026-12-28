@@ -21,7 +21,6 @@ UP, LOW = MOUTH[1:10], MOUTH[11:]
 EYES = [dict(ring=[33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7], iris=468),
         dict(ring=[263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249], iris=473)]
 BROWS = [[70, 63, 105, 66, 107, 55, 65, 52, 53, 46], [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]]
-CROWN = 318.                                                         # from the middle of his head up to the top of it
 CENTER = 9.                                                          # the middle of his face stands this far off the axis he turns on
 # how far forward his outline reaches on each level, the same in both drawn profiles to within 3
 PROFILE = np.array([[240, 248], [270, 249], [300, 252], [330, 262], [345, 262], [360, 257], [390, 274], [420, 289], [450, 304], [465, 300]], float)
@@ -97,32 +96,32 @@ class Map:
         self.U = rays()
         R = np.load(FACE / 'skin.npz')['R']
         wrap = ('nearest', 'wrap')
-        # no drawing in the turn looks down on his crown: round it over from what shows at its edge
-        el = (np.arange(NE) + .5) * 180 / NE - 90
-        top, edge = el < -56, int(np.argmax(el > -56))
-        ring = gaussian_filter(R[edge:edge + 6].mean(0), 14, mode='wrap')
-        t = ((el[top] + 90) / 34)[:, None]
-        R[top] = CROWN + (ring - CROWN) * t ** 2 * (1.6 - .6 * t)
+        top = gaussian_filter(np.load(FACE / 'skin.npz')['top'], 3, mode=wrap)
         self.fine = gaussian_filter(R, 1.6, mode=wrap)
         self.R = gaussian_filter(R, 6, mode=wrap)
+        smooth_top = gaussian_filter(top, 4, mode=wrap)
         c = f['color']
         self.color = c
         self.D = f['D']
         a = (np.arange(NA) + .5) * 360 / NA - 180
         self.e, self.a = np.meshgrid((np.arange(NE) + .5) * 180 / NE - 90, a, indexing='ij')
         red = c[..., 2] / (c[..., 0] + 8)
-        gray = (red < 1.22) & (c.sum(-1) > 0) | (self.e < -42)                    # his skin sits at 1.35 to 1.45, his hair under 1.1
+        gray = (red < 1.22) & (c.sum(-1) > 0) | (self.e < -50)                    # his skin sits at 1.35 to 1.45, his hair under 1.1
+        gray |= (c.sum(-1) == 0) & (np.abs(self.a) < 60) & (self.e > 40) & (self.e < 62)          # under his chin, where no drawing sees
         P = MID + self.U * self.fine[..., None]
         x, y = np.abs(P[..., 0] - CENTER), P[..., 1]
         front = np.abs(self.a) < 78
-        beard = gray & front & (y > np.interp(x, [0, 60, 110, 150, 175], [468, 474, 466, 360, 330])) & (np.abs(self.a) < np.interp(self.e, [5, 25, 40, 50, 62], [84, 84, 77, 66, 46])) & (self.e < 62)
-        hair = gray & ~beard & (y < np.interp(np.abs(self.a), [70, 100, 180], [330, 590, 590]))
+        beard = gray & front & (y > np.interp(x, [0, 60, 110, 150, 175], [468, 474, 466, 345, 285])) & (np.abs(self.a) < np.interp(self.e, [5, 25, 40, 50, 62], [84, 84, 77, 66, 46])) & (self.e < 62)
+        hair = gray & ~(beard & (y > 372)) & (y < np.interp(np.abs(self.a), [70, 100, 180], [330, 590, 590]))
         round_ear = lambda a, b: ((P[..., 2] - EAR['z'] + 6) / a) ** 2 + ((y - EAR['y'] + 4) / b) ** 2 < 1
         ear = round_ear(66, 94)
-        hair &= ~(front & (y > 335)) & ~ear & ~(front & (x < 125) & (y > 262))
+        hair &= ~(front & (y > 372)) & ~ear & ~(front & (x < 125) & (y > 262))
         beard &= ~round_ear(48, 78)
         clean = lambda m, k: self.main(gaussian_filter(m.astype(float), k, mode=wrap) > .5)
         self.hair, self.beard = clean(hair, 1.5), clean(beard, 1.5)
+        # his hair is one full rounded mass: there his outline is a truer guide than the measured depths, which come out narrow at the crown
+        w = np.maximum(gaussian_filter(self.hair.astype(float), 3, mode=wrap), step(-50, -62, self.e))
+        self.R = self.R * (1 - w) + (smooth_top - 5) * w
         # where the drawings disagree about a strand, the way his hair is combed decides
         N = f['N']
         prior = np.stack([combed(p) if h else hang(p) for p, h in zip(P.reshape(-1, 3), self.hair.ravel())]).reshape(P.shape)
@@ -130,8 +129,13 @@ class Map:
         prior = unit(prior)
         D = self.D * np.sign((self.D * prior).sum(-1) + 1e-9)[..., None]
         w = step(.12, .45, f['sure'])[..., None] * np.where(self.e < -50, 0, 1)[..., None] * np.where(self.hair & (np.abs(self.a) < 78) & (self.e > -46), .25, 1)[..., None]
+        w = w * np.where(self.hair, step(545, 480, P[..., 1]), np.where(self.beard, 1 - step(50, 64, np.abs(self.a)) * step(28, 12, self.e), 1))[..., None]          # at the hem the collar's line would pull them sideways
         D = D * w + prior * (1 - w)
         self.D = unit(gaussian_filter(D, (2.5, 2.5, 0), mode=('nearest', 'wrap', 'nearest')))
+
+    def lips(self, z):
+        P = MID + self.U * self.R[..., None]
+        return lips(P.reshape(-1, 3), z).reshape(NE, NA)
 
     @staticmethod
     def main(m):
@@ -149,6 +153,11 @@ class Map:
         pad = np.concatenate([img, img[:, :2]], 1)
         return map_coordinates(pad.astype(float), q, order=order, mode='nearest')
 
+    def at_fine(self, img, p):
+        a, e, _ = angles(p - MID)
+        h, w = img.shape
+        return map_coordinates(np.concatenate([img, img[:, :2]], 1).astype(float), [(e + 90) / 180 * h - .5, np.mod((a + 180) / 360 * w - .5, w)], order=1, mode='nearest')
+
     def on(self, p, up=0.):
         d = unit(p - MID)
         return MID + d * (self.at(self.R, p) + up)[:, None]
@@ -165,7 +174,7 @@ def reach(d, m):
     r = m.at(m.R, p)
     hair = m.at(gaussian_filter(m.hair.astype(float), 2, mode=('nearest', 'wrap')), p)
     beard = m.at(gaussian_filter(m.beard.astype(float), 2, mode=('nearest', 'wrap')), p)
-    r = r - 14 * hair - 10 * beard
+    r = r - 24 * hair - 14 * beard
     a, e, _ = angles(d)
     low = step(20, 44, e) * step(60, 95, np.abs(a)) + step(44, 58, e) * (1 - step(60, 95, np.abs(a)))
     q = np.arange(60, 460, 4.)
@@ -210,6 +219,21 @@ def inside(poly, p):
     return o
 
 
+# on the front drawing: folds from the nose, hollows of the cheeks, bags under the eyes, the frown
+FOLDS = [([(338, 398), (331, 445), (312, 486)], 9, 7), ([(442, 402), (459, 450), (479, 488)], 9, 7), ([(248, 412), (264, 458), (284, 500)], 9, 9), ([(522, 408), (511, 455), (497, 502)], 9, 9),
+         ([(276, 376), (308, 393), (342, 384)], 4, 5), ([(434, 384), (468, 393), (502, 376)], 4, 5), ([(368, 326), (373, 352)], 5, 5), ([(402, 322), (398, 350)], 5, 5)]
+
+
+def to_line(p, line):
+    """Distance from a bent line, and how far along it."""
+    t = np.linspace(0, 1, 40)
+    q = np.stack([np.interp(t, np.linspace(0, 1, len(line)), line[:, k]) for k in range(2)], 1)
+    for _ in range(6):
+        q[1:-1] = .5 * q[1:-1] + .25 * (q[:-2] + q[2:])
+    d, i = cKDTree(q).query(p)
+    return d, t[i]
+
+
 def bare(m):
     """Face and skull as one skin."""
     Q, F0 = face_points()
@@ -243,6 +267,17 @@ def bare(m):
     x, y = np.abs(face[:, 0] - CENTER), face[:, 1]
     keep = step(40, 62, x) * step(385, 410, y) * step(500, 470, y) * step(150, 128, x)
     face = face + unit(face - MID) * (np.clip(rel, -7, 7) * .8 * keep)[:, None]
+    # a blunt, broad nose, and the folds the drawing cuts deep into his cheeks
+    x, y = np.abs(face[:, 0] - CENTER), face[:, 1]
+    face[:, 2] += 9 * step(44, 30, x) * step(4, 20, x) * step(425, 452, y) * step(486, 474, y) + 6 * step(34, 20, x) * step(3, 12, x) * step(365, 385, y) * step(450, 425, y)
+    lip = Q[MOUTH].mean(0)[1]
+    face[:, 2] += 6 * step(46, 26, x) * step(lip + 2, lip + 8, y) * step(lip + 24, lip + 14, y)          # the lower lip
+    c = np.load(FACE / 'cameras.npz')
+    uv = project(c['cam'][0], face, float(c['dc']), float(c['yc']))
+    for line, deep, wide in FOLDS:
+        far, along = to_line(uv, np.array(line, float))
+        fade = np.sin(np.pi * np.clip(along * .86 + .07, 0, 1)) ** .6
+        face[:, 2] -= deep * fade * (np.exp(-(far / wide) ** 2) - .35 * np.exp(-((np.abs(far) - 2.4 * wide) / (1.3 * wide)) ** 2))
     count, edge = {}, {}
     for f in F2:
         for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
@@ -319,7 +354,7 @@ def ball(rim, n=18, k=28):
     return V, outward(V, F, mid - [0, 0, 60])
 
 
-EAR = dict(z=-46, y=397, top=74, low=74, half=42)
+EAR = dict(z=-48, y=397, top=80, low=80, half=47)
 
 
 def ear(sx, m):
@@ -335,12 +370,12 @@ def ear(sx, m):
         z, y = r * half * c, r * np.where(s < 0, EAR['top'], EAR['low']) * s
         z = z + .22 * y                                              # leans back at the top
         front = step(-.1, .9, c)
-        d = out[k] * (1 - .8 * front) + (r * 24 * np.clip(-c, 0, 1) ** .8 if k < 10 else 0) + 2
+        d = out[k] * (1 - .8 * front) + (r * 30 * np.clip(-c, 0, 1) ** .8 if k < 10 else 0) + 2
         V.append(np.stack([d, EAR['y'] + y, EAR['z'] + z], 1))
     V = np.concatenate(V)
     base = np.array([sx * 150, EAR['y'], EAR['z']], float)
     root = np.abs((MID + unit(base - MID) * m.at(m.R, base[None])[0])[0])
-    V[:, 0] = sx * (root - 14 + V[:, 0] * 1.0)
+    V[:, 0] = sx * (root - 6 + V[:, 0] * 1.15)
     F = np.array([t for k in range(len(ring) - 1) for i in range(A) for t in ((k * A + i, k * A + (i + 1) % A, k * A + A + i), (k * A + (i + 1) % A, k * A + A + (i + 1) % A, k * A + A + i))])
     return V, F if sx > 0 else F[:, ::-1]
 
@@ -367,24 +402,32 @@ def trace(m, start, sign, mask, far, back, h=6., give=3):
     return np.array(a[::-1] + [start] + b), len(a) * h < back - h          # the second: it starts at the edge of the patch
 
 
-def clump(path, wide, high, root, tip, m, n=12, belly=.36, bend=0., hook=0., square=.7):
-    """One solid lock, broad and flat like a brush stroke: a sharp crest off to one side, a cut edge, and a pointed tip. Its root goes in under its neighbors and its tip rides over them."""
+def clump(path, wide, high, root, tip, m, n=16, belly=.4, wave=0., phase=0., long=120., curl=0., hook=0., square=.6, strands=3):
+    """One solid lock: a flat bundle of a few strands with grooves between them that run its whole length. It sways as it goes and narrows to a curled end."""
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
     t = np.linspace(0, 1, n)
     C = np.stack([np.interp(t * s[-1], s, path[:, k]) for k in range(3)], 1)
-    for _ in range(3):
+    for _ in range(4):
         C[1:-1] = .5 * C[1:-1] + .25 * (C[:-2] + C[2:])
-    out = unit(C - MID)
-    along = unit(np.gradient(C, axis=0))
-    side = unit(np.cross(along, out))
-    out = np.cross(side, along)
-    w = wide * np.where(t < belly, square + (1 - square) * np.sin(t / belly * np.pi / 2), 1 - np.clip((t - belly) / (1 - belly), 0, 1) ** 1.7)
-    w[-1] = .4
-    lift = root + (tip - root) * t ** 1.2 + hook * step(.6, 1, t)
-    C = C + out * lift[:, None] + side * (bend * np.sin(np.pi * 1.5 * t) * t)[:, None]
-    thick = high * (.35 + .65 * w / wide) * step(1.02, .8, t)
-    lean = .30 if bend > 0 else -.30
-    ring = [(-1, -.55), (-.55, .45), (lean, 1.), (.55, .45), (1, -.55), (0, -.9)]
+    def frame(C):
+        out = unit(C - MID)
+        along = unit(np.gradient(C, axis=0))
+        side = unit(np.cross(along, out))
+        return np.cross(side, along), side
+    out, side = frame(C)
+    sway = wave * (np.sin(2 * np.pi * t * s[-1] / long + phase) - np.sin(phase) * (1 - t)) * step(0, .35, t) + curl * step(.55, 1, t) ** 1.5
+    lift = root + (tip - root) * step(0, .9, t) + hook * step(.6, 1, t) ** 1.3
+    C = C + out * lift[:, None] + side * sway[:, None]
+    out, side = frame(C)
+    w = wide * np.where(t < belly, square + (1 - square) * np.sin(t / belly * np.pi / 2), 1 - np.clip((t - belly) / (1 - belly), 0, 1) ** 2.2)
+    w[-1] = .5
+    thick = high * (.3 + .7 * w / wide)
+    k = 2 * strands + 1
+    a = np.linspace(-1, 1, k)
+    b = 1 - .9 * np.abs(a) ** 2.2                                     # a rounded back
+    b[2:-1:2] -= .55                                                  # cut by the grooves
+    b[[0, -1]] = -.5
+    ring = [*zip(a, b), (0, -.9)]
     V = np.concatenate([C + side * (a * w / 2)[:, None] + out * (b * thick)[:, None] for a, b in ring])
     k = len(ring)
     F = []
@@ -429,7 +472,79 @@ def combed(p):
 
 def hang(p):
     x = p[0] - CENTER
-    return unit(np.array([np.sign(x) * (.9 if p[1] < 545 and abs(x) < 95 else .15) + 1e-3, 1., .15]))
+    return unit(np.array([np.clip(x / 30, -1, 1) * (.9 if p[1] < 545 and abs(x) < 95 else .15) + 1e-3, 1., .15]))
+
+
+def coat(m, mask, thick, bold, fine, ragged, cut=None, gap=1.25, thin_middle=False):
+    """The mass of his hair or beard: one closed surface with the drawn locks standing up on it (relief.py). At its edges it rolls under and goes into the skin, further in some locks than in others."""
+    z = np.load(FACE / 'relief.npz')
+    a, e = np.meshgrid(np.radians(np.arange(0, 360, gap) - 180), np.radians(np.arange(-90 + gap / 2, 90, gap)))
+    U = np.stack([np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)], -1).reshape(-1, 3)
+    p = MID + U
+
+    def look(q):
+        return m.at_fine(q, p)
+    B, S = look(z['bold']), look(z['fine'])
+    if thin_middle:
+        mid = step(6, 34, np.abs((MID + U * 300)[:, 0] - CENTER))
+        B, S = B * mid, S * (.4 + .6 * mid)
+    soft = m.at(gaussian_filter(mask.astype(float), 2.2, mode=('nearest', 'wrap')), p)
+    f = soft + ragged * (.6 * B + .4 * S)
+    full = m.at(m.R, p) + thick
+    under = reach(U, m)
+    t = step(.36, .72, f) ** .6
+    if cut is not None:                                              # where it hangs free it keeps its thickness almost to the end
+        free = step(*cut, (MID + U * full[:, None])[:, 1])
+        t = t * (1 - free) + step(.30, .46, f) * free
+    R = under - 9 + (full - under + 9) * t + (bold * B + fine * S) * t
+    h, w = a.shape
+    i = np.arange(h * w).reshape(h, w)
+    j = np.roll(i, -1, 1)
+    F = np.r_[np.c_[i[:-1].ravel(), j[:-1].ravel(), i[1:].ravel()], np.c_[j[:-1].ravel(), j[1:].ravel(), i[1:].ravel()]]
+    F = F[(t[F] > .0).any(1)]
+    V = MID + U * R[:, None]
+    use = np.unique(F)
+    new = np.zeros(len(V), int)
+    new[use] = np.arange(len(use))
+    return V[use], outward(V[use], new[F], MID)
+
+
+FORELOCKS = [([(-30, 104, 140), (-44, 78, 214), (-66, 120, 250), (-66, 206, 246)], 40), ([(2, 100, 150), (-14, 72, 226), (-34, 112, 264), (-40, 178, 258)], 46),
+             ([(40, 104, 146), (48, 74, 222), (34, 108, 264), (14, 180, 260)], 44)]
+
+
+def coat(m, mask, thick, bold, fine, ragged, cut=None, gap=1.25, thin_middle=False):
+    """The mass of his hair or beard: one closed surface with the drawn locks standing up on it (relief.py). At its edges it rolls under and goes into the skin, further in some locks than in others."""
+    z = np.load(FACE / 'relief.npz')
+    a, e = np.meshgrid(np.radians(np.arange(0, 360, gap) - 180), np.radians(np.arange(-90 + gap / 2, 90, gap)))
+    U = np.stack([np.cos(e) * np.sin(a), np.sin(e), np.cos(e) * np.cos(a)], -1).reshape(-1, 3)
+    p = MID + U
+
+    def look(q):
+        return m.at_fine(q, p)
+    B, S = look(z['bold']), look(z['fine'])
+    if thin_middle:
+        mid = step(6, 34, np.abs((MID + U * 300)[:, 0] - CENTER))
+        B, S = B * mid, S * (.4 + .6 * mid)
+    soft = m.at(gaussian_filter(mask.astype(float), 2.2, mode=('nearest', 'wrap')), p)
+    f = soft + ragged * (.6 * B + .4 * S)
+    full = m.at(m.R, p) + thick
+    under = reach(U, m)
+    t = step(.36, .72, f) ** .6
+    if cut is not None:                                              # where it hangs free it keeps its thickness almost to the end
+        free = step(*cut, (MID + U * full[:, None])[:, 1])
+        t = t * (1 - free) + step(.30, .46, f) * free
+    R = under - 9 + (full - under + 9) * t + (bold * B + fine * S) * t
+    h, w = a.shape
+    i = np.arange(h * w).reshape(h, w)
+    j = np.roll(i, -1, 1)
+    F = np.r_[np.c_[i[:-1].ravel(), j[:-1].ravel(), i[1:].ravel()], np.c_[j[:-1].ravel(), j[1:].ravel(), i[1:].ravel()]]
+    F = F[(t[F] > .0).any(1)]
+    V = MID + U * R[:, None]
+    use = np.unique(F)
+    new = np.zeros(len(V), int)
+    new[use] = np.arange(len(use))
+    return V[use], outward(V[use], new[F], MID)
 
 
 FORELOCKS = [([(-26, 96, 150), (-40, 78, 225), (-64, 118, 262), (-64, 204, 250)], 30), ([(-4, 96, 160), (-20, 76, 238), (-42, 108, 274), (-44, 172, 262)], 34),
@@ -445,72 +560,60 @@ def lips(p, z):
 
 
 def hair(m, rng):
-    out = []
-    # two coats: a broad one that closes the surface, then fewer, bolder locks over it
-    for gap, wide, far, back, root, tip in ((36, (58, 76), 90, 70, -7, 3), (46, (38, 58), 130, 60, -1, 11)):
-        for p in seeds(m, m.hair, gap, rng):
-            low = p[1] > 400
-            path, first = trace(m, p, combed, m.hair, far * rng.uniform(.8, 1.2), back, give=rng.integers(1, 7) if low else 1)
-            if len(path) < 8:
-                continue
-            a, e, _ = angles(p - MID)
-            fine = 1 - .5 * step(100, 70, abs(a)) * step(-42, -28, e)          # short and close at the temples
-            w = rng.uniform(*wide) * fine
-            end = step(430, 560, path[-1, 1])
-            out.append(clump(path, w, .17 * w + 2, root, (tip + rng.uniform(-2, 4)) * fine, m, bend=rng.uniform(4, 13) * rng.choice([-1, 1]), hook=(14 * end + 4) * rng.uniform(.2, 1.2), square=.1 if first else .7))
-    # loose ends that break the outline, thickest low at the sides and back
-    for p in seeds(m, m.hair, 50, rng):
+    side = lambda: rng.choice([-1, 1])
+    out = [coat(m, m.hair, 1., 10, 6, .20, (430, 520))]
+    # locks that come away from the mass: a fringe at the hem, and some that break the outline at the sides and crown
+    bold = np.load(FACE / 'relief.npz')['bold']
+    for p in seeds(m, m.hair, 40, rng):
         a, e, _ = angles(p - MID)
-        if abs(a) < 80 and e > -45 or rng.random() > .2 + .8 * step(250, 480, p[1]):
+        if abs(a) < 72 and e > -50 or m.at_fine(bold, p[None])[0] < .1:         # only from the back of a drawn lock
             continue
-        path, _ = trace(m, p, combed, m.hair, rng.uniform(80, 130), 30, give=rng.integers(3, 8) if p[1] > 380 else 1)
-        if len(path) > 7:
-            out.append(clump(path, rng.uniform(17, 27), 6, 2, 12, m, bend=rng.uniform(10, 22) * rng.choice([-1, 1]), hook=rng.uniform(10, 28), square=.3))
+        path, _ = trace(m, p, combed, m.hair, rng.uniform(110, 190), 60, give=rng.integers(4, 11))
+        free = step(470, 575, path[-1, 1])
+        if len(path) < 14 or rng.random() > .25 + .75 * free:
+            continue
+        w = np.exp(rng.uniform(np.log(24), np.log(52)))
+        out.append(clump(path, w, .16 * w + 3, -11, 7, m, wave=rng.uniform(3, 8), phase=rng.uniform(0, 6.3), long=rng.uniform(110, 160), curl=side() * rng.uniform(6, 26), hook=rng.uniform(4, 26), square=.4, strands=2 if w < 36 else 3))
     # the locks that have come forward over his forehead, by eye from the front drawing and both profiles
+    t = np.linspace(0, 1, 16)
     for q, w in FORELOCKS:
-        t = np.linspace(0, 1, 16)
-        q = np.array(q, float)
         k = len(q)
         path = sum(np.outer(comb(k - 1, i) * t ** i * (1 - t) ** (k - 1 - i), q[i]) for i in range(k))
-        out.append(clump(path, w, .22 * w, 0, 0, m, square=.5, bend=3))
+        rise = np.clip(np.linalg.norm(path - MID, axis=1) - np.linalg.norm(m.on(path) - MID, axis=1), 3, 26)          # over the mass, never far off it
+        path = m.on(path) + unit(path - MID) * rise[:, None]
+        out.append(clump(path, w, .16 * w, -6, 2, m, square=.45, wave=5, curl=side() * 14, strands=3))
     return join(out)
 
 
 def beard(m, rng, z):
-    out = []
     low = z[MOUTH].mean(0)
-    for gap, wide, far, back, root, tip in ((27, (38, 50), 60, 45, -7, 1), (30, (24, 36), 78, 34, -2, 6)):
-        for p in seeds(m, m.beard, gap, rng):
-            if abs(p[0] - low[0]) < 125 and p[1] < low[1] + 14:          # that is his moustache
-                continue
-            path, first = trace(m, p, hang, m.beard, far * rng.uniform(.8, 1.25), back, give=3)
-            path = path[~lips(path, z)]
-            if len(path) < 6 or np.linalg.norm(np.diff(path, axis=0), axis=1).max() > 12:
-                continue
-            w = rng.uniform(*wide)
-            end = step(640, 740, path[-1, 1])
-            out.append(clump(path, w, .2 * w + 1, root, tip + rng.uniform(-1, 3), m, n=9, bend=rng.uniform(3, 9) * rng.choice([-1, 1]), hook=8 * end * rng.uniform(0, 1), square=.1 if first else .7))
+    out = [coat(m, m.beard & ~m.lips(z), 1., 10, 9, .22, (640, 720), thin_middle=True)]
+    for p in seeds(m, m.beard, 27, rng):                             # the fringe along its lower edge
+        if p[1] < 600:
+            continue
+        path, _ = trace(m, p, hang, m.beard, rng.uniform(70, 120), 50, give=rng.integers(2, 6))
+        if len(path) < 9:
+            continue
+        w = np.exp(rng.uniform(np.log(24), np.log(48)))
+        out.append(clump(path, w, .16 * w + 2.5, -12, 4, m, wave=rng.uniform(2, 6), phase=rng.uniform(0, 6.3), long=100, curl=rng.choice([-1, 1]) * rng.uniform(3, 13), hook=rng.uniform(-6, 6), square=.4, strands=2))
     return join(out)
 
 
 def moustache(m, rng, z):
-    """Parted under the nose, each half sweeping out over the corner of his mouth and down into the beard."""
+    """Heavy and hanging: from under his nose it falls over the corners of his mouth and runs into the beard. Laid out on the front drawing."""
     c, out = z[MOUTH].mean(0), []
-    nose = z[2]
+    t = np.linspace(0, 1, 15)
+    #         from x, y     to x, y     width, how far it stands off
+    falls = ((4, -26, 80, 46, 36, 4), (0, -34, 102, 56, 42, 7), (18, -42, 128, 56, 46, 8), (40, -38, 150, 48, 44, 7), (-3, -38, 112, 44, 46, 11), (22, -46, 140, 34, 42, 11), (54, -32, 158, 26, 34, 6), (-6, -30, 60, 18, 34, 8), (4, -40, 90, 30, 38, 14))
     for sx in (-1, 1):
-        for row, (y0, y1, w, up) in enumerate(((-26, 34, 26, 4), (-34, 14, 28, 8), (-44, -4, 28, 11))):
-            for k in range(6):
-                a = k / 6 * .62 + rng.uniform(-.02, .02)
-                t = np.linspace(max(a, 0), a + .46, 14)
-                x = 4 + 132 * t
-                y = c[1] + y0 + (y1 - y0) * t ** 1.5 + 44 * t ** 2.2 + rng.uniform(-2, 2)
-                P = np.c_[c[0] + sx * x, y, np.zeros(14)]
-                zz = np.full(14, 230.)
-                for _ in range(6):                                   # down onto the skin
-                    P[:, 2] = zz
-                    q = m.on(P)
-                    zz = zz + (q[:, 2] - zz) + (q[:, 1] - P[:, 1]) * 0
-                out.append(clump(P, w * rng.uniform(.85, 1.1), 8, up - 3, up + rng.uniform(1, 5), m, n=9, bend=sx * rng.uniform(1, 5), hook=3))
+        for x0, y0, x1, y1, w, up in falls:
+            q = [(x0, y0), (x0 + .5 * (x1 - x0), y0 + 6), (x1 - 8, y0 + .45 * (y1 - y0)), (x1, y1)]
+            q = np.array(q) + rng.uniform(-3, 3, (4, 2))
+            xy = sum(np.outer(comb(3, i) * t ** i * (1 - t) ** (3 - i), q[i]) for i in range(4))
+            P = np.c_[c[0] + sx * xy[:, 0], c[1] + xy[:, 1], np.full(15, 230.)]
+            for _ in range(24):                                      # down onto the skin
+                P[:, 2] += .5 * (m.on(P)[:, 2] - P[:, 2])
+            out.append(clump(P, w * rng.uniform(1.05, 1.35), .12 * w + 3, up - 11, up - 3, m, n=14, wave=rng.uniform(2, 5), phase=rng.uniform(0, 6.3), long=90, curl=-sx * rng.uniform(-4, 8), square=.45, strands=3))
     return join(out)
 
 
@@ -530,7 +633,7 @@ def brows(m, rng, skin):
             y = np.polyval(fit, x) + rng.uniform(-3, 3) + np.linspace(3, -3, 7) * (1 - t) + 9 * (1 - (x - cen[0]) / (cen[-1] - cen[0])) ** 2
             P = np.c_[CENTER + sx * x, y]
             P = np.c_[P, skin[tree.query(P, 3)[1], 2].mean(1)]
-            out.append(clump(P, 20 * (1.05 - .45 * t), 7, 2, 6, m, n=7, bend=sx * 2.))
+            out.append(clump(P, 22 * (1.05 - .45 * t), 6, 2, 5, m, n=8, strands=2))
     return join(out)
 
 
