@@ -675,7 +675,7 @@ def hang_hair(m, top=425., low=632., rows=20, cols=150):
         up = gaussian_filter(up, (2.5, .8), mode='nearest')
         t = step(top, top + 60, y)
         wave = 4 * np.sin(np.radians(around) * 23)[:, None] + 3 * np.sin(np.radians(around) * 41 + 1)[:, None]
-        out = far - 5 + 11 * t - inward * t + (wave + 4 * step(480, 540, y) - 12 * step(520, 600, y) + 20 * step(560, 626, y) ** 2) * step(480, 560, y)
+        out = far - 5 + 11 * t - inward * t + (wave + 4 * step(480, 540, y) - 12 * step(520, 600, y) + 36 * step(555, 626, y) ** 2) * step(480, 560, y)
         a = np.radians(around)[:, None]
         P = np.stack([MID[0] + out * np.sin(a), np.broadcast_to(y, out.shape), MID[2] + out * np.cos(a)], -1)
         seen_at = np.clip(around[:, None] + shift * np.sin(np.radians(around[:, None] - 90)), HEM[0], HEM[1])          # the ends of the sheet stay where they are

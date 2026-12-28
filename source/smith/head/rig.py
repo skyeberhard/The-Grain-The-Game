@@ -1,4 +1,4 @@
-"""rig.py: how Herrin's sculpted head moves. For every part, how far each point goes for each move at full strength -> face/rig.npy. Run after sculpt.py.
+"""rig.py: how Herrin's sculpted head moves. For every part, how far each point goes for each move at full strength -> face/rig.npy. Run after sculpt.py and fringe.py.
 
 The open mouth is Skylar's drawing (reference/Herrin new style open mouth.jpg): his lower lip drops about 120 there and the tip of his beard only about 65. One hinge in front of his ears, turned 23 degrees, gives both, so the jaw is a real joint and his beard hangs from it. His teeth, tongue and the inside of his mouth are laid out with the jaw open, on that drawing, and closed from there.
 Made up: how far his brows, eyelids and the corners of his mouth go. No drawing shows those."""

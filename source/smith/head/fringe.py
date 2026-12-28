@@ -7,7 +7,7 @@ from scipy.ndimage import gaussian_filter1d
 
 from pack import mark
 from paint import FACE
-from sculpt import CENTER, MID, project, step
+from sculpt import MID, project
 
 LOOKS = range(0, 180, 30)                                            # directions, in degrees round him
 IN, OUT, ROWS = 10, 44, 5                                            # pixels of drawing kept inside and outside the sculpted outline; points across
@@ -52,8 +52,11 @@ def main():
         tri = ids[q[:, 1], q[:, 0]]
         fur, chin = (tri >= 0) & furry[tri], (tri >= 0) & bearded[tri]
         far = np.clip((line + 30 * way).round().astype(int), 0, [w - 1, h - 1])          # where his beard lies on his chest the drawing doesn't say which is which
-        ok = fur & (chin & (art[far[:, 1], far[:, 0], 3] < 128) | ~chin & (line[:, 1] < LOW - 60))
+        ok = fur & (chin & (line[:, 1] > 540) & (art[far[:, 1], far[:, 0], 3] < 128) | ~chin & (line[:, 1] < LOW - 60))
         ok = gaussian_filter1d(ok.astype(float), 8, mode='wrap') > .6
+        # as far toward the viewer as the hair it grows from
+        i = np.flatnonzero(tri >= 0)
+        deep = gaussian_filter1d(np.interp(np.arange(len(line)), i, buf[q[i, 1], q[i, 0]]), 12, mode='wrap')
         # the paper round him is gray and light; collar and skin are brown
         img = art[..., :3].astype(int)
         gray = cv2.GaussianBlur(art[..., :3], (0, 0), .8).astype(int)
@@ -70,6 +73,8 @@ def main():
                 tex = cv2.remap(art[..., :3], px[..., 0], px[..., 1], cv2.INTER_CUBIC)
                 a = cv2.remap((hairy * 255).astype(np.uint8), px[..., 0], px[..., 1], cv2.INTER_LINEAR)
                 a[-2:] = 0
+                end = np.minimum(np.arange(len(s)), np.arange(len(s))[::-1])          # let it die away at both ends instead of stopping dead
+                a[o[:, None] > -4 + (OUT + 4) * np.minimum(end / 45, 1)[None]] = 0
                 # only what hangs together with his hair
                 lab = cv2.connectedComponents((a > 110).astype(np.uint8))[1]
                 a = np.where(np.isin(lab, np.unique(lab[IN - 2][lab[IN - 2] > 0])), a, 0).astype(np.uint8)
@@ -79,7 +84,7 @@ def main():
                 j = np.unique(np.r_[np.arange(0, len(s), 9), len(s) - 1])
                 r = np.linspace(0, len(o) - 1, ROWS)
                 g = line[s[j]][:, None] + way[s[j]][:, None] * (r[None, :, None] - IN)
-                X = stand(g.reshape(-1, 2), cm, see)
+                X = stand(g.reshape(-1, 2), cm, see, np.repeat(deep[s[j]], ROWS))
                 i = np.arange(len(j) * ROWS).reshape(len(j), ROWS) + n
                 P.append(X)
                 F += [np.stack([i[:-1, :-1], i[1:, :-1], i[:-1, 1:]], -1).reshape(-1, 3), np.stack([i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 3)]
@@ -101,10 +106,10 @@ def main():
     print(len(strips), 'strips', sheet.shape, n, 'points')
 
 
-def stand(px, cm, see):
-    """Points on the upright plane through his head that faces this drawing, where the drawing shows them at px."""
+def stand(px, cm, see, deep):
+    """Points where the drawing shows them at px, this deep along its line of sight."""
     side, ahead = np.array([np.cos(cm[0]), 0, -np.sin(cm[0])]), np.array([np.sin(cm[0]), 0, np.cos(cm[0])])
-    at = np.array([CENTER, MID[1], 0.]) * [1, 1, 1]
+    at = np.array([0., MID[1], 0.]) + deep[:, None] * ahead
     u = np.zeros((len(px), 2))
     f = lambda u: see(at + u[:, :1] * side + u[:, 1:] * [0, 1, 0])
     for _ in range(12):

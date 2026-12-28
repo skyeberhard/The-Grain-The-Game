@@ -27,7 +27,16 @@ THROAT = {1: [(472, 460), (492, 520), (527, 555), (570, 585), (500, 620), (395, 
           -1: [(315, 460), (305, 520), (275, 560), (220, 590), (280, 620), (360, 670), (430, 725), (435, 700), (390, 630), (365, 590), (365, 500)]}
 
 
+HIGH, PLAIN = 200., (70., 76.)                                      # how far down the part-turned drawings are used; where the vest starts outside each strap, his left and right
 LOW = 204.                                                           # how far down his shoulders the side drawings are used
+
+
+def turned(f):
+    """One drawing of him turned part way, with the paper round him painted over from what lies beside it."""
+    art = cv2.imread(str(FACE / f'up/{f:04d}.png'))
+    alpha = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[..., 3]
+    near = distance_transform_edt(cv2.dilate((alpha < 200).astype(np.uint8), np.ones((9, 9))), return_indices=True, return_distances=False)
+    return art[near[0], near[1]][..., ::-1].astype(np.float32)
 
 
 def pick(img, p):
@@ -88,7 +97,8 @@ def main(page):
     new = pick(art, px)
     old = skin[y, x]
     same = (X[:, 1] > 270) & (X[:, 1] < 320) & (np.abs(X[:, 0]) < 90) & (X[:, 5] > .5)
-    new = new * np.clip(np.median(old[same].mean(1)) / np.median(new[same].mean(1)), .6, 1.4)
+    tone = np.clip(np.median(old[same].mean(1)) / np.median(new[same].mean(1)), .6, 1.4)
+    new = new * tone
     hid = np.zeros(art.shape[:2], np.uint8)
     cv2.fillPoly(hid, [BEARD], 1)
     hid = cv2.GaussianBlur(hid.astype(np.float32), (0, 0), 1.2)
@@ -121,7 +131,22 @@ def main(page):
         px = on_drawing(frame, (X[:, :3] - AT) * SCALE)
         k = step(.3, .55, X[:, 3] * sx) * step(LOW + 8, LOW, X[:, 1]) * step(24, 8, X[:, 2])
         skin[y, x] = skin[y, x] * (1 - k[:, None]) + pick(side, px) * k[:, None]
+    # between those views, from under his beard to the lapels: the two drawings of him turned part way
+    cam = np.load(FACE / 'cameras.npz')['cam']
+    for f in (38, 172):
+        c = cam[f - 1, 0]
+        k = step(.5, .8, X[:, 3] * np.sin(c) + X[:, 5] * np.cos(c)) * step(HIGH + 12, HIGH, X[:, 1]) * step(62, 52, np.abs(X[:, 0]))
+        skin[y, x] = skin[y, x] * (1 - k[:, None]) + pick(turned(f), on_drawing(f, (X[:, :3] - AT) * SCALE)) * k[:, None]
+    # his chest is broader than drawn, so the drawing runs out before the armhole: the strip of vest beside each strap is stretched to reach it
+    across = np.abs(X[:, 0])
+    a = np.where(X[:, 0] > 0, *PLAIN) + .14 * np.maximum(X[:, 1] - 215, 0)
+    fold = np.sign(X[:, 0]) * (a + (across - a) * .3)
+    cloth = pick(art, np.c_[(fold + 120) * 2, (np.maximum(X[:, 1], 222) - 150) * 2, np.ones(len(X))] @ M.T) * tone
+    b = a + 2
+    k = step(b - 2, b + 2, across) * step(200, 210, X[:, 1]) * step(300, 288, X[:, 1]) * step(-.1, .1, X[:, 5])
+    skin[y, x] = skin[y, x] * (1 - k[:, None]) + cloth * k[:, None]
     sheet[..., :3] = np.clip(skin, 0, 255)
+    np.savez(FACE / 'collar.npz', M=M, tone=tone)
     Image.fromarray(sheet).save(page / m['skin'], quality=92, method=4, exact=True)
 
 

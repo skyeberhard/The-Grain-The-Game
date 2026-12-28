@@ -13,6 +13,7 @@ from scipy.ndimage import distance_transform_edt
 from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 
 import skin
+from lapel import lapels
 from paint import FACE
 from rig import SHAPES
 from sculpt import CENTER, EARS, normals, seen, step
@@ -206,12 +207,17 @@ def main(out):
     box['open'] = a
     place('open', wide[a[1]:a[1] + SIZE, a[0]:a[0] + 352])
     parts[0]['V'] = (onto_neck(parts[0]['V'] / SCALE + AT) - AT) * SCALE
+    cut_ = np.load(FACE / 'collar.npz')
+    V, F, at, cloth = lapels(Path(out), cut_['M'], float(cut_['tone']))
+    parts.append(dict(name='lapel', V=(V - AT) * SCALE, F=F, at=at, D={s: np.zeros_like(V) for s in SHAPES}))
+    spot['lapel'] = np.array([280, 700])                              # behind his ear, under the hair, like the side drawings
     curls = cv2.imread(str(FACE / 'hem.png'), -1)
     ends = np.zeros((len(curls), W + PAD, 4), np.uint8)
     ends[:, :curls.shape[1]] = curls
     loose = cv2.imread(str(FACE / 'fringe.png'), -1)
     ends = np.concatenate([ends, np.pad(loose, ((0, 0), (0, W + PAD - loose.shape[1]), (0, 0)))])
     held = bald.copy()
+    bald[700:700 + len(cloth), 280:280 + cloth.shape[1]] = cloth
     for sx, (l, t, w, h) in SIDE.items():
         side, solid = (cv2.imread(str(FACE / f'{d}/{EARS[sx][0]:04d}.png'), -1)[t:t + h, l:l + w] for d in ('up', 'fq'))
         soft = cv2.GaussianBlur(side[..., :3], (0, 0), 1.5).astype(int)
@@ -240,7 +246,7 @@ def main(out):
     first = np.cumsum([0] + [len(p['V']) for p in parts])
     T = np.concatenate([p['F'] + n for p, n in zip(parts, first)]).astype(np.int64)
     keep = in_sight([Vs, Vs + .35 * jaw, Vs + jaw], T)
-    always = np.concatenate([np.full(len(p['F']), p['name'] in ('eye', 'hem', 'fringe', 'lid', 'teeth', 'tongue', 'cave', 'mouth')) for p in parts])
+    always = np.concatenate([np.full(len(p['F']), p['name'] in ('eye', 'hem', 'fringe', 'lid', 'teeth', 'tongue', 'cave', 'mouth', 'lapel')) for p in parts])
     keep |= always
     cut = np.cumsum([0] + [len(p['F']) for p in parts])
     # ---- points
@@ -250,11 +256,13 @@ def main(out):
         V, d = p['V'], p.get('wear', p['V']) - skin.MID
         N = p['N'] if 'N' in p and name in FUR else normals(V, p['F'])
         kind = 4 if name == 'fringe' else 3 if name in FUR + ('brow',) else 2 if name in ('skin', 'ear', 'lid') else 0
-        hold = 1 - step(188, 146, V[:, 1] / SCALE + AT[1]) if name == 'skin' else np.zeros(len(V))          # as the neck itself does
+        hold = 1 - step(188, 146, V[:, 1] / SCALE + AT[1]) if name == 'skin' else np.full(len(V), 1. * (name == 'lapel'))          # as the neck itself does
         if name in ('cave', 'mouth'):
             chart, uv = np.zeros(len(F), int), [flesh(p['tone'])]
         elif name == 'hem':
             chart, uv = np.zeros(len(F), int), [np.clip(p['at'], 1, np.array(curls.shape[1::-1]) - 1) + spot['hem']]
+        elif name == 'lapel':
+            chart, uv = np.zeros(len(F), int), [p['at'] + spot['lapel']]
         elif name == 'fringe':
             chart, uv = np.zeros(len(F), int), [p['at'] + spot['hem'] + [0, len(curls)]]
         elif 'at' in p:

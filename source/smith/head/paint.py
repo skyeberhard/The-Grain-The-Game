@@ -236,10 +236,13 @@ def main():
     gain = np.clip((tone(60) + 6) / (tone(9) + 6), .8, 1.7)
     k = sculpt.step(34, 42, np.abs(a)) * sculpt.step(82, 74, np.abs(a)) * sculpt.step(-38, -28, e) * sculpt.step(22, 12, e)
     fur = np.clip(fur * (1 + (gain - 1) * k)[..., None], 0, 255)
-    # and a black blotch where the front drawing meets the next under the left side of his chin
-    k = sculpt.step(4, 12, a) * sculpt.step(56, 44, a) * sculpt.step(34, 40, e) * sculpt.step(62, 56, e)
-    gain = np.clip((tone(70) + 10) / (tone(10) + 10), 1, 2.2)
-    fur = np.clip(fur * (1 + (gain - 1) * k)[..., None] + (12 * k * (gain - 1))[..., None], 0, 255)
+    # no drawing shows the underside of his chin; what was carried there came out black and speckled. The strokes just above run on instead, a little darker
+    k = (sculpt.step(0, 5, e - np.interp(np.abs(a), [0, 14, 30], [48, 46, 41])) * sculpt.step(46, 38, np.abs(a)))[..., None]
+    fur = fur * (1 - k) + np.roll(fur, int(17 / 180 * H), 0) * .82 * k
+    # skin showing between the hairs leaves rusty streaks: his beard is gray
+    gray_ = fur.mean(-1, keepdims=True) * np.array([.96, .99, 1.05])
+    k = np.maximum(sculpt.step(8, 13, e) * sculpt.step(24, 31, np.abs(a)), sculpt.step(38, 43, e))[..., None] * sculpt.step(14, 26, gaussian_filter(fur[..., 2] - fur[..., 0], 1))[..., None]
+    fur = fur * (1 - .85 * k) + gray_ * .85 * k
     cv2.imwrite(str(FACE / 'paint.png'), color.astype(np.uint8))
     cv2.imwrite(str(FACE / 'fur.png'), fur.astype(np.uint8))
     cv2.imwrite(str(FACE / 'skin.png'), skin.astype(np.uint8))
