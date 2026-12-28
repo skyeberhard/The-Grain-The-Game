@@ -25,7 +25,7 @@ Skylar's three reference sheets (December 2026: turnaround, expressions, hands) 
 |---|---|---|
 | **Skylar's choice, keep** | Forearms the same size; in 3D the right is only about 7% thicker. On half as big again, Skylar said "it looks like he completely forgot about his other arm" (2026-12-28). The exact amount is a guess | Right one "half as big again as the left" [ch02] |
 | Partly fixed | A few burn holes; many more in 3D, about a third of the hanging part open. Where they are is a guess | "mostly holes with leather around them" [ch02] |
-| **Fixed** | All fingers bend; three don't in 3D (which three is a guess) | [ch05] |
+| **Fixed** | All fingers bend; three don't in 3D, and it shows round the hammer and tongs (which three is a guess) | [ch05] |
 | **Fixed** | Clean hands; split right thumbnail, burn and soot carried over from the first Herrin | [ch08, ch09] |
 | Right | A rag hangs from the apron pocket, now on his right hip | [ch08]; no side given |
 | Free choice | Dark vest, open cream shirt, brown trousers with patch pockets | Not in the book |

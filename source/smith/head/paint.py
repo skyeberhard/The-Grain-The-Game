@@ -107,6 +107,34 @@ def split(color, m, a, e):
     return fur, skin * (1 - t) + tone * t
 
 
+HEM = (84., 276., 0., 50.)                                           # the part of the map where his hair hangs: from ear to ear round the back, and down to his collar
+
+
+def hem(color, a, e):
+    """The drawn ends of his hair, cut out along their own edge: neck and collar are brown or tan, hair is gray or black."""
+    q = gaussian_filter(color, (1, 1, 0), mode=('nearest', 'wrap', 'nearest'))
+    skin = (q[..., 2] > 1.14 * q[..., 0] + 6) & (q.max(-1) > 34)
+    skin = cv2.morphologyEx(np.roll(skin, W // 2, 1).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    around = np.roll(a, W // 2, 1) % 360
+    e = np.roll(e, W // 2, 1)
+    from_ear = np.minimum(around, 360 - around)
+    low = np.interp(from_ear, [84, 100, 115, 130, 150, 180], [46, 46, 45, 44, 42.5, 42])          # below this it is his collar's own shadow
+    ear = (from_ear < np.interp(e, [0, 10, 20, 30, 36], [104, 104, 102, 97, 95])).astype(np.uint8)
+    # between the lowest curls the drawing is plain black shadow. Left out, the curls end one by one, as drawn
+    shade = np.roll(gaussian_filter(color.max(-1), 1, mode=('nearest', 'wrap')), W // 2, 1) < 24
+    shade = cv2.morphologyEx(shade.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    skin = np.maximum(skin, shade * (e > low - 11 + 2 * np.sin(around * .21) + 1.5 * np.sin(around * .53)).astype(np.uint8))
+    n, lab = cv2.connectedComponents(1 - np.maximum(np.maximum(skin, (e > low).astype(np.uint8)), ear))
+    lab[cv2.morphologyEx((lab > 0).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) == 0] = 0
+    lab = cv2.connectedComponents((lab > 0).astype(np.uint8))[1]
+    keep = lab == np.bincount(lab[(e > 0) & (e < 25) & (from_ear > 110)]).argmax()          # one piece with the hair above it
+    keep = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), .8)
+    c0, c1 = int(HEM[0] / 360 * W), int(HEM[1] / 360 * W)
+    r0, r1 = int((HEM[2] / 180 + .5) * H), int((HEM[3] / 180 + .5) * H)
+    out = np.dstack([np.roll(color, W // 2, 1), keep * 255])
+    return np.clip(np.round(out[r0:r1, c0:c1]), 0, 255).astype(np.uint8)
+
+
 def main():
     m = sculpt.Map()
     a, e, U = grid()
@@ -196,7 +224,25 @@ def main():
     w = sculpt.step(0, -7, e + 40 + 13 * sculpt.step(78, 52, np.abs(a)) + 5 * np.sin(np.radians(a) * 7))[..., None]
     color = color * (1 - w) + top * w
     color = np.clip(color, 0, 255)
+    # the last drawing and the first don't meet straight behind him, and a smear was left there: lay the hair next to it over it
+    back = np.roll(color, W // 2, 1)
+    x = np.arange(W) - W // 2
+    k = (sculpt.step(-44, -34, x) * sculpt.step(16, 6, x))[None, :, None] * (np.arange(H) > H * .3)[:, None, None]
+    color = np.roll(back * (1 - k) + np.roll(back, 62, 1) * k, -(W // 2), 1)
+    cv2.imwrite(str(FACE / 'hem.png'), hem(color, a, e))
     fur, skin = split(color, m, a, e)
+    # where one drawing hands over to the next in front of his ears a dark upright band was left in his sideburns: bring it to the tone on either side
+    tone = lambda s: gaussian_filter(fur.mean(-1), (14, s), mode=('nearest', 'wrap'))
+    gain = np.clip((tone(60) + 6) / (tone(9) + 6), .8, 1.7)
+    k = sculpt.step(34, 42, np.abs(a)) * sculpt.step(82, 74, np.abs(a)) * sculpt.step(-38, -28, e) * sculpt.step(22, 12, e)
+    fur = np.clip(fur * (1 + (gain - 1) * k)[..., None], 0, 255)
+    # no drawing shows the underside of his chin; what was carried there came out black and speckled. The strokes just above run on instead, a little darker
+    k = (sculpt.step(0, 5, e - np.interp(np.abs(a), [0, 14, 30], [48, 46, 41])) * sculpt.step(46, 38, np.abs(a)))[..., None]
+    fur = fur * (1 - k) + np.roll(fur, int(17 / 180 * H), 0) * .82 * k
+    # skin showing between the hairs leaves rusty streaks: his beard is gray
+    gray_ = fur.mean(-1, keepdims=True) * np.array([.96, .99, 1.05])
+    k = np.maximum(sculpt.step(8, 13, e) * sculpt.step(24, 31, np.abs(a)), sculpt.step(38, 43, e))[..., None] * sculpt.step(14, 26, gaussian_filter(fur[..., 2] - fur[..., 0], 1))[..., None]
+    fur = fur * (1 - .85 * k) + gray_ * .85 * k
     cv2.imwrite(str(FACE / 'paint.png'), color.astype(np.uint8))
     cv2.imwrite(str(FACE / 'fur.png'), fur.astype(np.uint8))
     cv2.imwrite(str(FACE / 'skin.png'), skin.astype(np.uint8))

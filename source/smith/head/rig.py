@@ -1,4 +1,4 @@
-"""rig.py: how Herrin's sculpted head moves. For every part, how far each point goes for each move at full strength -> face/rig.npy. Run after sculpt.py.
+"""rig.py: how Herrin's sculpted head moves. For every part, how far each point goes for each move at full strength -> face/rig.npy. Run after sculpt.py and fringe.py.
 
 The open mouth is Skylar's drawing (reference/Herrin new style open mouth.jpg): his lower lip drops about 120 there and the tip of his beard only about 65. One hinge in front of his ears, turned 23 degrees, gives both, so the jaw is a real joint and his beard hangs from it. His teeth, tongue and the inside of his mouth are laid out with the jaw open, on that drawing, and closed from there.
 Made up: how far his brows, eyelids and the corners of his mouth go. No drawing shows those."""
@@ -6,24 +6,40 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial import cKDTree
 
 import sculpt
 from paint import FACE
-from sculpt import BROWS, CENTER, EYES, LOW, MOUTH, UP, outward, seen, step
+from sculpt import BROWS, CENTER, EYES, LOW, MOUTH, UP, outward, seen, step, unit
 
 REF = Path(__file__).parents[3] / 'reference'
 SHAPES = ['jaw', 'blink', 'browUp', 'browDown', 'smile', 'frown', 'wide', 'snarl']
-HINGE, OPEN = np.array([CENTER, 412., 2.]), 23.
-K = 4.6                                                              # Thomas's head is measured in units this much bigger
+HINGE, OPEN, SLIDE = np.array([CENTER, 412., 2.]), 23., 34.          # a jaw this wide open also slides forward: in the turned drawing his lower lip is hardly further back than the upper
 
 
 def swing(P, w, deg=OPEN):
     """Turn points about the jaw's hinge. Full strength is right; less is a straight line there, close enough at this angle."""
     q, t = P - HINGE, np.radians(deg)
     c, s = np.cos(t), np.sin(t)
-    to = np.stack([q[:, 0], q[:, 1] * c + q[:, 2] * s, q[:, 2] * c - q[:, 1] * s], 1) + HINGE
+    to = np.stack([q[:, 0], q[:, 1] * c + q[:, 2] * s, q[:, 2] * c - q[:, 1] * s + SLIDE], 1) + HINGE
     return (to - P) * np.asarray(w)[:, None]
+
+
+def shut(P):
+    """Where something that is at P with his jaw wide open rests when it is shut."""
+    q, t = P - HINGE - [0, 0, SLIDE], np.radians(OPEN)
+    c, s = np.cos(t), np.sin(t)
+    return np.stack([q[:, 0], q[:, 1] * c - q[:, 2] * s, q[:, 2] * c + q[:, 1] * s], 1) + HINGE
+
+
+def off_drawing(px, z):
+    """What the open drawing shows at px, seen level with his lips and set straight back to depth z. (That drawing looks at him a touch from one side; followed into his mouth along its own line of sight, everything ended up off his middle.)"""
+    P = np.c_[px[:, 0] - 380., px[:, 1] - 6., np.full(len(px), 250.)]
+    for _ in range(12):
+        P[:, :2] += px - seen(1, P)
+    P[:, 2] = z
+    return P
 
 
 # the edge of his open mouth, traced on the drawing: left corner, over the top, right corner, back along the bottom
@@ -115,29 +131,66 @@ def moves(P, Q, face):
     return D
 
 
-def row(half, deep, y, tall, z, n=26):
-    """One bent row of teeth."""
-    t = np.linspace(-1.25, 1.25, n + 1)
-    x, back = half * np.sin(t) / np.sin(1.25), deep * (1 - np.cos(t)) / (1 - np.cos(1.25))
-    V = np.concatenate([np.stack([CENTER + 3 + x, np.full(n + 1, y + dy), z - back + dz], 1) for dy, dz in ((-tall, -3), (0, 0), (tall, -3))])
-    F = np.array([q for r in range(2) for i in range(n) for q in ((r * (n + 1) + i, r * (n + 1) + i + 1, (r + 1) * (n + 1) + i), (r * (n + 1) + i + 1, (r + 1) * (n + 1) + i + 1, (r + 1) * (n + 1) + i))])
-    return V, outward(V, F, np.array([CENTER, y, z - deep - 60]))
+def grid(a, b, base=0):
+    i = np.arange(a * b).reshape(a, b) + base
+    return np.concatenate([np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, :-1]], -1).reshape(-1, 3), np.stack([i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 3)])
 
 
-def tongue(n=14, k=22):
-    V, th, ph = [], np.linspace(0, np.pi / 2, n), np.arange(k) * 2 * np.pi / k
-    for a in th:
-        for b in ph:
-            V.append([CENTER + 3 + 44 * np.sin(a) * np.cos(b), 556 - 20 * np.cos(a) + 5 * np.cos(2 * b) * np.sin(a), 176 + 62 * np.sin(a) * np.sin(b)])
-    V = np.array(V)
-    F = np.array([q for i in range(n - 1) for j in range(k) for q in ((i * k + j, i * k + (j + 1) % k, i * k + k + j), (i * k + (j + 1) % k, i * k + k + (j + 1) % k, i * k + k + j))])
-    return V, outward(V, F, np.array([CENTER, 616, 176]))
+# the biting edge of each row and the line of its gums on the open drawing, middle of the row outward to his right; and how far behind the middle tooth each spot lies
+ROWS = dict(upper=dict(x=[388, 366, 351, 340, 332, 327], edge=[547, 547, 545, 548, 548, 547], gum=[523, 524, 526, 530, 535, 538], back=[0, 3, 11, 26, 46, 68], z=259),
+            lower=dict(x=[388, 370, 355, 344, 337, 333], edge=[643, 643, 638, 627, 612, 597], gum=[659, 658, 652, 641, 625, 609], back=[0, 4, 14, 32, 54, 80], z=224))
+
+
+def teeth(which, n=17):
+    """One curved row, laid out on the open drawing: the drawing gives across and down, the depth is a guess checked against the turned one. Front, biting edge, the inner side, and the gums that hold them.
+    Returns points with his jaw open, triangles, their places on the drawing, and a tone for the gums (-1: painted)."""
+    r = ROWS[which]
+    t, u = np.linspace(0, 5, n), np.arange(6)
+    f = lambda k: PchipInterpolator(u, r[k])(t)
+    half = [f(k) for k in ('x', 'edge', 'gum', 'back')]
+    x, edge, gum, back = (np.r_[(776 - v[1:][::-1]) if i == 0 else v[1:][::-1], v] for i, v in enumerate(half))
+    x = x[::-1] if x[0] < x[-1] else x                                # from his left to his right
+    way = 1 if which == 'upper' else -1
+    out = np.gradient(np.c_[x, -back], axis=0)
+    out = np.c_[out[:, 1], -out[:, 0]] / np.linalg.norm(out, axis=1, keepdims=True)
+    out *= np.sign(out[len(out) // 2, 1])                             # away from the middle of his mouth
+    lines, at, tone = [], [], []
+    mid = (edge + gum) / 2
+    for y, o, paint, shade in ((gum - way * 16, -4, None, .52), (gum - way * 1, -1, None, .30), (gum, 0, gum, -1), (mid, 2.5, mid, -1), (edge, 0, edge - way * 1.5, -1), (edge - way * 1, -9, edge - way * 4, -1), (gum, -13, None, .5)):
+        px = np.c_[x + out[:, 0] * o, y]
+        lines.append(off_drawing(px, r['z'] - back + out[:, 1] * o))
+        at.append(np.c_[x, y if paint is None else paint])
+        tone.append(np.full(len(x), shade, float))
+    P = np.concatenate(lines)
+    F = grid(len(lines), len(x))
+    c = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    face = F[len(F) // 4]
+    F = F if np.cross(P[face[1]] - P[face[0]], P[face[2]] - P[face[0]])[2] > 0 else F[:, ::-1]
+    return P, F, np.concatenate(at), np.concatenate(tone)
+
+
+def tongue(rows=16, cols=19):
+    """It lies on the floor of his mouth from just behind the lower teeth back to his throat, a groove down the middle, as both open drawings show it."""
+    b, a = np.meshgrid(np.linspace(0, 1, rows), np.linspace(-1, 1, cols), indexing='ij')
+    wide = np.interp(b, [0, .12, .35, .7, .9, 1], [10, 30, 42, 45, 42, 34])
+    x = 388.5 + a * wide
+    y = 641 - 66 * b - 3 * (1 - a * a) * (b < .9) + 9 * np.exp(-(a / .22) ** 2) * step(.75, 1, b) + 26 * np.abs(a) ** 5 * step(.6, 1, b)
+    z = 204 - 118 * b ** 1.15 + 12 * (1 - a * a) - 7 * np.exp(-(a / .2) ** 2) * b - 14 * a ** 4
+    px = np.stack([x, y], -1).reshape(-1, 2)
+    P = off_drawing(px, z.ravel())
+    down = P.reshape(rows, cols, 3)[[0, -1]] + [0, 34, -10]           # its own thickness, front and back, down to the floor
+    P = np.concatenate([down[0], P, down[1]])
+    px = np.concatenate([px[:cols], px, px[-cols:]])
+    F = grid(rows + 2, cols)
+    k = F[len(F) // 3]
+    F = F if np.cross(P[k[1]] - P[k[0]], P[k[2]] - P[k[0]])[2] > 0 else F[:, ::-1]
+    return P, F, px, np.r_[np.full(cols, .6), np.full(rows * cols, -1.), np.full(cols, .8)]
 
 
 def main():
     lay_over()
     parts = list(np.load(FACE / 'parts.npy', allow_pickle=True))
-    parts = [p for p in parts if p['name'] not in ('teeth', 'tongue', 'cave')]
+    parts = [p for p in parts if p['name'] not in ('teeth', 'tongue', 'cave', 'fringe')]
     m = sculpt.Map()
     skin, F, Q, S, rims = sculpt.bare(m)
     n = S.shape[0]
@@ -161,7 +214,8 @@ def main():
             p['D'] = moves(V, Q, False)
             if p['name'] == 'moustache':                             # it hangs from his upper lip; only its long ends go some way with his jaw
                 go = .35 * jaw_weight(V)
-                p['D']['jaw'] = swing(V, go) + part(V, Q[:], lambda q: swing(q, .35 * jaw_weight(q)), 60, True)
+                flat = step(34, 78, np.abs(V[:, 0] - CENTER))[:, None] * unit(V - [CENTER, 520, 60]) * [1, 0, 1]          # its ends lie closer to his cheeks, or the far one stands off his face like a flap
+                p['D']['jaw'] = swing(V, go) + part(V, Q[:], lambda q: swing(q, .35 * jaw_weight(q)), 60, True) - 3 * flat
                 # whatever would still hang across the opening is pushed out past its edge
                 to = V + p['D']['jaw']
                 mid = lips_to(Q).mean(0)
@@ -171,6 +225,11 @@ def main():
                 p['D']['jaw'][:, :2] += (q / (far[:, None] + 1e-6) * (out - far)[:, None]) * [68, 72]
         else:
             p['D'] = {s: np.zeros_like(V) for s in SHAPES}
+    # the loose curls and beard hairs cut from the drawings go wherever the fur under them goes
+    loose = np.load(FACE / 'fringe.npz')
+    under = [p for p in parts if p['name'] in ('beard', 'hair')]
+    i = cKDTree(np.concatenate([p['V'] for p in under])).query(loose['V'])[1]
+    parts.append(dict(name='fringe', V=loose['V'], F=loose['F'], at=loose['at'], N=loose['N'], D={s: np.concatenate([p['D'][s] for p in under])[i] for s in SHAPES}))
     # his beard was one sheet right across his lips: cut it there
     for p in parts:
         if p['name'] in ('beard', 'moustache'):
@@ -191,29 +250,25 @@ def main():
             p['at2'] = seen(1, W)
             far = np.hypot((p['at2'][:, 0] - 392) / 150, (p['at2'][:, 1] - 610) / np.where(p['at2'][:, 1] < 610, 150, 200))
             p['ease'] = step(1.1, .8, far) * step(60, 140, W[:, 2]) * (step(.1, .4, nz) if p['name'] != 'skin' else step(-.1, .2, nz))
-    # the inside of his mouth, laid out open
-    lay = []
-    V, T = row(56, 58, 533, 13, 244)
-    lay.append(('teeth', V, T, 0))
-    V, T = row(54, 52, 562, 12, 240)
-    lay.append(('teeth', V, T, 1))
-    V, T = tongue()
-    lay.append(('tongue', V, T, 1))
-    for name, V, T, w in lay:
-        d = swing(V, np.full(len(V), w * 1.))
-        parts.append(dict(name=name, V=V, F=T, frame='open', at=seen(1, V + d), D={s: d if s == 'jaw' else np.zeros_like(V) for s in SHAPES}))
-    # behind them it is dark: a bag that starts from the inner edge of his lips, so there is no way past it from any side
+    # the inside of his mouth, laid out open. The lower row and the tongue ride on his jaw
+    for name, (P, T, px, tone), low in (('teeth', teeth('upper'), False), ('teeth', teeth('lower'), True), ('tongue', tongue(), True)):
+        P = P + ([3, 7, 0] if low else [3, 0, 0])                     # down against his lip, as drawn
+        V = shut(P) - [0, 0, 36] if low else P                       # shut, they draw back behind his lip, or they came through it
+        parts.append(dict(name=name, V=V, F=T, frame='open', at=px, tone=tone, D={s: P - V if s == 'jaw' else np.zeros_like(V) for s in SHAPES}))
+    # round them his cheeks: a bag that starts from the inner edge of his lips, so there is no way past it from any side. Flesh at the lips, then dark, as in both open drawings
     lipped = next(p for p in parts if p['name'] == 'mouth')
     n = len(rims[0])
+    lipped['tone'] = np.repeat(np.linspace(.2, .72, len(lipped['V']) // n), n)
     edge, go = lipped['V'][-n:], lipped['D']['jaw'][-n:]
     mid = edge.mean(0)
-    V, G = [], []
-    for wide, back in ((1, 0), (1.12, 14), (1.16, 40), (1.1, 80), (.8, 115), (.4, 135), (.02, 140)):
+    V, G, tone = [], [], []
+    for wide, back, shade in ((1, 0, .72), (1.06, 8, .8), (1.12, 20, .9), (1.1, 80, 1), (.8, 115, 1), (.4, 135, 1), (.02, 140, 1)):
+        tone.append(np.full(n, shade))
         V.append(mid + (edge - mid) * [wide, wide, 1] - [0, 0, back])
         G.append(go.mean(0) + (go - go.mean(0)) * wide)
     T = np.array([q for k in range(len(V) - 1) for i in range(n) for q in ((k * n + i, k * n + (i + 1) % n, k * n + n + i), (k * n + (i + 1) % n, k * n + n + (i + 1) % n, k * n + n + i))])
     V, G = np.concatenate(V), np.concatenate(G)
-    parts.append(dict(name='cave', V=V, F=T, D={s: G if s == 'jaw' else np.zeros_like(V) for s in SHAPES}))
+    parts.append(dict(name='cave', V=V, F=T, tone=np.concatenate(tone), D={s: G if s == 'jaw' else np.zeros_like(V) for s in SHAPES}))
     np.save(FACE / 'rig.npy', np.array(parts, object), allow_pickle=True)
 
 

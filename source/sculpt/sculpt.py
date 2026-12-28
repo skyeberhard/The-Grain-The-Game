@@ -264,7 +264,7 @@ def shirt():
     """His throat, in one piece from under the jaw to the point of his open shirt. The body's stand-in throat is left out, and the V of skin painted on its chest lies hidden under this one. At the sides and behind it dips into the shirt."""
     n = 120; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V = []; T = np.r_[np.linspace(0, .86, 14), 1.]          # a = 0 is his front
     for t in T:
-        k = t ** 1.1; rx, rz = 35 + 23 * k, 31.5 + 27 * k; y = (194 + 12 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); inner = step(30, 24, np.abs(x)); z = z * (1 - w) + (chest_front(x, y) + (1. if t < .9 else -2.5 + 3.5 * inner)) * w; V.append(np.stack([x, y, z], 1))
+        k = t ** 1.1; rx, rz = 35 + 23 * k, 31.5 + 27 * k; y = (194 + 12 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); inner = step(30, 24, np.abs(x)); most = np.interp(y, [214, 224, 243], [60, 39, 30]) + 30 * step(8, -14, z); mid = THROAT_X * step(212, 245, y); x = mid + np.clip(x - mid, -most, most); z = z * (1 - w) + (chest_front(x, y) + (1. if t < .9 else -2.5 + 3.5 * inner)) * w; V.append(np.stack([x, y, z], 1))
     m = 13; edge = V[-1][np.arange(-m, m + 1)]; rows = 7          # the V: the same columns run on, closing to a point
     for r in range(1, rows + 1):
         y = 243 + 23. * r / rows; half = np.interp(y, *OPEN) + 1.; x = edge[:, 0] / np.abs(edge[:, 0]).max() * half + THROAT_X * step(236, 250, y); V.append(np.stack([x, np.full(len(x), y), chest_front(x, y) + 1.], 1))
@@ -395,21 +395,22 @@ def locks(edge, seed=5):
         away = np.degrees(np.arccos(np.clip(d @ top, -1, 1))); t = d - top * (d @ top); t = unit(t - d * (t @ d) + [0, 0, -.25 * step(40, 10, away)] + rng.normal(0, .20, 3)); low = step(118, 146, y); up = np.interp(away, [0, 22, 45, 80], [10., 9., 5., 3.6]) * rng.uniform(.55, 1.25) + low; L = np.interp(away, [0, 25, 60], [15., 17., 16.]) * rng.uniform(.8, 1.2) + 4 * low; bend = np.cross(d, t) * rng.normal(0, 2.2)
         path = [b - t * L * .6 - d * 2.2, b - t * L * .1 + d * .1, b + t * L * .45 + d * up * .30 + bend * .4, b + t * L + d * up + bend]
         for k in (2, 3): q = path[k] - MID; r = np.linalg.norm(q); far = edge((q / r)[None])[0]; path[k] = MID + q / r * max(min(r, far + up), far + .3 * up)
+        if y > 124 and (path[0][1] > path[3][1] or path[0][2] > -40): continue          # those rooted low point up and forward, across the bare side of his neck
         if path[3][1] > 171 or np.abs(path[3][0]) > 32 and path[3][1] > 116 and path[3][2] > -36: continue          # over the collar the ends read as drips, and across his ear as cuts
         horn(path, rng.uniform(5., 8.), .2, 6, -9)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
 def bristles(P, F, D, seed=8):
-    """His sideburns and beard end in short hairs in every drawing, so the edge of his face is never a smooth line. Small spikes, rooted in the skin and moving with it."""
+    """His sideburns and beard end in short hairs in every drawing, so the edge of his face is never a smooth line. Fine hairs, rooted in the skin and moving with it. Each one wears the paint and the light of the spot it grows from, so it only shows at his outline and never as a scale on his cheek."""
     rng = np.random.default_rng(seed); N = normals(P, F); x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; ok = np.flatnonzero((x > np.interp(y, [140, 170, 190, 212], [41, 39, 32, 20])) & (y > 146) & (y < 213) & (z > -7) & (z < 17) & (np.abs(N[:, 2]) < .42)); pick = []          # only where the edge is, seen from the front: over the cheek they look like scales
     for i in rng.permutation(ok):
-        if all(((P[i] - P[j]) ** 2).sum() > 24. for j in pick): pick.append(i)
+        if all(((P[i] - P[j]) ** 2).sum() > 9. for j in pick): pick.append(i)
     V, T, src = [], [], []
     for i in pick:
-        n = N[i]; way = unit(n * .42 + [0, .95, -.10] + rng.normal(0, .12, 3)); side = unit(np.cross(way, n)); L = rng.uniform(4.5, 8.); w = rng.uniform(1.1, 1.9); b = P[i] - n * .5; k = len(V); V += [b - side * w, b + side * w, b + n * 1.3, b + way * L]; T += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3), (k + 2, k, k + 3), (k, k + 2, k + 1)]; src += [i] * 4
+        n = N[i]; way = unit(n * .34 + [0, .95, -.10] + rng.normal(0, .16, 3)); side = unit(np.cross(way, n)); L = rng.uniform(3.5, 7.5); w = rng.uniform(.45, .95); b = P[i] - n * .5; k = len(V); V += [b - side * w, b + side * w, b + n * .8, b + way * L]; T += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3), (k + 2, k, k + 3), (k, k + 2, k + 1)]; src += [i] * 4
     V, T = np.array(V), np.array(T); mid = V.reshape(-1, 4, 3).mean(1)[T[:, 0] // 4]; f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); bad = np.einsum('ij,ij->i', f, V[T].mean(1) - mid) < 0; T[bad] = T[bad][:, ::-1]
-    return V, T, np.tile([7.5 / 8, .4], (len(V), 1)), {k: D[k][src] for k in D}
+    return V, T, np.tile([7.5 / 8, .4], (len(V), 1)), {k: D[k][src] for k in D}, np.array(src)
 
 
 # ---- all of it
@@ -481,7 +482,7 @@ def build():
     for sx in (-1, 1): V, F = ear(sx); parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
     V, F = shirt(); parts.append(dict(name='shirt', V=V, F=F, D=zero(V)))
     for sx in (-1, 1): V, F = collar(sx); parts.append(dict(name='collar', V=V, F=F, D=zero(V)))
-    edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); W, T, tuv, WD = bristles(skin, tri, D); Z_ = zero(V); parts.append(dict(name='hair', V=np.r_[V, W], F=np.r_[F, T + len(V)], uv=np.r_[uv, tuv], D={k: np.r_[Z_[k], WD[k]] for k in SHAPES}))
+    edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); W, T, tuv, WD, src = bristles(skin, tri, D); Z_ = zero(V); parts.append(dict(name='hair', V=np.r_[V, W], F=np.r_[F, T + len(V)], uv=np.r_[uv, tuv], D={k: np.r_[Z_[k], WD[k]] for k in SHAPES}, root=np.r_[np.full(len(V), -1), src]))
     for p in parts:                      # his lids hang low in every drawing: that is his rest, not wide open
         b = p['D']['blink']; p['V'] = p['V'] + LIDS * b; b = p['D']['blink'] = b * (1 - LIDS); p['U'] = p['V']          # U: where the paint is put on
     for p in parts:
