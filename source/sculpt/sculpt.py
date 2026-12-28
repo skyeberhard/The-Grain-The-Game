@@ -300,6 +300,8 @@ CLUMPS = [
     ([(-3, 104, 48), (-1, 100, 57), (2, 95, 62), (7, 91, 62), (14, 88, 57)], 7),                                  # the front, thrown up and back
     ([(-3, 101, 48), (-5, 108, 52), (-4, 114, 49), (-3, 119, 44.5)], 12),                                        # the peak itself
     ([(-12, 80, 22), (-15, 75, 10), (-20, 71, -2)], 10)]
+# his right temple: broad locks running from the crown down into the sweep above, so the front hangs from the mass, not in front of it
+TEMPLE = [([(-18, 77, 2), (-31, 81, 18), (-43, 89, 30), (-51, 100, 32), (-55, 114, 29)], 17), ([(-26, 78, -10), (-41, 84, 8), (-50, 94, 22), (-55, 107, 26), (-56, 123, 25)], 18), ([(-38, 81, -18), (-49, 90, 0), (-54, 104, 13), (-56, 119, 19), (-54, 134, 21)], 18), ([(-45, 94, -18), (-51, 105, -4), (-53, 119, 6), (-51, 134, 12)], 16)]
 # the front mass: broad locks thrown up from the peak, then lying back along the crown. Heights over the hair's own surface follow in locks()
 SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
@@ -318,7 +320,7 @@ def locks(edge, seed=5):
     def horn(pts, width, thick=.24, seg=14, tone=None):
         nonlocal n0
         pts = np.array(pts, float); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; t = np.linspace(0, 1, seg); p = CubicSpline(k / k[-1], pts)(t); tan = unit(np.gradient(p, axis=0)); nor = unit(p - np.array([0, 128., -6])); side = unit(np.cross(tan, nor)); nor = np.cross(side, tan); nor *= np.sign(np.einsum('ij,ij->i', nor, p - [0, 128., -6]))[:, None]
-        w = width * np.interp(t, [0, .25, .6, .85, 1], [.8, 1, .84, .42, .02]); tone = rng.integers(0, 7) if tone is None else tone; a = np.arange(8) * np.pi / 4; u = np.array([1, .75, .5, .25, 0, .25, .5, .75])
+        w = width * np.interp(t, [0, .25, .6, .85, 1], [.8, 1, .84, .42, .02] if tone != -8 else [1.1, 1, .66, .32, .02]); tone = rng.integers(0, 7) if tone is None else tone; a = np.arange(8) * np.pi / 4; u = np.array([1, .75, .5, .25, 0, .25, .5, .75])
         for i in range(seg):
             for j in range(8): V.append(p[i] + side[i] * w[i] * .5 * np.cos(a[j]) + nor[i] * w[i] * thick * np.sin(a[j]) * (1 if a[j] < np.pi else .6)); UV.append([(tone + u[j] * .94 + .03) / 8, .02 + .96 * t[i]])
         f = np.array([q for i in range(seg - 1) for j in range(8) for q in ((n0 + i * 8 + j, n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + j), (n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + (j + 1) % 8, n0 + i * 8 + 8 + j))]); g = np.array(V); c = p[(f[:, 0] - n0) // 8]
@@ -342,8 +344,9 @@ def locks(edge, seed=5):
         if min(hairline(np.array(root))) < 3: v = base + [0, 0, -6] - MID; root = [base * .5 + (MID + v * (1 - 2.5 / np.linalg.norm(v))) * .5]          # never rooted in bare skin
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
     for p, w in FLICKS: horn(p, w, .22, 10, -9)
+    for p, w in TEMPLE: horn(p, w, .22, 14, -9)
     for x, z, lean, up, back, w in CROWN:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
-        v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .5, 3.5, 11], b + [-lean * .15, -.5, 4], b + [lean * .45, -up * .62, -back * .30], b + [lean, -up, -back]], w, .30, 10, -9)
+        v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
