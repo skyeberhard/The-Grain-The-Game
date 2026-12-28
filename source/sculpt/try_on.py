@@ -6,10 +6,11 @@ import json, shutil, sys
 from pathlib import Path
 import cv2
 import numpy as np
+from scipy.interpolate import LinearNDInterpolator
 from PIL import Image
-import paint, sculpt as S
+import paint, sculpt as S, walk
 
-HERE = Path(__file__).parent; PAGE = HERE.parent.parent / 'page'
+HERE = Path(__file__).parent; PAGE = HERE.parent.parent / 'page'; REF = HERE.parent.parent / 'reference'
 
 SHADER = r"""  sculpt: [`${V}
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 n; layout(location=3) in float m;
@@ -63,9 +64,40 @@ def throat(out):
 def lapels(out):
     """The page's coat collar stands 12 to 16 units higher beside his jaw than the drawing's and hides half of it. In this copy only, bring its sides down to the drawn height."""
     m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; raw = bytearray((out / 'thomas.bin').read_bytes()); kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); s, n = m['range']['collar']; v = np.frombuffer(raw, kind, m['verts']); i = np.unique(np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4)); P = v['p'][i, :3] / 16.
-    a = np.abs(np.degrees(np.arctan2(P[:, 0] + 4.5, P[:, 2] + 20))); top = np.interp(a, [30, 50, 70, 90, 110, 130, 150, 180], [215, 187, 173, 168, 163, 160, 158, 157]); low = np.interp(a, [30, 50, 70, 90, 110, 130, 150, 180], [262, 252, 239, 231, 220, 208, 203, 199]); drop = np.interp(a, [20, 40, 60, 80, 100, 125, 150], [0, 13, 20, 19, 14, 6, 0]) * S.step(1.05, .0, (P[:, 1] - top) / (low - top)); y = v['p'].copy(); y[i, 1] = np.round((P[:, 1] + drop) * 16); pull = np.interp(a, [30, 50, 65, 115, 140, 160], [0, 9, 13, 11, 5, 0]) * S.step(.75, .0, (P[:, 1] - top) / (low - top)); r = np.hypot(P[:, 0] + 4.5, P[:, 2] + 20); d = np.maximum(r - 49, 0); k = np.where(d > 0, 49 + d * d / (d + pull + 1e-6), r) / np.maximum(r, 1); y[i, 0] = np.round(((P[:, 0] + 4.5) * k - 4.5) * 16); y[i, 2] = np.round(((P[:, 2] + 20) * k - 20) * 16)          # and it closes round his neck, as drawn, instead of standing off it like a bowl
-    s, n = m['range']['trunk']; k = np.unique(np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4)); Q = v['p'][k, :3] / 16.; b = np.abs(np.degrees(np.arctan2(Q[:, 0] + 4.5, Q[:, 2] + 20))); y[k, 1] = np.round((Q[:, 1] + 1.15 * np.interp(b, [20, 40, 60, 80, 100, 125, 150], [0, 13, 20, 19, 14, 6, 0]) * S.step(285, 225, Q[:, 1]) * S.step(150, 118, np.hypot(Q[:, 0] + 4.5, Q[:, 2] + 20))) * 16)          # the shoulder under it goes along, or it pokes through
+    a = np.abs(np.degrees(np.arctan2(P[:, 0] + 4.5, P[:, 2] + 20))); top = np.interp(a, [30, 50, 70, 90, 110, 130, 150, 180], [215, 187, 173, 168, 163, 160, 158, 157]); low = np.interp(a, [30, 50, 70, 90, 110, 130, 150, 180], [262, 252, 239, 231, 220, 208, 203, 199]); drop = np.interp(a, [20, 40, 60, 80, 100, 125, 150], [0, 13, 20, 19, 14, 6, 0]) * (.8 + .2 * S.step(1.05, .0, (P[:, 1] - top) / (low - top))); y = v['p'].copy(); y[i, 1] = np.round((P[:, 1] + drop) * 16); pull = np.interp(a, [30, 50, 65, 115, 140, 160], [0, 9, 13, 11, 5, 0]) * (.45 + .55 * S.step(.75, .0, (P[:, 1] - top) / (low - top))); r = np.hypot(P[:, 0] + 4.5, P[:, 2] + 20); d = np.maximum(r - 49, 0); k = np.where(d > 0, 49 + d * d / (d + pull + 1e-6), r) / np.maximum(r, 1); y[i, 0] = np.round(((P[:, 0] + 4.5) * k - 4.5) * 16); y[i, 2] = np.round(((P[:, 2] + 20) * k - 20) * 16)          # and it closes round his neck, as drawn, instead of standing off it like a bowl
+    k = np.unique(np.concatenate([np.frombuffer(raw, '<u4', q[1], m['verts'] * 24 + q[0] * 4) for q in (m['range'][j] for j in ('trunk', 'L arm', 'R arm'))])); Q = v['p'][k, :3] / 16.; b = np.abs(np.degrees(np.arctan2(Q[:, 0] + 4.5, Q[:, 2] + 20))); y[k, 1] = np.round((Q[:, 1] + 1.15 * np.interp(b, [20, 40, 60, 80, 100, 125, 150], [0, 13, 20, 19, 14, 6, 0]) * S.step(285, 225, Q[:, 1]) * S.step(172, 112, np.hypot(Q[:, 0] + 4.5, Q[:, 2] + 20))) * 16)          # the shoulder under it goes along, or it pokes through
+    y[i[0]:i[0] + 97, 1] += np.round(16 * 24 * np.interp(a[:97], [30, 50, 110, 140], [0, 1, 1, 0])).astype(np.int16)          # its lining reaches further down inside, or the back of the outer cloth showed there
+    j = np.arange(i[0], i[0] + 194); y[j, 0] = np.round((y[j, 0] + 72) * .93 - 72); y[j, 2] = np.round((y[j, 2] + 320) * .93 - 320)
     w = v.copy(); w['p'] = y; raw[:m['verts'] * 24] = w.tobytes(); (out / 'thomas.bin').write_bytes(raw)
+
+
+def skirt(out):
+    """Below his waist the coat is a hanging sheet over the body. It jumped out 10 units within a hand's width of the waist, and the body poked through it there. Now it leaves the waist flush
+    and opens out down to his hips; the body under it is left out where nobody can see it. So is the flat panel across his thighs that ended in a straight line: his trouser legs are behind it."""
+    m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; raw = bytearray((out / 'thomas.bin').read_bytes()); kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); v = np.frombuffer(bytes(raw), kind, m['verts']); c = m['clips']['rest']; rows, cols = m['grid']
+    M = np.frombuffer(bytes(raw), '<f4', m['bones'] * 12, c['b']).reshape(-1, 3, 4); T = np.einsum('nk,nkij->nij', v['w'] / 255., M[v['b']]); P = np.einsum('nij,nj->ni', T[..., :3], v['p'][:, :3] / 16.) + T[..., 3]          # the body as he stands
+    A = np.frombuffer(bytes(raw), '<i2', c['n'] * rows * cols * 3, c['a']).reshape(c['n'], rows, cols, 3) / 8.; F = A[0]; mid = np.array([F[..., 0].mean(), F[..., 2].mean()]); s, n = m['range']['trunk']; f = np.frombuffer(bytes(raw), '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3).copy(); t = P[np.unique(f)]
+    turn = lambda q: np.degrees(np.arctan2(q[..., 0] - mid[0], q[..., 2] - mid[1])); far = lambda q: np.hypot(q[..., 0] - mid[0], q[..., 2] - mid[1]); R = far(F); want = R.copy()
+    tri = np.concatenate([t] * 3); ang = turn(t); skin = LinearNDInterpolator(np.stack([np.r_[ang - 360, ang, ang + 360] * 1.5, tri[:, 1]], 1), np.tile(far(t), 3)); body = skin(turn(F[:10]) * 1.5, F[:10, :, 1]); body = np.where(np.isnan(body), R[:10], body)
+    for r in range(10):
+        b = body[r] if r == 0 else np.convolve(np.pad(np.maximum(body[r], body[0] - 2), 2, 'edge'), [.1, .2, .4, .2, .1], 'valid'); ease = S.step(1, 10, r); want[r] = (b + .4 + 2 * r) * (1 - ease) + R[r] * ease          # the top row lies exactly on him
+    way = np.stack([F[..., 0] - mid[0], F[..., 2] - mid[1]], -1) / R[..., None] * (want - R)[..., None]; 
+    for c in m['clips'].values(): A = np.frombuffer(bytes(raw), '<i2', c['n'] * rows * cols * 3, c['a']).reshape(c['n'], rows, cols, 3) / 8.; A[..., 0] += way[..., 0]; A[..., 2] += way[..., 1]; raw[c['a']:c['a'] + A.size * 2] = np.round(A * 8).astype('<i2').tobytes()
+    y = v['p'].copy(); k = np.unique(f); q = P[k]; edge = np.interp(turn(q), turn(F[0]), F[0, :, 1], period=360); d = np.clip((q[:, 1] - edge) * .5, 0, 6) * (np.abs(turn(q)) > 27); r = np.hypot(y[k, 0], y[k, 2] - mid[1] * 16); y[k, 0] = y[k, 0] * (1 - d * 16 / r); y[k, 2] = mid[1] * 16 + (y[k, 2] - mid[1] * 16) * (1 - d * 16 / r)          # and just below it he draws in, so nothing comes through
+    cut = k[(q[:, 1] > 585) & (q[:, 1] < 625) & (q[:, 2] > 0)]; cut = cut[np.argsort(P[cut, 0])]; L = np.unique(np.concatenate([np.frombuffer(bytes(raw), '<u4', e[1], m['verts'] * 24 + e[0] * 4) for e in (m['range'][j] for j in ('L leg', 'R leg'))])); g = v['p'][L] / 16.; front = v['p'][cut] / 16.
+    lift = S.step(730, 606, g[:, 1]) * S.step(0, 60, v['n'][L, 2]) * S.step(62, 50, np.abs(g[:, 0] + 4)); y[L, 2] = np.round(16 * (g[:, 2] * (1 - lift) + (np.interp(g[:, 0], front[:, 0], cv2.GaussianBlur(front[:, 2:3].astype(np.float32), (1, 9), 0)[:, 0]) - .8) * lift))          # his thighs come forward to meet the shirt front
+    w = v.copy(); w['p'] = y; raw[:m['verts'] * 24] = w.tobytes()
+    q = P[f]; under = (q[..., 1].min(1) > 462) & (np.abs(turn(q)).min(1) > 42); panel = q[..., 1].min(1) > 600; f[under | panel] = 0; raw[m['verts'] * 24 + s * 4:m['verts'] * 24 + (s + n) * 4] = f.tobytes(); (out / 'thomas.bin').write_bytes(raw)
+
+
+def trousers(out):
+    """With the flat panel gone his trouser legs show from the belt down, and up there they carried plain cloth. Lay the full-body drawing's own folds on them, down to where the old paint was already the drawing's."""
+    m = json.loads((out / 'forge.json').read_text())['bodies']['thomas']; kind = np.dtype([('p', '<i2', 4), ('t', '<u2', 2), ('n', 'i1', 4), ('b', 'u1', 4), ('w', 'u1', 4)]); raw = (out / 'thomas.bin').read_bytes(); v = np.frombuffer(raw, kind, m['verts']); P = v['p'][:, :3] / 16.; pic = np.array(Image.open(out / 'thomas-skin.webp').convert('RGB')).astype(np.float32); h, w = pic.shape[:2]; uv = v['t'] / 65535. * [w, h]
+    art = cv2.GaussianBlur(np.array(Image.open(REF / 'Thomas full body.jpg').convert('RGB')).astype(np.float32), (0, 0), .7); f = np.concatenate([np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3) for s, n in (m['range'][k] for k in ('L leg', 'R leg'))]); f = f[(v['n'][f][..., 2].mean(1) > 12) & (P[f][..., 1].min(1) < 800)]
+    g, Z = paint.raster(uv, f, np.c_[P, P[:, 2]], w, h); on = Z > -1e8; X = g[on][:, :3]; b = S.step(640, 740, X[:, 1]); q = np.stack([584 - 2 * b + (1.54 - .07 * b) * X[:, 0], 208 + 37 * b + (1.54 - .07 * b) * (X[:, 1] - 148)], 1).astype(np.float32); new = paint.pick(art, q); old = pic[on]; seen = S.step(6, 2, new[:, 0] - new[:, 2]) * S.step(70, 58, np.abs(X[:, 0]))          # not where the drawing's coat hangs over them
+    low = (X[:, 1] > 735) & (seen > .9); lum = np.array([.3, .59, .11]); gain = np.median(old[low] @ lum) / np.median(new[low] @ lum); k = (seen * S.step(780, 730, X[:, 1]))[:, None]; out_ = old * (1 - k) + (new @ lum)[:, None] * gain * k
+    side = (S.step(-47, -50, X[:, 0]) * S.step(772, 768, X[:, 1]))[:, None]; pic[on] = out_ * (1 - side) + np.clip(new @ lum, 0, 60)[:, None] * 1.18 * np.array([.92, .76, .66]) * side          # the inner edge of his coat's right front: the sheet stops short of it, so it is painted on
+    Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
 
 
 def coat(out):
@@ -74,11 +106,19 @@ def coat(out):
     for part in ('L leg', 'R leg', 'L boot', 'R boot'):
         s, n = m['range'][part]
         for f in np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3): cv2.fillConvexPoly(legs, uv[f].astype(np.int32), 1)
-    lum = pic @ np.array([.3, .59, .11], np.float32); hue = (pic.max(2) - pic.min(2)) / np.maximum(pic.max(2), 1); k = (S.step(26, 44, cv2.GaussianBlur(lum, (0, 0), 4)) * S.step(.22, .14, hue) * S.step(120, 95, lum) * (1 - legs))[..., None]; Image.fromarray(np.clip(pic * (1 - k) + lum[..., None] * np.array([.84, .76, .70]) * k, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
+    P = v['p'][:, :3] / 16.; s, n = m['range']['trunk']; f = np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3); c = P[f].mean(1); f = f[(v['n'][f][..., 2].mean(1) > 20) & (c[:, 1] > 262) & (c[:, 0] > np.interp(c[:, 1], [262, 300, 360, 440], [-31, -43, -48, -50])) & (c[:, 0] < np.interp(c[:, 1], [262, 300, 360, 440], [31, 41, 40, 36]))]; vest = np.zeros((h, w), np.uint8)
+    for q in f: cv2.fillConvexPoly(vest, uv[q].astype(np.int32), 1)          # shirt and waistcoat, which are no part of the coat
+    s, n = m['range']['collar']; b = np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).min(); q = uv[b:b + 194]; y0, x0 = q.min(0)[::-1].astype(int); y1, x1 = q.max(0)[::-1].astype(int) + 3; pic[y0 - 4:y1, x0 - 4:x1 + 2] = (15, 14, 16)          # inside the standing collar it is black shadow, as drawn: lit cloth there cut his head off from the coat
+    lum = pic @ np.array([.3, .59, .11], np.float32); feet = np.zeros((h, w), np.uint8)
+    for part in ('L boot', 'R boot'):
+        s, n = m['range'][part]
+        for f in np.frombuffer(raw, '<u4', n, m['verts'] * 24 + s * 4).reshape(-1, 3): cv2.fillConvexPoly(feet, uv[f].astype(np.int32), 1)
+    hue = (pic.max(2) - pic.min(2)) / np.maximum(pic.max(2), 1); k = (S.step(26, 44, cv2.GaussianBlur(lum, (0, 0), 4)) * S.step(.22, .14, hue) * S.step(120, 95, lum) * (1 - legs) * (1 - vest))[..., None]; lum = lum * (1 - .18 * cv2.GaussianBlur(vest.astype(np.float32), (0, 0), 5) * S.step(28, 50, lum)); navy = (1 - k) * (S.step(.22, .14, hue) * S.step(95, 70, lum) * (1 - feet))[..., None]; dark = lum * (1 - .32 * legs * (1 - feet))          # shirt and trousers are one blue-black; the trousers were a paler gray below the coat's opening, with a line across his thighs
+    Image.fromarray(np.clip(pic * (1 - k - navy) + lum[..., None] * np.array([.86, .755, .70]) * k + dark[..., None] * np.array([.91, .90, 1.04]) * navy, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
 
 
 def main(out, page=PAGE):
-    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); paint.main(out); throat(out); lapels(out); coat(out); s = (out / 'app.js').read_text()
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); walk.build(out); paint.main(out); throat(out); lapels(out); skirt(out); trousers(out); coat(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + '/* ---- drawing a frame ---- */')
     s = swap(s, 'for (const p of cast) if (p.body) drawBody(p, vp, eye, t);', 'for (const p of cast) if (p.body) { drawBody(p, vp, eye, t); if (sculpt.on && p === sculpt.p) drawSculpt(p, vp, eye, t); }')

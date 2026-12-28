@@ -248,7 +248,7 @@ def shirt():
     """His throat between the neck and the chest. It closes the body where the stand-in throat is left out, and dips under the chest so no edge shows."""
     n = 96; a = np.arange(n) * 2 * np.pi / n; f = (1 + np.cos(a)) / 2; V = []          # a = 0 is his front
     for t in (0., .12, .3, .5, .7, .86, 1.):
-        k = t ** 1.1; rx, rz = 35 + 29 * k, 31.5 + 27 * k; y = (200 + 19 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); z = z * (1 - w) + (chest(x, y) + (.5 if t < .9 else -2.5)) * w; V.append(np.stack([x, y, z], 1))
+        k = t ** 1.1; rx, rz = 35 + 23 * k, 31.5 + 27 * k; y = (194 + 12 * f ** 1.3) * (1 - t) + 243 * t; x, z = rx * np.sin(a), -20 - k + rz * np.cos(a); w = step(.1, .6, np.cos(a)) * step(.3, .86, t); z = z * (1 - w) + (chest(x, y) + (.5 if t < .9 else -2.5)) * w; V.append(np.stack([x, y, z], 1))
     F = np.array([q for r in range(6) for i in range(n) for q in ((r * n + i, r * n + (i + 1) % n, r * n + n + i), (r * n + (i + 1) % n, r * n + n + (i + 1) % n, r * n + n + i))]); V = np.concatenate(V); return V, outward(V, F, np.array([0, 270., -20]))
 
 
@@ -303,14 +303,13 @@ CLUMPS = [
 # his right temple: broad locks running from the crown down into the sweep above, so the front hangs from the mass, not in front of it
 TEMPLE = [([(-18, 77, 2), (-31, 81, 18), (-43, 89, 30), (-51, 100, 32), (-55, 114, 29)], 17), ([(-26, 78, -10), (-41, 84, 8), (-50, 94, 22), (-55, 107, 26), (-56, 123, 25)], 18), ([(-38, 81, -18), (-49, 90, 0), (-54, 104, 13), (-56, 119, 19), (-54, 134, 21)], 18), ([(-45, 94, -18), (-51, 105, -4), (-53, 119, 6), (-51, 134, 12)], 16)]
 # loose strands hanging behind his ears, from the full-body drawing: his left side; the right is the same, turned over and uneven
-STRANDS = [([(43, 114, -37), (51, 124, -40), (55, 136, -41), (63, 148, -39)], 8), ([(44, 122, -32), (51, 135, -35), (54, 149, -36), (62, 164, -33)], 9), ([(43, 134, -30), (49, 148, -33), (50, 160, -34), (54, 172, -32)], 7), ([(42, 106, -40), (51, 113, -45), (56, 122, -47), (64, 131, -46)], 7)]
+STRANDS = [([(43, 114, -37), (51, 124, -40), (55, 134, -41), (60, 143, -39)], 8), ([(42, 106, -40), (51, 113, -45), (56, 122, -47), (64, 131, -46)], 7)]          # two more hung past his ears; head on they were wires below the lobes
 # the front mass: broad locks thrown up from the peak, then lying back along the crown. Heights over the hair's own surface follow in locks()
 SWEPT = [([(-1, 105, 47), (1, 97, 56), (3, 86, 50), (6, 76, 30), (8, 70, 8), (8, 66, -14)], 15), ([(3, 104, 47), (10, 96, 52), (14, 86, 44), (18, 77, 26), (20, 72, 6), (20, 70, -12)], 14), ([(-4, 105, 47), (-9, 96, 55), (-12, 85, 48), (-13, 76, 28), (-13, 71, 6), (-12, 68, -14)], 15),
          ([(-5, 103, 47), (-17, 93, 51), (-24, 85, 41), (-29, 79, 24), (-32, 76, 4), (-34, 76, -14)], 15), ([(6, 103, 46), (18, 94, 47), (25, 86, 36), (30, 81, 18), (34, 80, 0), (36, 82, -18)], 13), ([(-6, 98, 46), (-26, 92, 45), (-37, 87, 30), (-43, 86, 12), (-46, 88, -8)], 15)]
 
 # the strongest spikes behind, placed by hand so that from the back and from either pure side something always breaks the outline: two on his right, one on his left, one on the crown
-FLICKS = [([(-22, 84, -34), (-33, 81, -43), (-43, 80, -50), (-52, 80, -54)], 13), ([(-32, 108, -36), (-45, 109, -44), (-54, 113, -49), (-63, 119, -51)], 12.5), ([(30, 99, -40), (41, 98, -48), (49, 101, -54), (55, 107, -58)], 12), ([(3, 78, -22), (5, 72, -36), (7, 70, -50), (10, 72, -63)], 12),
-          ([(-8, 79, -14), (-12, 73, -26), (-17, 68, -40), (-23, 67, -53)], 11), ([(26, 128, -52), (30, 131, -62), (35, 137, -70), (41, 146, -76)], 13)]          # the last two are drawn: the crown spike and the one at his nape in both profiles
+FLICKS = [([(-22, 84, -34), (-33, 81, -43), (-43, 80, -50), (-52, 80, -54)], 13), ([(-32, 108, -36), (-45, 109, -44), (-54, 113, -49), (-63, 119, -51)], 12.5), ([(30, 99, -40), (41, 98, -48), (49, 101, -54), (55, 107, -58)], 12)]          # three more stood up at the crown and the nape, as drawn; Skylar wants the back smooth
 
 # where on the crown (across, front to back), how far it leans out, stands up and lies back, and its width
 CROWN = [(-7, 34, -9, 10, 6, 7), (12, 30, 12, 12, 9, 7.5), (-22, 25, -15, 9, 10, 7.5), (27, 21, 14, 9, 8, 7), (3, 12, 6, 9, 14, 8), (-15, 2, -13, 9, 18, 8.5), (18, -3, 13, 5, 14, 7.5), (-33, 3, -13, 4, 11, 7), (34, -4, 14, 7, 11, 7.5),
@@ -327,6 +326,9 @@ def locks(edge, seed=5):
             for j in range(8): V.append(p[i] + side[i] * w[i] * .5 * np.cos(a[j]) + nor[i] * w[i] * thick * np.sin(a[j]) * (1 if a[j] < np.pi else .6)); UV.append([(tone + u[j] * .94 + .03) / 8, .02 + .96 * t[i]])
         f = np.array([q for i in range(seg - 1) for j in range(8) for q in ((n0 + i * 8 + j, n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + j), (n0 + i * 8 + (j + 1) % 8, n0 + i * 8 + 8 + (j + 1) % 8, n0 + i * 8 + 8 + j))]); g = np.array(V); c = p[(f[:, 0] - n0) // 8]
         nrm = np.cross(g[f[:, 1]] - g[f[:, 0]], g[f[:, 2]] - g[f[:, 0]]); bad = np.einsum('ij,ij->i', nrm, g[f].mean(1) - c) < 0; f[bad] = f[bad][:, ::-1]; F.extend(f.tolist()); n0 += seg * 8
+    def lie(pts, z):
+        """Behind his ears the locks lie down on the mass and only their ends lift off it: standing up they read as stray tufts."""
+        q = np.array(pts, float) - MID; r = np.linalg.norm(q, axis=1); d = q / r[:, None]; most = edge(d) + np.array([.6, 1.2, 2.2]); k = step(26, 8, z); return MID + d * (r * (1 - k) + np.minimum(r, most) * k)[:, None]
     for p, w in SWEPT:
         q = np.array(p, float); v = q - MID; d = unit(v); far = np.linalg.norm(v, axis=1); top = edge(d); k = np.arange(len(q)); q = MID + d * np.where(k < 2, far, top + np.interp(k, [2, 3, 4, 5], [4.5, 2, .6, -2]))[:, None]; horn(q, w, .2, 18, -9)          # -9: painted with the drawn hair at that spot, so the mass reads as one
     for p, w in CLUMPS:          # both profiles show the front ones hanging further forward than the marks solved to; from the front nothing changes
@@ -344,17 +346,20 @@ def locks(edge, seed=5):
         L = np.linalg.norm(tip - base); way = (a - base) / (np.linalg.norm(a - base) + 1e-9); root = []
         for t in (1.7, .8): v = base - way * min(L, 14) * t * .7 - MID; r = np.linalg.norm(v); root.append(MID + v / r * min(r, edge((v / r)[None])[0] - (2.6 if t > 1 else .8)))
         if min(hairline(np.array(root))) < 3: v = base + [0, 0, -6] - MID; root = [base * .5 + (MID + v * (1 - 2.5 / np.linalg.norm(v))) * .5]          # never rooted in bare skin
+        if base[2] < 26: a, b, tip = lie((a, b, tip), base[2])
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
-    for p, w in FLICKS: horn(p, w, .22, 10, -9)
+    for p, w in FLICKS: horn([p[0], *lie(p[1:], p[0][2])], w, .22, 10, -9)
     for p, w in TEMPLE: horn(p, w, .22, 14, -9)
     for sx in (1, -1):
         for n, (p, w) in enumerate(STRANDS): horn(np.array(p) * [sx, 1, 1] + [0, 3 * (sx < 0) * (-1) ** n, 0], w, .22, 10)
     for row, (e0, e1, n, w) in enumerate(((58, 2, 5, 23), (24, -22, 6, 21), (8, -23, 9, 13))):          # the back, combed down from the crown in three layers of broad overlapping locks painted as one mass, the lowest flicking out over his collar
         for i in range(n):
-            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (112 - 6 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-9, 9), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 1.8 + 5. * (row == 2)]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
-    for x, z, lean, up, back, w in CROWN:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
+            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (112 - 6 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-9, 9), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 1.8 + 1.6 * (row == 2)]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
+    for x, z, lean, up, back, w in [q for q in CROWN if q[1] > 5]:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
+        up, back = up * (1 - .55 * step(4, -16, z)), back * (1 - .35 * step(4, -16, z))
         v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
-    V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
+    V = np.array(V); v = V - MID; r = np.linalg.norm(v, axis=1); most = edge(v / r[:, None]) + 1.5; V = MID + v * (np.where(r > most, most + (r - most) * (1 - .75 * step(18, 0, V[:, 2])), r) / r)[:, None]          # nothing behind his ears stands more than a little off the mass
+    V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
 def bristles(P, F, D, seed=8):

@@ -215,7 +215,7 @@ def throat_art(p, sheet):
     x0, y0, w, h = BIB; X = np.stack(np.meshgrid(np.linspace(-56, 48, w), np.linspace(196, 266, h)), -1).reshape(-1, 2)
     if not sheet[y0 + 5, x0 + 5].any():
         px, a = front(np.c_[X, X[:, 0] * 0]); sheet[y0:y0 + h, x0:x0 + w] = untied(X, warm(pick(a, px.astype(np.float32)))).reshape(h, w, 3)
-        gx, gy = X[:, 0], X[:, 1]; hang = 241 - .55 * np.abs(gx) - 19 * np.abs((gx * .15) % 1 - .5) - 9 * np.abs((gx * .27 + .3) % 1 - .5); under = (S.step(.6, -.6, gy - hang) * S.step(31, 27, np.abs(gx + 1))).reshape(h, w, 1); b = sheet[y0:y0 + h, x0:x0 + w]; b[:] = b * (1 - under) + np.array([7, 5, 6.]) * under          # the shadow under his chin runs out in strokes down the throat, as drawn, and doesn't stop at a line
+        gx, gy = X[:, 0], X[:, 1]; hang = 222 - .016 * (gx + 3) ** 2 + 5 * np.abs((gx * .31) % 1 - .5) + 3 * np.abs((gx * .53 + .3) % 1 - .5); under = S.step(.6, -.6, gy - hang).reshape(h, w, 1); b = sheet[y0:y0 + h, x0:x0 + w]; b[:] = b * (1 - under) + np.array([7, 5, 6.]) * under          # the shadow under his chin is one round shape with a short ragged edge, as drawn. The skin runs down past both ends of it into his collar
     V = p['V']; t = np.stack([x0 + (V[:, 0] + 56) / 104 * (w - 1), y0 + (V[:, 1] - 196) / 70 * (h - 1)], 1); back = S.step(14, 2, V[:, 2]); side = np.where(V[:, 0] > 0, 38., -46.); x = np.clip(V[:, 0] * (1 - back) + side * back, -46, 38); t[:, 0] = x0 + (x + 56) / 104 * (w - 1); sheet[y0 + h - 12:y0 + h, x0:x0 + 12] = (30, 29, 34); t[V[:, 2] < -4] = (x0 + 6, y0 + h - 6); return t          # round the back it is plain dark shirt
 
 
