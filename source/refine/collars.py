@@ -8,21 +8,24 @@ from types import SimpleNamespace as Spec
 import cv2
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.interpolate import PchipInterpolator
 
 from body import BONES
 from ink import INK, lay, line, noise
 
 PART = 208
+MID = -14.              # the middle of every neck, front to back
 # last: last drawn row of the head drawings, the rows below only repeat it. tile: the collar's cloth, in an empty part of the skin sheet.
-# top, low: height of the fold and of the hem, by angle from the back of the neck. rise: how far the fold stands off the neck
+# fold: angle from the back of the neck, height, distance from the middle of the neck. hem: angle, height. Both run from the back to the
+# front point. deep: how far down the inside is seen. roll: how round the turned part is
 CORRA = Spec(last=227, first=202, light=52, spread=15, tile=(760, 2120, 900, 96), cloth=(99, 97, 93), seed=8, pulls=34, stitch=(80,),
-             mid=([206, 230, 250, 330], [-14, -20, -16, -8]), reach=141,
-             top=([0, 60, 95, 120, 141], [203, 205, 212, 226, 250]), low=([0, 50, 90, 120, 141], [231, 233, 243, 256, 262]),
-             rise=(2.5, 6.5, 9.5, 9, 7, 4.5), skirt=198, face=(92, 192), nose=140, beard=False)
-THOMAS = Spec(last=230, first=150, light=42, spread=14, tile=(60, 2300, 1000, 96), cloth=(66, 65, 68), seed=21, pulls=26, stitch=(84, 78),
-              mid=([180, 204, 228, 260, 330], [-7, -13, -24, -32, -34]), reach=146,
-              top=([0, 45, 70, 90, 110, 130, 146], [163, 166, 179, 196, 213, 230, 243]), low=([0, 45, 80, 110, 134, 146], [195, 200, 219, 244, 268, 256]),
-              rise=(2, 6, 10, 11, 10, 6), skirt=1e4, face=(100, 215), nose=128, beard=True)
+             fold=([0, 45, 90, 116, 134, 146], [203, 204, 210, 219, 231, 246], [52, 52, 50, 51, 53, 54]),
+             hem=([0, 45, 90, 116, 136, 150], [225, 227, 235, 243, 254, 268]), deep=16, roll=4,
+             skirt=198, face=(92, 192), nose=140, beard=False)
+THOMAS = Spec(last=230, first=150, light=42, spread=14, tile=(60, 2300, 1000, 96), cloth=(51, 50, 53), seed=21, pulls=26, stitch=(84, 78),
+              fold=([0, 45, 90, 112, 124, 132], [157, 159, 169, 182, 194, 206], [61, 62, 65, 67, 68, 68]),
+              hem=([0, 45, 88, 108, 126, 146], [198, 204, 228, 236, 242, 262]), deep=40, roll=3,
+              skirt=1e4, face=(100, 215), nose=128, beard=True)
 
 HERRIN = Spec(last=209, face=(88, 185), nose=118, skirt=1e4, stop=178)
 
@@ -122,6 +125,8 @@ def tuck(body, heads, cell, all_of_it=False):
         for t in F[toward]:
             cv2.fillConvexPoly(cover, np.int32(at[t].round()), 1)
         rgb = q[..., :3].astype(int)
+        if all_of_it:                                                   # leave a rim behind the fold, or light shows through between hair and collar
+            cover = cv2.erode(cover, np.ones((7, 7), np.uint8))
         skin = (rgb[..., 0] > 84) & (rgb[..., 0] - rgb[..., 2] > 24)
         skin = cv2.dilate(skin.astype(np.uint8), np.ones((3, 3), np.uint8))
         gone = cv2.GaussianBlur((cover if all_of_it else cover & skin).astype(np.float32), (0, 0), .6)
@@ -152,42 +157,47 @@ def cloth(skin, o):
 
 
 def collar(body, skin, o):
+    """A turned-down collar between two lines: the fold, standing round the neck, and the hem, lying on shoulders and chest. Both are
+    read off the reference pictures, by angle from the back of the neck. The front ends in the point where the two lines stop."""
     cloth(skin, o)
     TILE = o.tile
     trunk = body.verts('trunk')
     trunk = trunk[body.pos[trunk][:, 1] < 330]
     p = body.pos[trunk]
     ys = np.unique(p[:, 1].round(1))
-    mid = lambda y: np.interp(y, *o.mid)
-    turn = np.radians(np.arange(-180, 181, 3))                          # 0 is behind her
+    turn = np.radians(np.arange(-180, 181, 3))                          # 0 is behind
     wall = np.zeros((len(ys), len(turn)))
     for i, y in enumerate(ys):
         ring = p[np.abs(p[:, 1] - y) < .6]
-        a = np.arctan2(ring[:, 0], -(ring[:, 2] - mid(y)))
+        a = np.arctan2(ring[:, 0], -(ring[:, 2] - MID))
         k = np.argsort(a)
-        wall[i] = np.interp(turn, a[k], np.hypot(ring[:, 0], ring[:, 2] - mid(y))[k], period=2 * np.pi)
+        wall[i] = np.interp(turn, a[k], np.hypot(ring[:, 0], ring[:, 2] - MID)[k], period=2 * np.pi)
     chest = lambda t, y: ndi.map_coordinates(wall, [np.interp(y, ys, np.arange(len(ys))), np.interp(t, turn, np.arange(len(turn)))], order=1, mode='nearest')
 
-    n, reach = 97, np.radians(o.reach)
-    first = ys.min()
-    t = np.linspace(-reach, reach, n)
-    deg = np.abs(np.degrees(t))
-    top = np.interp(deg, *o.top)
-    low = np.interp(deg, *o.low)
-    end = np.clip((o.reach - deg) / 16, .12, 1)                             # flattens into the lapel drawn on the smock
-    r = o.rise
-    down = [(0, 14, 1.5, 0), (0, 0, r[0], 6), (0, 0, r[1], 14), (.22, 0, r[2], 28), (.5, 0, r[3], 48), (.78, 0, r[4], 70), (1, 0, r[5], 94), (1, -1, .2, 95)]
-    pos, uv = [], []
-    lift = chest(t, np.maximum(top, first))
-    for along, inside, off, v in down:
-        y = top + (low - top) * along + inside * end
-        r = np.maximum(chest(t, np.maximum(y, first)), lift + 0 * y if along < .3 else 0) + off * end + .8
-        if inside > 0:
-            r = chest(t, np.maximum(y, first)) - .5
-        pos.append(np.stack([r * np.sin(t), y, mid(y) - r * np.cos(t)], 1))
-        uv.append(np.stack([TILE[0] + 6 + (TILE[2] - 12) * np.arange(n) / (n - 1), np.full(n, TILE[1] + v + .5)], 1))
-    k = len(down)
-    pos, uv = np.stack(pos), np.stack(uv)
+    n = 97
+    s = np.linspace(-1, 1, n)
+    step = np.linspace(0, 1, len(o.fold[0])), np.linspace(0, 1, len(o.hem[0]))
+    curve = lambda at, v: PchipInterpolator(at, v)(np.abs(s))
+    where = lambda deg, y, r: np.stack([r * np.sin(np.radians(deg) * np.sign(s)), y, MID - r * np.cos(np.radians(deg))], 1)
+    fdeg, fy, fr = (curve(step[0], v) for v in o.fold)
+    hdeg, hy = (curve(step[1], v) for v in o.hem)
+    out = lambda P, off: _outside(P, off, chest)
+    F = out(where(fdeg, fy, fr), .5)
+    H = out(where(hdeg, hy, chest(np.radians(hdeg) * np.sign(s), hy)), 2.5)
+    r = np.maximum(np.hypot(F[:, 0], F[:, 2] - MID) - 3, 1)
+    behind = np.interp(fdeg, *o.hem)                                    # the inside stops short of the hem, or it shows through there
+    inside = out(where(fdeg, np.minimum(fy + o.deep, np.maximum(behind - 16, fy + 8)), r), .3)
+    rows = [(inside, 2), (F - (F - [0, 0, MID]) * [.035, 0, .035], 8)]
+    for v in (0, .06, .2, .4, .6, .8, .95):
+        Q = F * (1 - v) + H * v
+        full = o.roll * np.sin(np.pi * min(v * 1.15, 1)) * np.clip((1.04 - np.abs(s)) / .2, .3, 1)
+        d = (Q - [0, 0, MID]) * [1, 0, 1]
+        Q = Q + d / np.linalg.norm(d, axis=1, keepdims=True) * full[:, None]
+        rows.append((out(Q, 2.5 * min(v * 4, 1) + .5), 15 + 79 * v))
+    rows += [(H, 94), (out(H * [.985, 1, 1] - [0, 1, 0], .2), 95)]
+    pos = np.stack([q for q, _ in rows])
+    uv = np.stack([np.stack([TILE[0] + 6 + (TILE[2] - 12) * np.arange(n) / (n - 1), np.full(n, TILE[1] + v + .5)], 1) for _, v in rows])
+    k = len(rows)
     a, b = np.gradient(pos, axis=1), np.gradient(pos, axis=0)
     normal = np.cross(a, b)
     normal /= np.linalg.norm(normal, axis=2, keepdims=True) + 1e-9
@@ -195,14 +205,20 @@ def collar(body, skin, o):
     q = np.stack([at[:-1, :-1], at[:-1, 1:], at[1:, 1:], at[1:, :-1]], -1).reshape(-1, 4)
     faces = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
     pos, uv, normal = pos.reshape(-1, 3), uv.reshape(-1, 2), normal.reshape(-1, 3)
-    out = pos - np.stack([0 * pos[:, 0], pos[:, 1], mid(pos[:, 1])], 1)
-    if (normal * out).sum() < 0:
-        normal = -normal
-    T = pos[faces]
-    if (np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]) * out[faces[:, 0]]).sum() < 0:
-        faces = faces[:, ::-1]
+    away = pos - np.stack([0 * pos[:, 0], pos[:, 1], 0 * pos[:, 0] + MID], 1)
+    leaf = np.arange(len(pos)) >= 2 * n
+    if (normal * away)[leaf].sum() < 0:
+        normal, faces = -normal, faces[:, ::-1]
     body.add('collar', pos, normal, uv, 'chest', faces, PART)
     # it moves with the cloth under it
     near = np.argmin(((pos[:, None] - p[None]) ** 2).sum(2), 1)
     body.weight[-len(pos):] = body.weight[trunk[near]]
     assert body.weight.shape[1] == len(BONES)
+
+
+def _outside(P, off, chest):
+    """Moves points straight out from the neck until they clear the body."""
+    d = P - [0, 0, MID]
+    r = np.hypot(d[:, 0], d[:, 2])
+    need = np.maximum(r, chest(np.arctan2(d[:, 0], -d[:, 2]), P[:, 1]) + off) / (r + 1e-9)
+    return np.stack([d[:, 0] * need, P[:, 1], MID + d[:, 2] * need], 1)
