@@ -36,7 +36,7 @@ def paths(seed=5):
             out.append((lie(sx * aa, e0 + (line_at(sx * a0) - e0 + rng.uniform(0, 12)) * q, 1.5 + 2 * np.sin(np.pi * q) - 3 * q), rng.uniform(2.5, 6)))
         for _ in range(34):                                          # up from the nape
             a0 = rng.uniform(100, 178)
-            e0 = line_at(a0) + rng.uniform(-4, 2)
+            e0 = line_at(a0) + rng.uniform(-4, 2) - (9 if THIRD else 0)          # with bare neck below, their ends would be teeth
             aa, ee = a0 + (rng.uniform(158, 184) - a0) * q, e0 + (rng.uniform(22, 34) - e0) * q ** .9
             out.append((lie(sx * aa, ee, -1 + 4 * np.sin(np.pi * q)), rng.uniform(2.5, 6)))
     # fine hairs that lift off the mass and curl back in, combed the same way

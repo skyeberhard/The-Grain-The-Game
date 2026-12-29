@@ -74,6 +74,8 @@ def fits(P, form, power=2.2, mid=-30.):
     lo = (28 if depth.THIRD else 40) if form is HAIR else 66
     if form is HEAD:                                                 # her jaw narrows to the chin
         power = power - .6 * step(570, 610, y) * step(652, 640, y)
+        if depth.THIRD:                                              # behind her jaw it is her neck already, as narrow as the clip has it from behind
+            w = w * (1 - .19 * step(0, -70, z) * step(520, 585, y) * step(705, 650, y))
     return (np.abs((P[..., 0] - 2) / np.maximum(w, 1)) ** power + np.abs((z - c) / np.maximum(deep, 1)) ** power < 1) & (y > lo)
 
 

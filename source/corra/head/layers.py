@@ -97,7 +97,9 @@ def cut(look):
     if depth.THIRD:                                                  # tidy hair: what lifts off its outline and a few strands beside her neck. On her face lie the locks of the close-up (cheek)
         alpha = np.where(own < 0, alpha, np.where(mass, alpha * step(15, 6, distance_transform_edt(own >= 0)), 0))
         row = np.arange(TALL)[:, None]
-        alpha = alpha * np.where(row < 440, step(34, 20, away), step(60, 44, away)) * step(640, 600, row)
+        alpha = alpha * np.where(row < 440, step(34, 20, away), step(60, 44, away)) * step(660, 640, row)
+        thin = distance_transform_edt(alpha > .5) - 7 * step(560, 645, row)          # they thin out to points
+        alpha = np.where(own < 0, alpha * step(0, 1.2, thin), alpha)
         alpha[(own < 0) & by(np.isin(name, ('skin', 'eye', 'lid', 'mouth'))) & (np.abs(by(a)) < 64)] = 0
         if look < 22 or look > 328:                                  # head on the clip has her bun out beside her neck. It sits in the middle behind, so from there it is hidden
             blob = cv2.morphologyEx(((alpha > .35) & (own < 0) & (row > 440)).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19)))

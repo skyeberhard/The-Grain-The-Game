@@ -85,7 +85,8 @@ Put `LOOK=third` in front of every command. After `setup.sh`: in head/ `third.py
 - Chest: the finished model sat 3 to 4 units inside the side drawing's line; `parts.py` puts it on it. No more than drawn.
 - Picks: the bun sits in the middle behind (the front drawing has it out to her right); the hands stay as they were (the clip changes them from drawing to drawing).
 - Guessed: the crown, which no new drawing looks down on, and the skin on the back of her neck.
-- Faults: locks fall over her right cheek from the side but not from the front, and change over at about 45 degrees; her hair was enlarged four times, so its strokes are softer than those of her face; the hair ends at her nape in a jagged row; loose bits at the outline can look cut off close up. Never tried on a phone.
+- Round 14, in `body/throat.py`: the black under her chin starts at her jaw and thins along it, as drawn; one tone round her neck; the side drawings' cheek locks are painted on her own skin too, so they stay as she turns; loose hairs at her nape. `form.py` narrows her neck behind the jaw to the clip's width.
+- Faults: her hair was enlarged four times, so its strokes are thick and soft next to her face (waiting on a close-up turn); a faint step in tone is left on the side of her neck; the cheek locks thin out a little between side and front; loose bits at the outline can look cut off close up. Never tried on a phone.
 
 ## From the second drawings (29 December, on trial beside round 10)
 Put `LOOK=second` in front of the body and page commands. Without it everything builds as in round 10. `reference/Corra second style *`: a front and her left side; `body/cut.py` cuts them out.

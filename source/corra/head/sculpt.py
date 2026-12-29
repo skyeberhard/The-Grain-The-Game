@@ -237,6 +237,8 @@ def hair(skin):
     under = np.where(np.isfinite(under), under, reach(U, HEAD).reshape(a.shape))
     ragged = .5 * np.sin(ra * 41) + .5 * np.sin(ra * 67 + 1) + .8 * np.sin(ra * 23 + 2) + .5 * B + .4 * S
     inwards = line_at(a) + ragged * step(12, 30, np.abs(a)) * step(104, 96, np.abs(a) * (e < 30) + 0) + ragged * 1.3 * step(100, 112, np.abs(a)) - e          # degrees inside the hair's edge
+    if depth.THIRD:                                                  # at her nape it is drawn up smooth: no teeth
+        inwards -= ragged * 1.05 * step(100, 112, np.abs(a))
     t = step(-3.5, 9, inwards) ** .7
     front = step(75, 45, np.abs(a)) * step(-34, -20, e)
     full = np.maximum(full, under + 5)
