@@ -5,7 +5,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from body3 import BONES as BONES0
-from body3 import TRY, I, along, side, ss
+from body3 import SECOND, TRY, I, along, side, ss
 import hands as HM
 
 BONES = BONES0 + [s + b for s in 'LR' for b in ('fingers', 'mids', 'tips', 'thumb', 'thumbtip', 'elbow', 'kneecap', 'blade')]
@@ -58,15 +58,27 @@ if TRY['shape']:                                     # back on the drawn outline
     SKIRT = dict(half=[(432, 63), (446, 66), (456, 74)] + SKIRT['half'][3:], front=[(432, 72), (446, 72.5), (460, 77.5)] + SKIRT['front'][3:], back=[(432, -48), (446, -48), (460, -53), (480, -62)] + SKIRT['back'][4:])
     BELT = 64.5, 73.5, -49.5
 
+if SECOND:                                           # read off the two new drawings: fuller chest and skirt, the same narrow waist
+    TRUNK = dict(half=TRUNK['half'][:11] + [(310, 82), (350, 79), (385, 77), (404, 75), (416, 71), (428, 64), (436, 61), (470, 63)],
+                 front=[(196, 14), (212, 26), (228, 35), (250, 46), (265, 56), (282, 66), (302, 76.5), (320, 82), (336, 84.5), (356, 83.5), (380, 80.5), (404, 78), (414, 76), (428, 71), (436, 68), (470, 65)], back=TRUNK['back'])
+    SKIRT = dict(half=[(432, 63), (446, 67), (456, 76), (492, 92), (520, 101), (560, 110), (628, 121), (696, 130), (766, 138), (820, 143.5), (860, 145)],
+                 front=[(432, 73), (446, 74), (460, 79.5), (500, 89), (565, 99), (632, 106), (700, 113), (765, 120), (820, 124), (860, 126)],
+                 back=[(432, -49), (446, -50), (460, -57), (500, -73), (520, -80), (560, -90), (632, -101), (700, -108), (765, -115), (820, -121), (860, -123)])
+    BELT = 64, 74, -50
+
 
 def hem(a):
     """How low the dress hangs, by direction round her: lowest in front where the wrap crosses, shortest at her sides."""
+    if SECOND:                                       # the two drawings disagree about her sides (822 and 857): halfway
+        return I(np.degrees(a) % 360, (0, 841), (34, 844), (62, 854), (80, 859), (95, 859), (118, 854), (146, 844), (180, 841), (225, 845), (250, 849), (290, 849), (315, 845), (360, 841))
     d = np.degrees(a) % 360                              # 0 her left, 90 ahead, 180 her right, 270 behind
     return I(d, (0, 836), (25, 840), (45, 847), (62, 850), (80, 860), (95, 863), (118, 851), (140, 847), (158, 839), (180, 836), (205, 840), (225, 846), (250, 849), (290, 849), (315, 846), (335, 840), (360, 836))
 
 
 def neckline(x):
     """How high her undershirt comes: just under the collarbones, a shallow scoop."""
+    if SECOND:                                       # as drawn
+        return 255 - 9.5 * np.minimum(np.abs(x) / 28, 1.2) ** 2
     return 237 - 10 * np.minimum(np.abs(x) / 30, 1.2) ** 2
 
 
@@ -74,6 +86,9 @@ def neckline(x):
 OPEN = dict(R=[(198, 27.5), (214, 28.5), (226, 31), (238, 29.8), (250, 26.4), (262, 21.8), (274, 16.8), (286, 11.4), (298, 6.4), (308, 2), (315, .3)],
             L=[(198, 29), (214, 31), (226, 33.6), (238, 31.8), (250, 28.2), (262, 23.2), (274, 17.8), (286, 12.3), (298, 6.8), (308, 2), (315, .3)])
 CHEST = [(181, 9), (191, 3.4), (201, 2.4), (214, 3.4), (221, 3.6), (231, 2.6), (244, 6), (257, 13), (272, 22), (293, 34), (326, 44)]          # down the middle of her throat and chest
+if SECOND:
+    OPEN = dict(R=[(198, 30), (212, 32.6), (231, 31), (246, 27.9), (257, 24.5), (267, 20.4), (277, 15.7), (286.5, 11.8), (296, 7.7), (306, 3.6), (314, .6), (315, .3)],
+                L=[(198, 30), (212, 34), (231, 32.6), (246, 29.1), (257, 25.6), (267, 21.4), (277, 17), (286.5, 12.5), (296, 8.3), (306, 3.4), (314, .6), (315, .3)])
 EDGE = (28, 60)                                      # the two columns of the grid that run down that edge. The skin starts on the next one
 
 
@@ -244,12 +259,17 @@ BOOT = dict(half=[(1002, 24.5), (1008, 25), (1030, 23.5), (1050, 24), (1065, 27)
             front=[(1002, 6), (1008, 7), (1030, 13), (1043, 25), (1056, 43), (1064, 62), (1070, 78), (1077, 88), (1085, 95), (1095, 99), (1107, 100), (1109, 103), (1122, 103), (1124, 100)],
             back=[(1002, -57), (1008, -58), (1030, -55), (1046, -55), (1060, -58), (1082, -62), (1100, -63), (1107, -63), (1109, -65), (1122, -65), (1124, -63)])
 
+if SECOND:                                           # slimmer below the knee, a neater boot
+    FOOT = {1: 57., -1: -54.}
+    LEG['half'] = [(520, 40), (600, 45), (700, 39), (800, 31), (860, 30.5), (900, 28), (930, 23.5), (960, 20), (985, 20), (1000, 21.5), (1012, 22)]
+    BOOT['half'] = [(1002, 23), (1008, 23.4), (1030, 21.8), (1050, 21.8), (1065, 24.5), (1078, 29), (1090, 33.5), (1100, 36), (1107, 37), (1109, 38.5), (1122, 38.5), (1124, 36.5)]
+
 
 def leg(s, n):
     nu = 80
     hp, kn, an = side('hip', s), side('knee', s), side('ankle', s)
     y = np.arange(520, 1013, 5.)
-    P = rings(y, *(I(y, *LEG[k]) for k in ('half', 'front', 'back')), nu, 2.1, I(y, (520, 50 * s), (800, 62 * s), (870, FOOT[s] + s), (1012, FOOT[s])))
+    P = rings(y, *(I(y, *LEG[k]) for k in ('half', 'front', 'back')), nu, 2.1, I(y, (520, 50 * s), (800, (57 if SECOND else 62) * s), (870, FOOT[s] + s), (1012, FOOT[s])))
     v = P.reshape(-1, 3)
     k = along(v, kn, kn - hp, an - kn, 50)
     p, ft = ss(590, 525, v[:, 1]) * .35, ss(985, 1012, v[:, 1]) * .4
@@ -264,7 +284,7 @@ def leg(s, n):
     mid = FOOT[s]
     long_ = ss(1046, 1090, y)[:, None]
     P[..., 0] = mid + (P[..., 0] - mid) * (1 - long_ * (1 - wide)) * 1. + s * 22 * far * long_
-    if TRY['shape']:                                 # as long as drawn, a tenth narrower: drawn, they are as wide as a man's
+    if TRY['shape'] and not SECOND:                  # as long as drawn, a tenth narrower: drawn, they are as wide as a man's
         P[..., 0] = mid + (P[..., 0] - mid) * (1 - .10 * ss(1040, 1080, y))[:, None]
     P[0] = P[0].mean(0) + (P[0] - P[0].mean(0)) * .8
     # the sole has a heel block and a waist cut up between heel and ball

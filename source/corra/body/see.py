@@ -9,7 +9,7 @@ import numpy as np
 
 HERE_ = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE_), str(HERE_.parent / 'head'), str(HERE_.parents[1] / 'rig')]
-from body3 import DC, KEYS, YC                      # noqa: E402
+from body3 import DC, KEYS, PAINTED, YC                      # noqa: E402
 
 B = '/home/user/forge/corra/body/'
 TONE = dict(trunk=(150, 156, 160), arm=(168, 172, 178), sleeve=(140, 145, 150), dark=(130, 136, 142), skin=(150, 170, 205), hand=(150, 170, 205))
@@ -54,7 +54,7 @@ if __name__ == '__main__':
     out, *rest = sys.argv[1:]
     paint, line = 'paint' in rest, 'line' in rest
     turns = [int(a) for a in rest if a.lstrip('-').isdigit()] or [0, 90, 180, 270]
-    ps = list(np.load(B + 'painted.npy', allow_pickle=True)) if paint else Q.build()
+    ps = list(np.load(B + PAINTED, allow_pickle=True)) if paint else Q.build()
     rows = []
     for t in turns:
         ax = KEYS[t][1] if t in KEYS else 392.

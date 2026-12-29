@@ -11,7 +11,7 @@ from scipy import ndimage as ndi
 from see import B, cam, render
 import parts as Q
 import hands
-from body3 import FRONT, KEYS, TRY, to_head
+from body3 import CLEAN, FRONT, KEYS, PAINTED, SECOND, SIDE2, TRY, drop, side, to_head
 
 FINE = 2.                                           # picture pixels to a unit
 
@@ -22,20 +22,38 @@ def views(ps):
     for t, (f, ax) in KEYS.items():
         q = cv2.imread(B + 'front.png' if t == 0 else f'{B}fq/{f:04d}.png', -1)
         k = np.linalg.inv(np.vstack([FRONT, [0, 0, 1]]))[:2] if t == 0 else np.array([[1., 0, 0], [0, 1, 0]])
+        new = SECOND and t != 180                      # no new drawing of her back: the first one, on the new shape
+        if new:
+            q, k = cv2.imread(B + ('new-front.png' if t == 0 else 'new-side.png'), -1), SIDE2.get(t, k)
         rgb, al = q[..., :3].astype(np.float32), q[..., 3]
         # colors at her edge come from inside it, so no page shows
         lo, hi = rgb.min(2), rgb.max(2)
         page = cv2.morphologyEx(((lo > 112) & (hi - lo < 14)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))      # paper left between strands of hair, arm and side
-        ground = (hi - lo < 13) & (np.arange(len(rgb))[:, None] > (1085 if t else 1085 * 1.47 + 6))        # the shadow under her boots, which are brown
+        ground = (hi - lo < 13) & (np.arange(len(rgb))[:, None] > (1085 * k[1, 1] + k[1, 2] if new else 1085 if t else 1085 * 1.47 + 6))        # the shadow under her boots, which are brown
         # but a boot's own dark leather is as gray as the ground
         on = np.isin(render(ps, t, ax, up=1.)[1], boots).astype(np.uint8)
         on = cv2.warpAffine(cv2.erode(on, np.ones((7, 7), np.uint8)), k, rgb.shape[1::-1], flags=cv2.INTER_NEAREST) > 0
         ground &= ~on
+        if new and t == 0:                             # her undershirt is as pale as the page
+            page[380:520, 530:625] = 0
         page = cv2.dilate(np.maximum(page, cv2.morphologyEx(ground.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))), np.ones((7, 7), np.uint8)) > 0
         solid = (cv2.erode((al > 250).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~page
         at = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
-        out.append(dict(turn=t, ax=ax, k=k, rgb=rgb[at[0], at[1]], al=al, solid=solid.astype(np.float32), deep=cv2.erode(solid.astype(np.uint8), np.ones((25, 25) if t == 0 else (17, 17), np.uint8)).astype(np.float32)))
-    # a lock of hair lies on her collar in the picture. The head brings its own
+        out.append(dict(turn=t, ax=ax, k=k, rgb=rgb[at[0], at[1]], al=al, solid=solid.astype(np.float32), deep=cv2.erode(solid.astype(np.uint8), np.ones((25, 25) if t == 0 or new else (17, 17), np.uint8)).astype(np.float32), new=new))
+    if not SECOND:
+        locks(out)
+    # the clip was lit a touch differently: bring its cloth to the picture's
+    tone = lambda v: np.median(v['rgb'][(v['solid'] > 0) & (np.ptp(v['rgb'], axis=2) < 24) & (v['rgb'].max(2) > 55)], 0)
+    want = tone(out[0])
+    for v in out[1:]:
+        g = want / tone(v)
+        print(v['turn'], 'cloth brought over by', g.round(2))
+        v['rgb'] = np.clip(v['rgb'] * g, 0, 255)
+    return out
+
+
+def locks(out):
+    """A lock of hair lies on her collar in the first front picture. The head brings its own."""
     f = out[0]['rgb']
     m = np.zeros(f.shape[:2], np.uint8)
     for line in ([(48, 50), (50, 62), (58, 78), (60, 92), (52, 102), (58, 112), (60, 128), (54, 145), (48, 155), (50, 168), (58, 174)],
@@ -53,14 +71,6 @@ def views(ps):
     d = cv2.GaussianBlur(f.astype(np.float32), (0, 0), 1)
     m = (d[..., 2] - d[..., 0] > 9) & (x > 35) & (x < 72) & (y > 190) & (y < 240)
     out[0]['rgb'] = cv2.inpaint(f, cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)), 5, cv2.INPAINT_TELEA).astype(np.float32)
-    # the clip was lit a touch differently: bring its cloth to the picture's
-    tone = lambda v: np.median(v['rgb'][(v['solid'] > 0) & (np.ptp(v['rgb'], axis=2) < 24) & (v['rgb'].max(2) > 55)], 0)
-    want = tone(out[0])
-    for v in out[1:]:
-        g = want / tone(v)
-        print(v['turn'], 'cloth brought over by', g.round(2))
-        v['rgb'] = np.clip(v['rgb'] * g, 0, 255)
-    return out
 
 
 def grid(p):
@@ -113,7 +123,19 @@ def bake(p, i, vs, names, spare=None):
         q, d = cam(X.reshape(-1, 3).astype(np.float64), v['turn'], v['ax'])
         k = v['k']
         look = lambda m, a, f=cv2.INTER_LINEAR: cv2.remap(m, a[:, 0].reshape(h, w).astype(np.float32), a[:, 1].reshape(h, w).astype(np.float32), f, borderMode=cv2.BORDER_REPLICATE)
-        at = q @ k[:, :2].T + k[:, 2]
+        if v['new']:                                  # drawn flat: heights as they are. Her arms hang a little further back than in the first set, and nearer her side below the elbow
+            limb_ = cls in ('arm', 'sleeve', 'skin')
+            y_ = drop(X[..., 1].ravel().astype(float), limb_)
+            x_ = q[:, 0] + (16 * np.sign(180 - v['turn']) if limb_ and v['turn'] else 0)
+            if cls == 'skin' and v['turn'] == 0:
+                x_ = x_ - np.sign(X[..., 0].ravel()) * np.interp(y_, [476, 489, 530, 557], [9, 9, 4, 1])
+            if n == 'apron':                          # the drawn hem lies on hers, wherever either is
+                own_ = drop(np.broadcast_to(X[-3:-2, :, 1], (h, w)).ravel().astype(float))
+                goal = np.interp(np.abs(X[..., 0].ravel()), [0, 68, 100, 119, 143], [854, 849, 840, 829, 816]) if v['turn'] == 0 else np.interp(X[..., 2].ravel(), [-122, -101, -44, 17, 84, 103, 124], [822, 839, 853, 858, 851, 843, 824])
+                y_ = np.where(y_ > 680, 680 + (y_ - 680) * (goal - 2.5 - 680) / (own_ - 680), y_)
+            at = np.c_[x_, y_] @ k[:, :2].T + k[:, 2]
+        else:
+            at = q @ k[:, :2].T + k[:, 2]
         c = look(v['rgb'], at, cv2.INTER_CUBIC).clip(0, 255)
         who = look(v['own'].astype(np.float32), q * v['up'], cv2.INTER_NEAREST).astype(int)
         see = np.isin(who, kin) & (look(v['solid'], at) > .5)
@@ -123,6 +145,8 @@ def bake(p, i, vs, names, spare=None):
             see &= ~soft | throat
         if cls == 'skin':
             see &= (np.arange(h)[:, None] > 98 * FINE) & (cv2.blur(SKIN(c).astype(np.float32), (5, 5)) > .5)
+        if SECOND and v['turn'] in (90, 270) and n in ('belt', 'apron'):      # knot and sash come from the front alone, or they show twice
+            see &= X[..., 2] < 38
         if cls == 'arm' or n == 'trunk':                 # the inked outline of her shoulders would lie on top of them
             see &= (look(v['deep'], at) > .5) | (X[..., 1] > 275) | (np.abs(X[..., 0]) < 58)
         if n == 'trunk' and v['turn'] in (90, 270):
@@ -139,10 +163,11 @@ def bake(p, i, vs, names, spare=None):
         if n == 'trunk' and v['turn'] == 0:
             b, at_b = close_up(1)
             b = look(b, at_b(X.reshape(-1, 3).astype(np.float64)), cv2.INTER_AREA)
-            m = (np.abs(X[..., 0]) < 44) & (X[..., 1] < 320) & (cv2.blur((SKIN(c) & SKIN(b)).astype(np.float32), (5, 5)) > .9)
+            low_ = Q.neckline(X[..., 0]) - 3 if SECOND else 330          # skin down to her undershirt
+            m = (np.abs(X[..., 0]) < 44) & (X[..., 1] < np.minimum(320, low_)) & (cv2.blur((SKIN(c) & SKIN(b)).astype(np.float32), (5, 5)) > .9)
             v['skin'] = np.median(b[m], 0) / np.median(c[m], 0)
             a = cv2.GaussianBlur((m & (X[..., 1] < 285)).astype(np.float32), (0, 0), 1.5)[..., None]
-            bare = cv2.GaussianBlur((SKIN(c) & (np.abs(X[..., 0]) < 44) & (X[..., 1] < 330)).astype(np.float32), (0, 0), 1)[..., None]
+            bare = cv2.GaussianBlur((SKIN(c) & (np.abs(X[..., 0]) < 44) & (X[..., 1] < low_)).astype(np.float32), (0, 0), 1)[..., None]
             c = c * (1 + bare * (v['skin'] - 1))
             c = c * (1 - a) + b * a
         least = .64 if n == 'apron' else .3 if n == 'trunk' else .36 if n[2:] == 'boot' else .42 if cls == 'skin' else .12
@@ -150,6 +175,8 @@ def bake(p, i, vs, names, spare=None):
         if n[2:] == 'boot':                           # the laces come from the front picture alone, or they show twice
             least, more = {0: (.24, 2), 180: (.62, .5)}.get(v['turn'], (.12, 0))
             least = np.maximum(least, np.interp(X[..., 1], [1055, 1092], [0, .55]))
+        if SECOND and v['turn'] == 0 and n == 'apron':
+            least = np.where(X[..., 2] > 34, .25, least)
         S.append(np.where(see & (face > least), face + more, 0).astype(np.float32))
         C.append(c)
     S = np.stack(S)
@@ -186,7 +213,7 @@ def bake(p, i, vs, names, spare=None):
             q = spare[np.abs((y + 40) % (2 * spare.shape[0] - 2) - spare.shape[0] + 1), 12 + x % (spare.shape[1] - 12)].astype(np.float32)[..., :3]
             band = t[None] + .05 * np.sin(y / 23.) + .03 * np.sin(y / 9. + 1)
             col[:low, a:b], hole[:low, a:b] = q * np.where(band > .7, .4, .64)[..., None], False
-        if TRY['shift']:
+        if TRY['shift'] and not SECOND:              # the second drawing has one
             a, b = sorted((at[0, c1, 0], at[0, c2, 0]))
             linen(col, hole, X, low, int(a), int(np.ceil(b)) + 1)
     if n[2:] == 'boot':
@@ -398,7 +425,7 @@ def main():
     ps = Q.build()
     names = [p['name'] for p in ps]
     vs = views(ps)
-    np.save(B + 'front_clean.npy', vs[0]['rgb'].astype(np.uint8))
+    np.save(B + CLEAN, vs[0]['rgb'].astype(np.uint8))
     for v in vs:
         _, v['own'] = render(ps, v['turn'], v['ax'])
         v['up'] = 1.5
@@ -408,7 +435,7 @@ def main():
         near |= cv2.dilate(np.isin(v['own'], [i for i, n in enumerate(names) if n[2:] == 'hand']).astype(np.uint8), np.ones((39, 39), np.uint8)) > 0
         body = np.isin(v['own'], [i for i, n in enumerate(names) if n in ('trunk', 'apron', 'belt')])
         if v['turn'] in (90, 270):                     # and drops a shadow on the skirt
-            near |= cv2.dilate(np.isin(v['own'], [i for i, n in enumerate(names) if n[2:] in ('hand', 'fore')]).astype(np.uint8), np.ones((81, 45), np.uint8), anchor=(22, 74)) > 0
+            near |= cv2.dilate(np.isin(v['own'], [i for i, n in enumerate(names) if n[2:] in ('hand', 'fore')]).astype(np.uint8), np.ones((81, 111 if SECOND else 45), np.uint8), anchor=(55 if SECOND else 22, 74)) > 0
         v['own'] = np.where(near & body, -1, v['own'])
         # stay off the ink line between one piece and the next
         o = np.where(body & (v['own'] >= 0), 0, v['own']).astype(np.float32)
@@ -441,7 +468,11 @@ def main():
             p['P'], p['W'] = np.concatenate([p['P'], p['P'][:, :1]], 1), np.concatenate([W, W[:, :1]], 1).reshape(a * (b + 1), -1)
             p['open'] = p['round'] = True
     print(', '.join(seen))
-    np.save(B + 'painted.npy', np.array(ps, dtype=object), allow_pickle=True)
+    if SECOND:
+        for p in ps:
+            P = p['P'] = p['P'].copy()
+            P[..., 1] += drop(side('wr', 1)[1], True) - side('wr', 1)[1] if p['cls'] == 'hand' else drop(P[..., 1], p['cls'] in ('arm', 'sleeve', 'skin')) - P[..., 1]
+    np.save(B + PAINTED, np.array(ps, dtype=object), allow_pickle=True)
 
 
 if __name__ == '__main__':

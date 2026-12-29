@@ -20,7 +20,9 @@ from look import normals
 from fill import fill
 from form import MID, angles, cameras
 import rig
-from sculpt import face_points
+from sculpt import BROWS, EYES, face_points
+from depth import project
+from body3 import SECOND
 import fast_simplification as fs
 
 W, H = 2048, 1024                                    # a map by direction: skin above, hair under it
@@ -129,13 +131,33 @@ def fur_map(parts):
     return out.clip(0, 255).astype(np.uint8)
 
 
+def brown(img, at=None, wide=0, every=False):
+    """Her hair in the lighter brown of the second drawings: the strokes that catch light half again as bright, the ink as it is. Not her skin, eyes or brows (at: where those lie)."""
+    if not SECOND:
+        return img
+    c = img[..., :3].astype(np.float32)
+    s = cv2.GaussianBlur(c, (0, 0), 3)
+    lum, red = s.mean(-1), (s[..., 2] - s[..., 0]) / (s.mean(-1) + 4)
+    st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    w = np.ones(lum.shape, np.float32) if every else st(66, 48, lum) * st(.40, .30, red)
+    if at is not None:
+        m = np.zeros(lum.shape, np.uint8)
+        for p in at:
+            cv2.fillConvexPoly(m, cv2.convexHull(np.int32(np.round(p))), 1)
+        w = w * (1 - cv2.GaussianBlur(cv2.dilate(m, np.ones((wide, wide), np.uint8)).astype(np.float32), (0, 0), wide / 5))
+    c *= 1 + (.46 * w * st(6, 32, c.mean(-1)))[..., None]
+    return np.dstack([c.clip(0, 255), img[..., 3:]]).astype(img.dtype) if img.shape[-1] == 4 else c.clip(0, 255).astype(img.dtype)
+
+
 def main(out):
     out = Path(out)
     cam, dc, yc = cameras()
     parts = [q for q in everything() if not q['name'].startswith('body')]
     Q = face_points()[0]
     hair = [q for q in parts if q['name'] in ('hair', 'bun', 'locks')]
-    top = np.concatenate([cv2.resize(cv2.imread(str(look.FACE / 'skin.png')), (W, H), interpolation=cv2.INTER_AREA), fur_map(hair)])
+    marks = [Q[list(i)] for i in (EYES[0]['ring'], EYES[1]['ring'], BROWS[0], BROWS[1])]
+    spots = [np.stack([(a + 180) / 360 * W, (e + 90) / 180 * H], 1) for a, e, _ in (angles(p - MID) for p in marks)]
+    top = np.concatenate([brown(cv2.resize(cv2.imread(str(look.FACE / 'skin.png')), (W, H), interpolation=cv2.INTER_AREA), spots, 25), brown(fur_map(hair))])
     sheet = Sheet(W, 2 * H)
     # ---- the head itself: only what can be seen
     solid = [q for q in parts if q['name'] != 'layer']
@@ -202,6 +224,7 @@ def main(out):
         near = cv2.resize(near[..., :3] / (near[..., 3:] + 1e-3), tuple(size), interpolation=cv2.INTER_AREA)
         w = small[..., 3:] / 255
         rgb = np.where(w > .02, small[..., :3] / np.maximum(w, .02), near)
+        rgb = brown(rgb.astype(np.float32), every=True)
         at = pics.add(np.dstack([rgb, np.minimum(small[..., 3] * 1.15, 255)]).clip(0, 255).astype(np.uint8), 2)
         V, f, T = fewer(q['V'].astype(float), q['F'], LOOSE_T, q['T'][:, :2].astype(float))
         T = np.clip(T, lo, hi - 1)
@@ -222,6 +245,7 @@ def main(out):
         lo, hi = np.array([x.min(), y.min()]), np.array([x.max(), y.max()]) + 1
         img = q['tex'][lo[1]:hi[1], lo[0]:hi[0]]
         size = np.ceil(np.array(img.shape[1::-1]) * SIDE).astype(int)
+        img = brown(img, [project(c, p, dc, yc)[:, :2] - lo for p in marks], 25)
         at = pics.add(cv2.resize(img, tuple(size), interpolation=cv2.INTER_AREA), 3)
         coats.append(dict(look=round(q['look'], 2), cam=[float(v) for v in c], lo=lo.tolist(), size=(hi - lo).tolist(), at=at.tolist(), to=size.tolist()))
     side = pics.image()

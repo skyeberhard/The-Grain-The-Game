@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 
 from see import B, cam
 import parts as Q
-from body3 import DC, FRONT, KEYS, YC, to_head
+from body3 import CLEAN, DC, FRONT, SECOND, KEYS, PAINTED, YC, drop, to_head
 import bust
 import look
 
@@ -42,6 +42,7 @@ def collars(trunk):
     P0[..., 0] *= wide
     P0[..., 2] = (P0[..., 2] + 25) * wide - 25
     P0[..., 1] -= 1.5 * np.interp(j, [12, 32], [1, 0])
+    P0[..., 1] = drop(P0[..., 1])
     G = trunk['P'].astype(float)
     N = Q.normals(G)
     N *= np.sign((N * (G - G.mean(1, keepdims=True))).sum())
@@ -49,7 +50,7 @@ def collars(trunk):
     on[G[:, 0, 1] < 300] = True
     on[:, trunk['keep'][0]:trunk['keep'][3] + 1] = False
     tree, N = cKDTree(G[on]), N[on]
-    front = np.load(B + 'front_clean.npy').astype(np.float32)
+    front = np.load(B + CLEAN).astype(np.float32)
     out = []
     for sx in (-1, 1):
         P = P0 * [sx, 1, 1]
@@ -67,6 +68,8 @@ def collars(trunk):
         F = q['F']
         near = F[:, 0] % bust.NT >= 43
         uv, _ = cam(P[3:].reshape(-1, 3), 0, KEYS[0][1])
+        if SECOND:
+            uv[:, 1] = P[3:].reshape(-1, 3)[:, 1]        # as in paint.py
         k = np.linalg.inv(np.vstack([FRONT, [0, 0, 1]]))[:2]
         got.append(dict(q, F=F[near], T=np.c_[uv @ k[:, :2].T + k[:, 2], 0 * uv[:, 0]], tex=front))
         q['F'] = F[~near]
@@ -80,7 +83,7 @@ def collars(trunk):
 def everything():
     """The sculpted head with its neck and collar, and the painted body moved into the head's units."""
     head = [q for q in look.whole(True) if q['name'] != 'shirt'] 
-    painted = list(np.load(B + 'painted.npy', allow_pickle=True))
+    painted = list(np.load(B + PAINTED, allow_pickle=True))
     head += collars(next(p for p in painted if p['name'] == 'trunk'))
     for q in head:
         if q['name'] == 'throat':                        # down to the chest in front, only to the collar round the sides and back

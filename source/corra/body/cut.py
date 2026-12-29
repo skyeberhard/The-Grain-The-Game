@@ -19,6 +19,13 @@ def one(f):
         cv2.imwrite(f'{B}fq/{f:04d}.png', smith.cut(cv2.imread(f'{B}up/{f:04d}.png'), 1168))
 
 
+def second():
+    """Skylar's two drawings of 29 December."""
+    for name, to in (('Corra second style full body', 'new-front'), ('Corra second style side', 'new-side')):
+        cv2.imwrite(f'{B}{to}.png', smith.cut(cv2.imread(str(Path(__file__).resolve().parents[3] / f'reference/{name}.jpg')), 1728))
+
+
 if __name__ == '__main__':
+    second()
     with Pool(4) as p:
         p.map(one, range(242), chunksize=8)

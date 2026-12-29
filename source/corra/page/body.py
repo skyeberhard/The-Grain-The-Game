@@ -65,7 +65,7 @@ def hand(p):
     s = p['name'][0]
     h = Q.HAND[s]
     G = HM.gathered(V, W0)
-    P = h['wr'] + G[:, :1] * h['W'] + G[:, 1:2] * h['t'] + G[:, 2:] * h['U']
+    P = h['wr'] + [0, Z.drop(Z.side('wr', 1)[1], True) - Z.side('wr', 1)[1], 0] + G[:, :1] * h['W'] + G[:, 1:2] * h['t'] + G[:, 2:] * h['U']
     n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     n *= np.sign((n * (P[F].mean(1) - P.mean(0))).sum())
     N = np.zeros_like(P)
@@ -128,7 +128,11 @@ def joints():
         at.update({s + 'arm': Z.side('sh', k), s + 'blade': Z.side('sh', k), s + 'elbow': Z.side('el', k), s + 'fore': Z.side('el', k), s + 'hand': Z.side('wr', k), s + 'thigh': Z.side('hip', k), s + 'kneecap': Z.side('knee', k), s + 'shin': Z.side('knee', k), s + 'foot': Z.side('ankle', k),
                    s + 'thumb': h['wr'] + h['t'] * 0 + (h['th'][0] - h['wr']), s + 'thumbtip': h['th'][1]})
         at.update({s + b: j for b, j in zip(('fingers', 'mids', 'tips'), h['k'])})
-    return {k: np.array(v, float) for k, v in at.items()}
+    at = {k: np.array(v, float) for k, v in at.items()}
+    for k, v in at.items():                          # to the heights of the drawings in use
+        hand = k[1:] in ('hand', 'fingers', 'mids', 'tips', 'thumb', 'thumbtip')
+        v[1] += Z.drop(Z.side('wr', 1)[1], True) - Z.side('wr', 1)[1] if hand else Z.drop(v[1], k[1:] in ('arm', 'blade', 'elbow', 'fore')) - v[1]
+    return at
 
 
 def about(ax, deg):
@@ -159,8 +163,9 @@ def breathing(at, n=24):
         s, c = np.sin(a), np.cos(a)
         t = dict(spine=[(X, .4 * s), (Y, .8 * c)], chest=[(X, -.9 * s), (Y, .6 * c)], neck=[(X, .3 * s), (Y, 1.2 * s)], head=[(X, .5 * s), (Y, 2.5 * np.sin(a + .8))])
         for k, sx in (('L', 1), ('R', -1)):
+            near = 2. if Z.SECOND else 3.            # the second drawings have them nearer already
             if Z.TRY['stance']:                      # feet nearer each other than drawn, the soles still flat
-                t.update({k + 'thigh': [(ZZ, sx * 3.), (X, -1.2 * sx)], k + 'foot': [(X, 1.2 * sx), (ZZ, -sx * 3.), (Y, sx * 3)]})
+                t.update({k + 'thigh': [(ZZ, sx * near), (X, -1.2 * sx)], k + 'foot': [(X, 1.2 * sx), (ZZ, -sx * near), (Y, sx * 3)]})
             h = Q.HAND[k]
             curl = h['W'] * (1 if np.cross(h['W'], h['t']) @ h['U'] < 0 else -1)          # tips toward the palm
             inn = sx                                                 # about z, positive swings a hanging arm toward her left
@@ -178,7 +183,7 @@ JOINTS = dict(net=3, thick=[43, 34], palm=[158, 632, 50], wide=30, boot=[92, 30,
 def main(out):
     out = Path(out)
     Q.build()
-    ps = list(np.load(WORK + 'painted.npy', allow_pickle=True))
+    ps = list(np.load(WORK + Z.PAINTED, allow_pickle=True))
     art, at = sheet(ps)
     V, F, rng, n, k = [], [], {}, 0, 0
     order = [p for p in ps if p['name'] != 'apron'] + [p for p in ps if p['name'] == 'apron']

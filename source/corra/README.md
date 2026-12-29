@@ -76,6 +76,14 @@ Three tries, each easy to leave out: put `WITHOUT=shift`, `shape` or `stance` (o
 - `stance`: feet about a quarter nearer than drawn, one a little ahead, and her hips rest over one leg, changing now and then.
 - Head to height, hand size, dress length and boot length already matched.
 
+## From the second drawings (29 December, on trial beside round 10)
+Put `LOOK=second` in front of the body and page commands. Without it everything builds as in round 10. `reference/Corra second style *`: a front and her left side; `body/cut.py` cuts them out.
+- From the new front: dress, collar, V, undershirt, badge, belt, sleeves, boots. From the new side: depth, side outline, side paint. Her right side is the left one turned over, without the knot and sash.
+- Same skeleton. `drop` in `body3.py` moves each height to where the new drawings have it: belt 14 higher, boot tops 18 lower. Tables under `if SECOND` in `parts.py` hold the new widths.
+- Her face, hands and hair shape are unchanged. Her hair is lightened to the new brown when the page copy is packed (`brown` in `page/head.py`), not her brows.
+- Choices, all easy to change: the face from the first close-up (the new front has streaks and dark marks under the eyes); the bun stays low and centered as in the side drawing (the front one sits to her right); the folded collar and badge from the front (the side drawing has neither like it); the hem halfway between the two.
+- Not drawn: her back, carried over from the first set on the new shape; her head and neck, so the longer neck and fuller, tidier bun of the side drawing are not in yet.
+
 ## In the page
 `page/` makes the light copy: about 106,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. Her hanging fingers are closed up and curled (`gathered` in `body/hands.py`; the drawing holds them spread). The dress's swing is evened out from waist to hem so its folds never bend into an S (`straight_` in `try_on.py`). Her outline is the sculpt's own; skin cut from the edge of the drawings left specks. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
 
