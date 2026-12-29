@@ -159,6 +159,8 @@ def breathing(at, n=24):
         s, c = np.sin(a), np.cos(a)
         t = dict(spine=[(X, .4 * s), (Y, .8 * c)], chest=[(X, -.9 * s), (Y, .6 * c)], neck=[(X, .3 * s), (Y, 1.2 * s)], head=[(X, .5 * s), (Y, 2.5 * np.sin(a + .8))])
         for k, sx in (('L', 1), ('R', -1)):
+            if Z.TRY['stance']:                      # feet nearer each other than drawn, the soles still flat
+                t.update({k + 'thigh': [(ZZ, sx * 3.), (X, -1.2 * sx)], k + 'foot': [(X, 1.2 * sx), (ZZ, -sx * 3.), (Y, sx * 3)]})
             h = Q.HAND[k]
             curl = h['W'] * (1 if np.cross(h['W'], h['t']) @ h['U'] < 0 else -1)          # tips toward the palm
             inn = sx                                                 # about z, positive swings a hanging arm toward her left
@@ -204,6 +206,8 @@ def main(out):
         n, k = n + len(P), k + f.size
     rng.update(hammer=[k, 0], head=[k, 0])
     J = joints()
+    if Z.TRY['stance']:
+        JOINTS['rest'] = 17                          # how far her hips settle over one leg when she stands
     clip = breathing(J).astype('<f4')
     blob = np.concatenate(V).tobytes() + np.concatenate(F).tobytes()
     a = np.repeat(cloth[None], len(clip), 0).tobytes()

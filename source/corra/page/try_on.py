@@ -44,6 +44,8 @@ def main(out):
     swap('function stroll(p, dt) {', 'const feel_ = (m) => m.joints.feel ? m.feel || (m.feel = { ...FEEL_, ...m.joints.feel }) : FEEL_;\nfunction stroll(p, dt) { const FEEL_ = feel_(p.g.m);')
     swap('T = moving && speed > 24 ? clamp((250 + 333 * clamp(speed / full, 0, 1.2)) / speed, .9, 1.45) : 1.2;', 'quick = m.joints.step || 1, T = (moving && speed > 24 ? clamp((250 + 333 * clamp(speed / full, 0, 1.2)) / speed, .9, 1.45) : 1.2) * quick;')
     swap('[k, inner, air] = FEEL_.coat', '[k, inner, air] = feel_(G.m).coat')
+    # standing, she rests on one leg, and now and then changes to the other
+    swap('(S.stand || 0) * 13 * still', '(m.joints.rest ? m.joints.rest * ((S.stand || 1) < 0 ? -1 : 1) * (.8 + .2 * Math.abs(S.stand || 1)) : (S.stand || 0) * 13) * still')
     # a dress is closed all the way round: the first and the last string of the net are one
     swap('      for (let i = 0; i < N * 3; i++) V[i] = clamp((P[i] - old[i]) / g, -4000, 4000); }', '      if (G.m.wrap === 2) for (let y = 1; y < R; y++) for (let e = 0; e < 3; e++) { const a = y * C * 3 + e, b = a + (C - 1) * 3; P[a] = P[b] = (P[a] + P[b]) / 2; }\n      for (let i = 0; i < N * 3; i++) V[i] = clamp((P[i] - old[i]) / g, -4000, 4000); }')
     swap("const l = (y * c + Math.max(x - 1, 0)) * 8, g = (y * c + Math.min(x + 1, c - 1)) * 8, u = (Math.max(y - 1, 0)", "const l = (y * c + (wrap === 2 ? (x + c - 2) % (c - 1) : Math.max(x - 1, 0))) * 8, g = (y * c + (wrap === 2 ? (x + 1) % (c - 1) : Math.min(x + 1, c - 1))) * 8, u = (Math.max(y - 1, 0)")

@@ -5,7 +5,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from body3 import BONES as BONES0
-from body3 import I, along, side, ss
+from body3 import TRY, I, along, side, ss
 import hands as HM
 
 BONES = BONES0 + [s + b for s in 'LR' for b in ('fingers', 'mids', 'tips', 'thumb', 'thumbtip', 'elbow', 'kneecap', 'blade')]
@@ -50,11 +50,24 @@ SKIRT = dict(half=[(432, 68), (446, 69), (456, 74), (480, 89), (500, 99), (550, 
              front=[(432, 77), (446, 77), (460, 79), (500, 87), (550, 92), (600, 97), (700, 106), (800, 113), (840, 116), (860, 117)],
              back=[(432, -55), (446, -54), (460, -57), (480, -63), (500, -70), (550, -79), (600, -86), (700, -101), (800, -112), (840, -116), (860, -117)])
 
+BELT = 70., 78.5, -56.5
+if TRY['shape']:                                     # back on the drawn outline: a narrower waist, a hollow at the small of her back, cloth that blouses over the belt
+    TRUNK = dict(half=TRUNK['half'][:11] + [(310, 82), (350, 78), (385, 76.5), (404, 74.5), (416, 70), (428, 63), (436, 60), (470, 62)],
+                 front=[(196, 14), (212, 26), (228, 35), (250, 44), (265, 51.5), (280, 59), (296, 68), (312, 75), (330, 78.5), (350, 78), (375, 76), (400, 76), (414, 75), (428, 70), (436, 67), (470, 64)],
+                 back=[(196, -44), (210, -54), (230, -62), (260, -71), (300, -75), (325, -73), (345, -69), (365, -65), (385, -60.5), (400, -56.5), (414, -52.5), (428, -49), (436, -47), (470, -44)])
+    SKIRT = dict(half=[(432, 63), (446, 66), (456, 74)] + SKIRT['half'][3:], front=[(432, 72), (446, 72.5), (460, 77.5)] + SKIRT['front'][3:], back=[(432, -48), (446, -48), (460, -53), (480, -62)] + SKIRT['back'][4:])
+    BELT = 64.5, 73.5, -49.5
+
 
 def hem(a):
     """How low the dress hangs, by direction round her: lowest in front where the wrap crosses, shortest at her sides."""
     d = np.degrees(a) % 360                              # 0 her left, 90 ahead, 180 her right, 270 behind
     return I(d, (0, 836), (25, 840), (45, 847), (62, 850), (80, 860), (95, 863), (118, 851), (140, 847), (158, 839), (180, 836), (205, 840), (225, 846), (250, 849), (290, 849), (315, 846), (335, 840), (360, 836))
+
+
+def neckline(x):
+    """How high her undershirt comes: just under the collarbones, a shallow scoop."""
+    return 237 - 10 * np.minimum(np.abs(x) / 30, 1.2) ** 2
 
 
 # the opening of her dress: how far its edge is from her middle on either side, read off the front picture; and the skin in it, which lies well back from the cloth
@@ -93,6 +106,9 @@ def trunk():
     rows = np.arange(len(y))[:, None]
     P = fine[rows, lo] * (1 - k) + fine[rows, (lo + 1) % 3600] * k
     # her shoulders fall away in front of and behind their ridge
+    if TRY['shape']:                                     # not a barrel: the cloth hangs a little back between and beside, so firelight finds a chest under it
+        k = np.exp(-((P[..., 1] - 330) / 34) ** 2) * (P[..., 2] > 0)
+        P[..., 2] -= k * (3.2 * np.exp(-(P[..., 0] / 13) ** 2) + 5 * ss(50, 68, np.abs(P[..., 0])))
     k = ss(275, 225, y)[:, None] * ss(38, 62, np.abs(P[..., 0])) * ss(100, 88, np.abs(P[..., 0]))
     P[..., 1] += k * np.minimum(((P[..., 2] + 24) / 40) ** 2, 1.6) * 13
     # the cloth ends just inside the fold of the collar (whole.py lays the collar on it), high behind and lower in front
@@ -109,6 +125,10 @@ def trunk():
     left, right = I(y1, *OPEN['L']) + .2, -I(y1, *OPEN['R']) - .2
     x = np.where(y0 < 262, right + (left - right) * share, x)
     z = np.maximum(bare(x, y1) + .6, z0 - I(y1, (222, 60), (262, 9), (290, 6), (315, .3)))
+    if TRY['shift']:                                     # her undershirt: close to her skin at its edge, then it bridges over to just behind the dress
+        n = neckline(x)
+        k = ss(0, 40, y1 - n)
+        z = np.where(y1 > n, np.maximum(z, (bare(x, y1) + 2.2) * (1 - k) + (z0 - I(y1, (250, 9), (285, 4.5), (315, .3))) * k), z)
     P[s] = np.stack([x, y1, np.where(y0 < 315, np.minimum(z, z0), z0)], -1)
     v = P.reshape(-1, 3)
     yv = v[:, 1]
@@ -142,7 +162,7 @@ def belt():
     a = np.linspace(0, 2 * np.pi, 120, endpoint=False)
     y0 = np.array([427, 427.5, 430, 438, 446, 449.5, 450])
     out = np.array([-2, 1.6, 3, 3.6, 3, 1.6, -2])
-    P = rings(np.full(7, 438.), 70 + out, 78.5 + out, -56.5 - out, 120, 2.2)
+    P = rings(np.full(7, 438.), BELT[0] + out, BELT[1] + out, BELT[2] - out, 120, 2.2)
     P[..., 1] = y0[:, None] + 5 * np.maximum(np.sin(a), 0)[None] * np.cos(a)[None] ** 2 + 2.5 * np.cos(a)[None] * (np.sin(a)[None] > 0)     # tied on her left, it sags that way
     w = weigh(P.shape[0] * 120, spine=.5, pelvis=.5)
     add('belt', P, 'dark', w)
@@ -150,6 +170,9 @@ def belt():
 
 ARM = dict(R=[(-46, 6), (-40, 18), (-24, 31), (-6, 34), (14, 32), (45, 30), (90, 30.5), (130, 32), (163, 33), (176, 32)],
            fore=[(150, 17), (176, 20), (205, 21), (235, 19.5), (270, 17), (300, 15.5), (322, 15), (330, 15)])
+
+if TRY['shape']:                                     # her sleeves were 3 to 5 wider than drawn at the shoulder
+    ARM['R'] = [(-46, 6), (-40, 17), (-24, 28.5), (-6, 31), (14, 28.5), (45, 27), (90, 28), (130, 30), (163, 31), (176, 30)]
 
 
 def limb(s, q):
@@ -181,7 +204,10 @@ def arm(s, n):
     push = ss(105, 160, q)[:, None] * (np.cos(q[:, None] * .34 + 1.3 * np.sin(a)[None]) * 1.7)
     P = tube(q, r * .96 + push, r * 1.08 + push, '', '')
     # the shoulder as drawn: no higher than the seam's slope
-    top = I(np.abs(P[..., 0]), (54, 217), (78, 229.5), (96, 237), (104, 242), (110, 248), (120, 266), (131, 300))
+    out = np.abs(P[..., 0])
+    if TRY['shape']:                                 # and round, in front and behind as at the side: it had a square corner from three-quarter views
+        out = out + 17 * np.minimum(np.abs(P[..., 2] + 24) / 33, 1.3) ** 2 * ss(62, 90, out)
+    top = I(out, (54, 217), (78, 229.5), (96, 237), (104, 242), (110, 248), (120, 266), (131, 300))
     P[..., 1] = np.where(q[:, None] < 70, np.maximum(P[..., 1], top), P[..., 1])
     P[0] = P[1].mean(0)
     v = P.reshape(-1, 3)
@@ -194,6 +220,8 @@ def arm(s, n):
     q = np.r_[164, 163, 165, 170, 178, 186, 194, 201, 206, 208, 206]
     q[-1] = 203                                      # rolled in under itself until it meets her arm
     r = np.r_[24, 33, 37, 38.5, 38, 37, 37, 36, 34.5, 30, 21.5]
+    if TRY['shape']:
+        r = r * np.r_[1, np.full(9, .91), 1]
     P = tube(q, r[:, None] * np.ones(nu), r[:, None] * np.ones(nu) * 1.0, '', '')
     c = P.mean(1, keepdims=True)
     tilt = (P[..., 0] - c[..., 0]) * s / 36
@@ -236,6 +264,8 @@ def leg(s, n):
     mid = FOOT[s]
     long_ = ss(1046, 1090, y)[:, None]
     P[..., 0] = mid + (P[..., 0] - mid) * (1 - long_ * (1 - wide)) * 1. + s * 22 * far * long_
+    if TRY['shape']:                                 # as long as drawn, a tenth narrower: drawn, they are as wide as a man's
+        P[..., 0] = mid + (P[..., 0] - mid) * (1 - .10 * ss(1040, 1080, y))[:, None]
     P[0] = P[0].mean(0) + (P[0] - P[0].mean(0)) * .8
     # the sole has a heel block and a waist cut up between heel and ball
     P = np.concatenate([P, P[-1:].mean(1, keepdims=True) + (P[-1:] - P[-1:].mean(1, keepdims=True)) * .5, np.repeat(P[-1:].mean(1, keepdims=True), nu, 1)])

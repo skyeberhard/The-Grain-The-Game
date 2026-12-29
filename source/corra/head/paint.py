@@ -254,8 +254,8 @@ def flesh(V):
     out_by = np.abs((L.P[..., 0] - 2) / w) ** 2.2 + np.abs((L.P[..., 2] + 45) / (fr + 45)) ** 2.2
     below = step(1.0, 1.05, out_by) * step(26, 8, L.P[..., 1] - 640 + .3 * np.maximum(np.abs(L.P[..., 0]) - 25, 0)) * (L.P[..., 2] > -45)          # the underside of her jaw faces no drawing: one flat shadow
     below = below * step(84, 58, np.abs(a))
-    ink = np.interp(np.abs(a), [0, 9, 13, 17, 23, 32, 46, 70], [60, 60, 22, 10, 5, 3, 2, 0]) * step(28, 52, L.P[..., 2])          # black under her chin, as drawn, thinning to a line along the jaw; the rest is shaded skin
-    neck = neck * (1 - below[..., None]) + got * (.16 + .5 * step(-.6, .6, e - line - ink))[..., None] * below[..., None]
+    ink = np.interp(np.abs(a), [0, 6, 9, 12, 16, 22, 34, 60], [60, 40, 18, 9, 4.5, 2.4, 1.4, 0]) * step(28, 52, L.P[..., 2])          # black under her chin, as drawn, thinning to a line along the jaw; the rest is shaded skin
+    neck = neck * (1 - below[..., None]) + got * (.16 + (.5 + .22 * step(26, 58, np.abs(a))) * step(-.6, .6, e - line - ink))[..., None] * below[..., None]
     inside = (step(676, 700, L.P[..., 1]) * step(82, 92, np.abs(a)))[..., None]          # down inside the collar nothing is drawn
     neck = neck * (1 - inside) + got * .7 * inside
     t = (step(0, 1.5, e - line - 1.5 - 4 * step(20, 40, np.abs(a))) * step(120, 100, np.abs(a)))

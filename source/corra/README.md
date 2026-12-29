@@ -69,6 +69,13 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 - No ink from the drawn shoulders or collar is left among the loose hair; it turned with her head.
 - Changed against the drawings: jaw narrower and black only under the chin, shoulders back on the drawn line, a slight chest curve from the side, calves that taper, no smudges between the fingers. Height (about seven heads), arms and hand size already fitted.
 
+## An ordinary woman dressed for ward work (Skylar: "she just doesn't look normal")
+Three tries, each easy to leave out: put `WITHOUT=shift`, `shape` or `stance` (or several, with commas) in front of the build commands.
+- `shift`: a plain undyed undershirt up to just under her collarbones. **A guess**: no drawing shows one, and book version 39 never says what is under the gray smock. It does say boots and "thick brown stocking" [ch21], and gives no age, height or build beyond "a young woman" [ch03].
+- `shape`: measured against the four drawings, her waist was 9% too wide, the small of her back 5 to 7 units too full, shoulders and cuffs 3 to 10 too wide, with a square corner from three-quarter views. All are back on the drawn line. Not from the drawing: boots a tenth narrower (length kept; drawn, they are as wide for her height as a man's) and a slight hollow in the cloth at the middle of her chest.
+- `stance`: feet about a quarter nearer than drawn, one a little ahead, and her hips rest over one leg, changing now and then.
+- Head to height, hand size, dress length and boot length already matched.
+
 ## In the page
 `page/` makes the light copy: about 106,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. Her hanging fingers are closed up and curled (`gathered` in `body/hands.py`; the drawing holds them spread). The dress's swing is evened out from waist to hem so its folds never bend into an S (`straight_` in `try_on.py`). Her outline is the sculpt's own; skin cut from the edge of the drawings left specks. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
 
@@ -76,11 +83,12 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those lids come in as her own come down. Her right lid is the left one mirrored. Worry, brows up, frown and smile are made up and kept small. Her mouth can't open: no drawing shows it.
 
 ## Guesses
-The cloth under her arms and on the inside of the legs, which no drawing shows (whole cloth from the back of her skirt; stockings and boots take the outer side's paint); the soles; the ink strokes on her knuckles and nails. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is. How her arms hang at rest, all the step numbers, how far her head tips (2.4 degrees on the page), the slimmed thighs, the plain skin between her fingers, the dark inside of her collar.
+The cloth under her arms and on the inside of the legs, which no drawing shows (whole cloth from the back of her skirt; stockings and boots take the outer side's paint); the soles; the ink strokes on her knuckles and nails. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is. How her arms hang at rest, all the step numbers, how far her head tips (2.4 degrees on the page), the slimmed thighs, the plain skin between her fingers, the shaded inside of her collar.
 
 ## Still wrong
-- The inside of her collar is flat black. Small jagged joins where the collar's own cloth meets the front of the dress. The tops of her shoulders are plain and faintly rippled: no drawing looks down on them.
-- A loose lock crowds her far eye from her right three-quarter, and her cheek jumps from the side drawing to the front one at about 318 degrees. Gray patches on that cheek, where the clip has no drawings. A small dark mark under the jaw from behind.
+- Small jagged joins where the collar's own cloth meets the front of the dress. The tops of her shoulders are plain and faintly rippled: no drawing looks down on them.
+- Crumbs of skin among the curls below her right ear, and short bits of loose hair beside her far eye, from her right three-quarter. Her cheek jumps from the side drawing to the front one at about 318 degrees. Gray patches on that cheek, where the clip has no drawings. A small dark mark under the jaw from behind.
 - A darker stripe down the inside of her right forearm stops halfway. Soft joins at the back of the boots.
 - Loose hair changes from one piece to the next about every 9 degrees.
+- Her hair is darker and heavier than drawn at full length.
 - Never on a phone.

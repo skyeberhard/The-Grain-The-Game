@@ -71,7 +71,7 @@ def collars(trunk):
         got.append(dict(q, F=F[near], T=np.c_[uv @ k[:, :2].T + k[:, 2], 0 * uv[:, 0]], tex=front))
         q['F'] = F[~near]
         inside = got[2]                                  # the dark inside, only behind: in front the dress has its own
-        inside['T'] = np.repeat(inside['T'].mean(1, keepdims=True) * .75, 3, 1) * [.97, .98, 1.03]
+        inside['T'] = np.repeat(inside['T'].mean(1, keepdims=True) * 1.15, 3, 1) * [.97, .98, 1.03]
         inside['F'] = inside['F'][(inside['F'] % bust.NT).max(1) < 30]
         out += got
     return out

@@ -11,7 +11,7 @@ from scipy import ndimage as ndi
 from see import B, cam, render
 import parts as Q
 import hands
-from body3 import FRONT, KEYS, to_head
+from body3 import FRONT, KEYS, TRY, to_head
 
 FINE = 2.                                           # picture pixels to a unit
 
@@ -176,10 +176,19 @@ def bake(p, i, vs, names, spare=None):
         c0, c1, c2, c3 = p['keep']
         at = uv.reshape(*p['P'].shape[:2], 2)
         low = int(at[p['open_to'], 0, 1])
-        for a, b in ((c0, c1), (c3, c2)):
-            a, b = sorted((at[0, a, 0], at[0, b, 0]))
+        for edge, skin in ((c0, c1), (c3, c2)):          # the same cloth in shade, and one hard-edged darker band where it goes in behind her
+            a, b = sorted((at[0, edge, 0], at[0, skin, 0]))
             a, b = int(np.ceil(a)) + 1, int(b)
-            col[:low, a:b], hole[:low, a:b] = (30, 29, 29), False
+            t = np.abs(np.arange(a, b) - at[0, edge, 0]) / abs(at[0, skin, 0] - at[0, edge, 0])
+            y, x = np.mgrid[:low, :b - a]
+            m = col[:low, a - 14:a] if edge < skin else col[:low, b:b + 14]          # the drawn edge of the cloth has caught a line of skin
+            m[...] = np.where((m[..., 2] - m[..., 0] > 9)[..., None], m.mean(-1, keepdims=True) * [.97, .98, 1.02] * .75, m)
+            q = spare[np.abs((y + 40) % (2 * spare.shape[0] - 2) - spare.shape[0] + 1), 12 + x % (spare.shape[1] - 12)].astype(np.float32)[..., :3]
+            band = t[None] + .05 * np.sin(y / 23.) + .03 * np.sin(y / 9. + 1)
+            col[:low, a:b], hole[:low, a:b] = q * np.where(band > .7, .4, .64)[..., None], False
+        if TRY['shift']:
+            a, b = sorted((at[0, c1, 0], at[0, c2, 0]))
+            linen(col, hole, X, low, int(a), int(np.ceil(b)) + 1)
     if n[2:] == 'boot':
         k = 60
         m = np.concatenate([hole[:, -k:], hole, hole[:, :k]], 1).astype(np.uint8)
@@ -207,6 +216,35 @@ def bake(p, i, vs, names, spare=None):
     return col, uv, hole
 
 
+
+def linen(col, hole, X, low, a, b):
+    """Her undershirt in the opening of the dress: plain undyed cloth, a stitched edge, small gathers. In no drawing and not in the book: a guess."""
+    s = np.s_[:low, a:b]
+    x, y = X[s][..., 0], X[s][..., 1]
+    d = y - Q.neckline(x)                               # units below its edge
+    rng = np.random.default_rng(4)
+    weave = ndi.gaussian_filter(rng.normal(size=d.shape), (5, .6)) + ndi.gaussian_filter(rng.normal(size=d.shape), (.6, 5))
+    c = np.array([112, 121, 131.]) * (1 + .045 * weave / weave.std())[..., None]
+    for g in np.arange(-31, 32, 5.6):                    # gathers run down from the band, each its own length
+        g, long_ = g + rng.uniform(-2, 2), rng.uniform(8, 34)
+        w = .62 * np.clip(1 - (d - 6) / long_, 0, 1) * (d > 6)
+        line = np.clip(w + .35 - np.abs(x - g * (1 - .004 * d) - .8 * np.sin(d / 7 + g)), 0, .5) * 2 * (w > 0)
+        c *= (1 - .36 * line)[..., None]
+        c *= 1 - .10 * ((x - g > 0) & (x - g < 1.7) & (d > 6) & (d < 6 + long_ * .7))[..., None]
+    c *= np.where(np.abs(d - 5.6) < .5, .5, np.where(d < 5.6, 1.06, 1))[..., None]
+    c *= np.where((np.abs(d - 3.9) < .4) & (np.sin(x * 2.4) > -.1), .72, 1)[..., None]
+    edge = np.minimum(I_(y, Q.OPEN['L']) - x, x + I_(y, Q.OPEN['R']))                       # the dress throws one hard shadow on it
+    c *= np.where(edge < 3.2 + .8 * np.sin(y / 5), .58, 1)[..., None]
+    c = np.where((d < .9)[..., None], 26, c)            # inked edge, and its shadow on her skin above
+    on = d > 0
+    col[s] = np.where(on[..., None], c, col[s] * np.where(d > -1.6, .62, 1)[..., None])
+    hole[s] &= ~on
+
+
+def I_(y, k):
+    return np.interp(y, *np.array(k, float).T)
+
+
 def calm(col, X, n):
     """On top of her shoulders no drawing looks straight down: ink there is stretched into swirls. The thick ones go, the weave stays."""
     lum = cv2.GaussianBlur(col.mean(-1), (0, 0), 2)
@@ -216,7 +254,7 @@ def calm(col, X, n):
     mid = np.median(lum[at])
     far = np.clip((312 - X[..., 1]) / 22, 0, 1) * (np.clip((np.abs(X[..., 0]) - 62) / 8, 0, 1) if n == 'trunk' else 1)
     base = cv2.GaussianBlur(col, (0, 0), 22)
-    k = np.where(lum < mid, .25, .5)[..., None]           # dark strokes to a quarter of their strength
+    k = np.where(lum < mid, .12, .3) if n != 'trunk' else np.where(lum < mid, .25, .5)[..., None]           # dark strokes to a quarter of their strength
     k = cv2.GaussianBlur(k.astype(np.float32), (0, 0), 2)[..., None]
     want = np.median(col[at], 0) * .6 + base * .4
     return col + far[..., None] * ((want + (col - want) * k) - col)

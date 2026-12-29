@@ -2,8 +2,12 @@
 
 Units are pixels of the full-body turn. y runs down, z out of her chest, x to her left. Everything was read off four drawings of that
 clip: 1 (front), 64 (her left side), 118 (back) and 169 (her right side). Where two of them show the same thing they agree within 5."""
+import os
+
 import numpy as np
 
+# Round 10's three tries. Leave one or more out with WITHOUT=shift,shape,stance in front of the commands that build her
+TRY = {k: k not in os.environ.get('WITHOUT', '').split(',') for k in ('shift', 'shape', 'stance')}
 WHO, HERE = 'corra', '/home/user/forge/rig/corra/'
 TALL = 1100.                                        # crown to sole
 PPM = TALL / 1.68                                   # guessed: 5 ft 6, as the first Corra

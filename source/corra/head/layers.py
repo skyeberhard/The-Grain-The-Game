@@ -76,6 +76,21 @@ def cut(look):
     alpha = np.where(on_skin & (name == 'skin'), alpha * (1 - under), alpha)
     gone |= bare & (lum > 104) & (away < 70)                            # the gray page showing between locks
     gone |= bare & skinny & (away < 16) & (by(skin) | (by(name) == 'mouth')) & (np.abs(by(a)) < 80)          # nor is the edge of her drawn face hair: the sculpt has its own
+    if flip:                                                         # the mirrored drawings bring the thick ink of her other jaw, which ends short on her right cheek. Locks across it are brown, not black
+        d = cv2.GaussianBlur(rgb[..., 2] - rgb[..., 0], (0, 0), 1.5)
+        ink = (own >= 0) & ~mass & (off > -18) & (off < 40) & (np.abs(a) > 28) & (np.abs(a) < 92) & (img[..., 1] > 545) & (d < 9)
+        gone |= cv2.dilate(cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3))), np.ones((5, 5))) > 0
+    if turned > .5:                                                  # the far eye and brow are drawn a little past the sculpt, and dark as hair
+        from sculpt import BROWS, EYES
+        rows = project(c, Q[EYES[0]['ring'] + EYES[1]['ring'] + list(BROWS[0]) + list(BROWS[1])], dc, yc)[:, 1]
+        row = np.arange(TALL)[:, None]
+        far = bare & (by(skin) | np.isin(by(name), ('eye', 'lid'))) & (np.abs(by(a)) < 80) & (away < 34) & (row > rows.min() - 8) & (row < rows.max() + 22)
+        i, j = np.mgrid[:TALL, :WIDE]                                # what hangs beyond them carries on up to her face instead
+        k = 2 * (35 - away) / np.maximum(away, 1)
+        i, j = (i + (i - near[0]) * k).round().astype(int).clip(0, TALL - 1), (j + (j - near[1]) * k).round().astype(int).clip(0, WIDE - 1)
+        alpha = np.where(far, (alpha * ~gone)[i, j], alpha)
+        rgb = np.where(far[..., None], rgb[i, j], rgb)
+        gone &= ~far
     alpha[gone] = 0
     alpha *= np.clip((TALL - 4 - np.arange(TALL)[:, None]) / 30, 0, 1)
     # only what hangs together with her hair; short marks on the skin are drawing, not hair
