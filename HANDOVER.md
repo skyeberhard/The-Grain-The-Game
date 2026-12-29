@@ -3,10 +3,28 @@
 Written Dec 25, 2026 (Central), from the task that built Herrin's forge. For someone who never saw that task.
 Everything below was made in a cloud workspace. Nothing is installed on Skylar's PC.
 
+> **Update, 29 December 2026:** The game is PC only, with mouse and keyboard, on Skylar's word; ignore what's said below about phones. The page now wears the sculpted, repainted Thomas from `source/sculpt/`. His older files are in `source/sculpt/before/`.
+
+> **Update, 26 December 2026:** `source/refine/` now finishes all three people after step 10. It adds the book details that were missing, blinks, and fixes for the smears on Herrin's hips, the cut line at his neck, Corra's hair slicing across her ear and the bare patches by her neck. Sections 5, 7 and 8 below describe the page before that. It has now run in desktop Chromium on a software renderer; still not on a real phone.
+>
+> **Herrin, round 2, same day:** his chest apron is now a second layer (`bib`) with real holes and the vest drawn behind it. The right hand has its own skin on the sheet. He has three expressions (`herrin-moods.webp`, laid over the head drawings like the blinks): a squint at the anvil, hard when he stops, dry amusement at Corra's desk. The roar was tried and cut, because an open mouth drawn by script looks pasted on. It needs a drawing.
+>
+> **The look is firelit** (Skylar, 2026-12-26: "Lets stick with firelit"). Same drawings, relit in the page's shaders (`LIT` in `app.js`), with real cast shadows. The "Light" button steps through forge, day, moon and rain. Out of doors Herrin stands alone in Tanner's Row or his own yard, two simple backdrops built in `source/walk/site/outside.js`. How he takes the light is `person()` in `app.js`: leather, skin, hair and cloth are told apart by body part and by color in the drawing, and shine differently. Skylar's four reference pictures set the levels (`reference/Light *.jpg`): color stays his own by moonlight, only dimmer, with a thin cool edge; wet leather shines in broken glints; every scene has a dark patch under the feet (`under()`, from a depth picture taken from below the floor). Those pictures are for light only: their whole apron, even forearms, second anvil, thatch and shop sign go against the book or aren't in it. The older drawn look and the painted head (`source/painted/head.py`) are off the button but kept: `forge.wear(0)` and `forge.wear(2)` in the browser console.
+>
+> **Thomas and Corra, hands and expressions, 2026-12-26:** both had Herrin's hand skin. Now each has their own, left and right (`source/refine/their_hands.py`). Thomas: thick fingers, black-rimmed nails, dirt. Corra: slimmer, no hair, clean short nails, a small burn on the right forefinger. Three expressions each (`moods.py`): Thomas wary, dry, worried; Corra smiling, giving orders, worried. `mind()` in `app.js` picks them: Thomas is wary and Corra smiles when you are near, or when Herrin greets her; alone, each has a passing thought. Guessed: which finger is burned, his small scars, the choice of expressions and when they show. Still wrong: Corra's burn is mostly hidden by her curled fingers, and her mouth does not change in full profile.
+>
+> **Corra's jaw and collar, same day:** the 3D shell her head is drawn on was smaller than the drawings, which cut off her chin from the side and the loose curls by her neck. `source/refine/collars.py` grows the shell (`fit`), takes the smeared slice of collar out of the head drawings (`undress`, `tuck`) and builds a turned-down collar as its own piece (`collar`), after her reference pictures. Her face area is left alone on purpose: growing it stretched the eyes. Guessed: how wide the collar is and its stitching. Still wrong: a faint step in skin tone at the base of her neck.
+>
+> **Herrin and Thomas, same check, same day:** both lost the tip of the nose, and Thomas his hair spikes; fixed with the same `fit`. Their collar seams had another cause: the head drawings end in a slice of clothing that never met the clothing on the body. Thomas now has a real coat collar (`collars.py`) and a throat drawn to a point (`throat` in `thomas.py`). Herrin's vest and straps are taken out of the head drawings (`vest`) and carried up over his shoulders on the body (`shoulders`, both in `herrin.py`). Guessed: the stitching on Thomas's collar. Still wrong: Thomas's collar is rounder and lies more open from the front than the drawing, his throat is flat, and Herrin's shirt collar still ends in a straight line at the bottom.
+>
+> **Second look by a fresh pair of eyes, same day.** What read as "off" was mostly the bodies, not the faces. Fixed: sleeves no longer look pinned on (a sleeve gets a full ink line only where it stands clear of the body, `parts()` in `app.js`; the shoulder slopes into it, `slope()` in `stance.py`); the dark patch under the feet no longer paints a band across everyone's shoes; Thomas and Corra let their arms hang (`hang()`, `curl()`); Thomas's hand used to float a hand's width in front of the spade and now grips a crossbar on it (`spade()`, `hold()`); both collars are rebuilt between two lines read off the drawings (`fold` and `hem` in `collars.py`), Thomas's turned up with points; Corra has the drawing's slip-ons, a shorter pen, and no stray line on her shin; Herrin's right forearm is exactly half as big again [ch02] and lost the leftover marks at the elbow. Guessed: the crossbar on the spade, the arm angles, how far the hands curl. The drawing's necktie is left off Thomas on purpose: the book gives him none. Still wrong: a step where coat top and coat skirt meet at his hip; Corra's hair has one double-image moment as you pass behind her right shoulder; close up, faces are still flat drawings. This replaces the "still wrong" notes on Thomas's collar above.
+>
+> In the firelit look `lap:herrin` reports 1 or 2 jumps of 138, and did before the shadows went in. It counts frames that change 1.6 times more than usual, and the usual is lower in the dark. The drawn look still reports 0. Speed on a real phone is not measured; shadows draw everyone two more times.
+
 ## 1. What exists today
 
 A private web page, **Herrin's Forge**: https://claude.ai/artifact/7hvyhDoxoSGPimAqSGR1VB
-You walk around the forge (thumbs on a phone, WASD or arrows plus drag on a computer), and Herrin, Thomas and Corra are in it as jointed 3D bodies wearing Skylar's Grok art.
+You walk around the forge (WASD or arrows, and drag with the mouse), and Herrin, Thomas and Corra are in it as jointed 3D bodies wearing Skylar's Grok art.
 
 - **Herrin** hammers a hot bar, stops, walks to Corra, stands, walks back.
 - **Thomas** stands by the door with a hand on a spade, breathing and glancing around.
@@ -15,7 +33,7 @@ You walk around the forge (thumbs on a phone, WASD or arrows plus drag on a comp
 
 It is plain WebGL2 in one `app.js`, with no libraries and no engine. About 16 MB to load.
 
-**Never tried on a real phone or in a real browser by us.** It has only run on a software WebGL2 harness (section 6). Skylar saw stutter on phone and computer with the *flat-card* version. The 3D version should fix the cause (nothing is unpacked while you circle), but Skylar's own fps numbers are the only real proof.
+**Speed never measured on a real PC by us.** It has only run on a software WebGL2 harness (section 6). Skylar saw stutter on phone and computer with the *flat-card* version. The 3D version should fix the cause (nothing is unpacked while you circle), but Skylar's own fps numbers are the only real proof.
 
 ## 2. The art rules (Skylar's words and choices)
 
@@ -70,7 +88,7 @@ Text used: "Book one v36", Dec 24, 2026.
 
 **From the book:** Thomas in Herrin's doorway with coals behind Herrin (ch 2); hammer rack within a step of the anvil (ch 5); bench as far from the door as you can get (ch 23); Herrin's spark-spot scars (ch 2) and fingers that don't all bend (ch 5); Corra's plait with a bit of bandage at its end (ch 36, 38, 42); Thomas's one scar above the ear (ch 1) and missing right little fingertip (ch 1, 15).
 
-**Guessed:** the room's exact size and everything the book leaves open (each object in the Blender file carries a `source` note, chapter or guess); heights (Herrin 6 ft, Thomas 6 ft 3, Corra 5 ft 6); the look of Thomas's spade; Corra's loose tail instead of a plait; soles, palms, inner sleeves, the lining of the coat, and hands (all three share one modelled hand, resized and tinted).
+**Guessed:** the room's exact size and everything the book leaves open (each object in the Blender file carries a `source` note, chapter or guess); heights (Herrin 6 ft, Thomas 6 ft 3, Corra 5 ft 6); the look of Thomas's spade; Corra's loose tail instead of a plait; soles, palms, inner sleeves, the lining of the coat, and hands (one modelled hand, resized, with each person's own skin drawn on it).
 
 **Does not match the book yet:** Thomas has all ten fingertips; Herrin's fingers all bend; Corra has no plait.
 
@@ -85,7 +103,7 @@ Last run, Dec 25: 0 errors; 0 times inside something; 0 jumps of 138 frames circ
 
 ## 7. Known faults, worst first
 
-1. Not proven on a real phone or computer.
+1. Speed not proven on a real PC.
 2. Faces don't move: no blink, no scowl, no speech in 3D. (Blinks and scowls exist for Herrin's head only, in the older `drawn-acting` work.)
 3. The collar and hair turn with the head, so a big head turn shows a step at the neck.
 4. A faint smudge beside Corra's badge, and a repeated crease where two drawings meet on Thomas's coat front.
@@ -95,7 +113,7 @@ Last run, Dec 25: 0 errors; 0 times inside something; 0 jumps of 138 frames circ
 
 ## 8. Next steps
 
-1. Get Skylar's fps numbers from a phone and a computer.
+1. Get Skylar's fps numbers from a PC (the fps button, top right).
 2. Give Thomas and Corra something to do in the forge (their walks are ready).
 3. Blinks for all three, from Grok's drawings.
 4. Fix the book mismatches: Thomas's fingertip, Herrin's stiff fingers, Corra's plait (needs a new Grok clip).

@@ -5,34 +5,43 @@ Checked 26 December 2026: the front drawing of each person against version 36, p
 ## Herrin
 | | Drawing | Book |
 |---|---|---|
-| **Wrong** | Leather apron stained but whole | "mostly holes with leather around them" [ch02] |
-| **Wrong** | Forearms the same size | Right one "half as big again as the left" [ch02] |
-| **Wrong** | All fingers bend fully (the model) | "they didn't all bend the whole way" [ch05] |
-| Missing | Nothing in the pocket | A rag hanging from the apron pocket [ch08] |
+| **Fixed** | Leather apron stained but whole; now mostly holes, on the chest too | "mostly holes with leather around them" [ch02] |
+| **Fixed** | Forearms the same size; the right is now a little over half as thick again below the cuff | Right one "half as big again as the left" [ch02] |
+| **Fixed** | All fingers bent fully; three now don't (which three is a guess) | "they didn't all bend the whole way" [ch05] |
+| **Fixed** | Nothing in the pocket; now a rag at his left hip (side is a guess) | A rag hanging from the apron pocket [ch08] |
+| **Fixed** | Clean, thin-fingered shared hands; now his own, thicker, with the split nail and soot | "They were thick" [ch05]; "a big one, with a split nail" [ch08]. Right thumb, from Skylar's sheet; the book doesn't say which |
+| **Fixed** | No burn; now a white bar with a red edge across the heel of the right hand | [ch09]. So the game's Herrin is from ch09 or later |
 | Free choice | Black vest, rolled cream shirt, brown trousers | Shirtsleeves are right [ch14]; the rest isn't in the book |
 | Right | Broad, gray beard, hard stare | [ch02] |
+
+Skylar's three reference sheets (December 2026: turnaround, expressions, hands) are for shape, damage and expression, not style. Where they differ from the book, the book wins:
+- The turnaround's forearms match in size; the right is half as big again [ch02].
+- The hand sheet paints the burn on the back of the hand; its own label and ch09 say the heel.
+- The hand sheet says his fingers don't fully straighten; the book says "they didn't all bend the whole way" [ch05].
+- The turnaround has no vest and a pale shirt. The book has only shirtsleeves [ch14], so the drawn vest stays.
 
 ## Thomas
 | | Drawing | Book |
 |---|---|---|
-| **Wrong** | All ten fingertips | Right little finger ends short, healed smooth [ch01, ch15] |
-| **Wrong** | Clean hands (check the back views; the front of the Grok art shows palms) | Nails "rimmed black" [ch01] |
-| Missing | No scar | Scar through the hair over the left ear [ch10, ch35] |
-| Check | Coat is near black in the Grok art but reads dark green in the game | Color isn't given, but green is the Society's color and he can't stand it [ch18] |
+| **Fixed** | All ten fingertips; the right little one now ends short | Right little finger ends short, healed smooth [ch01, ch15] |
+| **Fixed** | Clean hands; nails now rimmed black | Nails "rimmed black" [ch01] |
+| **Fixed** | No scar; now a pale parting over the left ear | Scar through the hair over the left ear [ch10, ch35] |
+| **Fixed** | Coat is near black in the Grok art but read dark green in the game; now charcoal | Color isn't given, but green is the Society's color and he can't stand it [ch18] |
+| **Fixed** | A dark necktie with a loose scarf-like knot; left off the model on purpose | A shirt, one coat and a collar. No necktie or scarf on him anywhere in version 36 |
 | Check | Reads as about fifty | The body is "thirty-odd" [ch40], and worn |
 | Free choice | Black hair, stubble, pale eyes | Not in the book |
 
 ## Corra
 | | Drawing | Book |
 |---|---|---|
-| **Wrong** | Brown eyes | "gray eyes" [ch04] |
-| Missing | No pen | "a pen stuck behind her ear" [ch03] |
+| **Fixed** | Brown eyes; now gray, drawn face otherwise unchanged | "gray eyes" [ch04] |
+| **Fixed** | No pen; now one behind the left ear (side is a guess) | "a pen stuck behind her ear" [ch03] |
 | Check | Slip-on shoes, bare head | Clogs [ch21]; a cap [ch46] |
 | Fine by day | Loose tail | The plait is only at night [ch36]; by day she has the cap [ch46] |
 | Check | Badge looks like a metal seal | The only badge described up close is green cloth, stitched on (Pim's) [ch01] |
 | Free choice | Dark brown curls, freckles | "the dark one" fits [ch35]; freckles aren't in the book |
 
-"Wrong" contradicts the text. "Missing" is in the text and not drawn. "Check" needs Skylar's eye. "Free choice" is fine as it is.
+"Fixed" is changed in the game (`source/refine/`), not in Skylar's Grok art. "Wrong" contradicts the text. "Missing" is in the text and not drawn. "Check" needs Skylar's eye. "Free choice" is fine as it is.
 
 ## Corrections to HANDOVER.md
 

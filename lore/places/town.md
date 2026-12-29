@@ -28,3 +28,6 @@ This is pieced together from separate scenes. The book has no map, so distances 
 | **Forgiae chapter house** | Holds Herrin's cell: a stool under a barred window. [ch17] |
 | **Osha's croft** | "a low stone house in a fold of the hill, with grass growing on the roof, and its back to the trees." Three goats, ducks, beans. [ch07] |
 | **Past the alders** | Oaks, white moss, blue light farther in; the cave mouth "no higher than his chest" [ch37] |
+
+## What the game's Row and yard guess
+`source/walk/site/outside.js` shows Tanner's Row and Herrin's yard. From the book: cobbles, the gutter down the middle, houses leaning on each other, shuttered windows, one candle in a low window, trees along the bottom, the woodpile, the gate, the forge's stone sill. Guessed: timber-and-plaster fronts, shingle roofs, upper floors that jut out, house heights, street width, and where the woodpile and gate sit in the yard. Herrin stands out there in his forge clothes; the book gives him a coat [ch14], which isn't drawn.
