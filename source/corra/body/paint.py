@@ -312,6 +312,18 @@ def carry(c, hole, n):
     return c
 
 
+def stocking(t):
+    """The drawn hem lies over the top of her stockings, with its shadow and a sliver of what is behind her. Above that line they get the clean knit from below it, turned over so the ribs run on."""
+    top, low = 730, 900                                # rows of the clean knit
+    y = np.arange(top + 20)
+    k = (top - y) % (2 * (low - top))
+    t = t.astype(float)
+    knit = t[top + np.where(k < low - top, k, 2 * (low - top) - 1 - k)]
+    a = np.clip((y - top) / 20, 0, 1)[:, None, None]
+    t[:top + 20] = knit * (1 - a) + t[:top + 20] * a
+    return t
+
+
 def main():
     ps = Q.build()
     names = [p['name'] for p in ps]
@@ -344,6 +356,8 @@ def main():
         p['tex'], p['uv'], hole = bake(p, i, vs, names, spare)
         if p['name'] == 'apron':
             spare = p['tex'][110:, 1030:]
+        if p['name'][2:] == 'leg':
+            p['tex'] = stocking(p['tex'])
         p['tex'] = p['tex'].clip(0, 255).astype(np.uint8)
         seen.append(f"{p['name']} {p['tex'].shape[1]}x{p['tex'].shape[0]}")
     for p in ps:                                       # the seam twice, once for each end of the picture
