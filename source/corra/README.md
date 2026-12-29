@@ -70,7 +70,7 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 - Changed against the drawings: jaw narrower and black only under the chin, shoulders back on the drawn line, a slight chest curve from the side, calves that taper, no smudges between the fingers. Height (about seven heads), arms and hand size already fitted.
 
 ## In the page
-`page/` makes the light copy: about 106,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
+`page/` makes the light copy: about 106,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. Her hanging fingers are closed up and curled (`gathered` in `body/hands.py`; the drawing holds them spread). The dress's swing is evened out from waist to hem so its folds never bend into an S (`straight_` in `try_on.py`). Her outline is the sculpt's own; skin cut from the edge of the drawings left specks. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
 
 ## Face
 The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those lids come in as her own come down. Her right lid is the left one mirrored. Worry, brows up, frown and smile are made up and kept small. Her mouth can't open: no drawing shows it.
@@ -79,10 +79,8 @@ The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those
 The cloth under her arms and on the inside of the legs, which no drawing shows (whole cloth from the back of her skirt; stockings and boots take the outer side's paint); the soles; the ink strokes on her knuckles and nails. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is. How her arms hang at rest, all the step numbers, how far her head tips (2.4 degrees on the page), the slimmed thighs, the plain skin between her fingers, the dark inside of her collar.
 
 ## Still wrong
-- Her forearms swing forward with the palms open; it looks a little like she is offering something.
-- The stripes on the skirt bend into an S while she walks, and once in the turn a knee nicks the hem.
 - The inside of her collar is flat black. Small jagged joins where the collar's own cloth meets the front of the dress. The tops of her shoulders are plain and faintly rippled: no drawing looks down on them.
-- White specks at brow, nose and lip from her right three-quarter. Gray patches on that cheek, where the clip has no drawings. A small dark mark under the jaw from behind.
+- A loose lock crowds her far eye from her right three-quarter, and her cheek jumps from the side drawing to the front one at about 318 degrees. Gray patches on that cheek, where the clip has no drawings. A small dark mark under the jaw from behind.
 - A darker stripe down the inside of her right forearm stops halfway. Soft joins at the back of the boots.
 - Loose hair changes from one piece to the next about every 9 degrees.
 - Never on a phone.

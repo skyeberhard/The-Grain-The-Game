@@ -74,12 +74,8 @@ def cut(look):
     inside = distance_transform_edt(mass)
     alpha = np.where(mass, dark * art[..., 3] / 255 * step(16, 4, inside), alpha)
     alpha = np.where(on_skin & (name == 'skin'), alpha * (1 - under), alpha)
-    # the last of her face and its ink outline, where the drawing goes a little past the sculpt
-    coat = turned > .42 and not flip
-    outline = bare & (by(skin) | (by(name) == 'mouth')) & (np.abs(by(a)) < 80) & (away < 16) & (art[..., 3] > 200) & (skinny | (away < 9)) & coat
-    lip = lambda q: q | (own >= 0) & (cv2.dilate(q.astype(np.uint8), np.ones((5, 5))) > 0)          # lapped over the edge
-    outline = lip(outline)
-    alpha = np.where(outline, art[..., 3] / 255, alpha)
+    gone |= bare & (lum > 104) & (away < 70)                            # the gray page showing between locks
+    gone |= bare & skinny & (away < 16) & (by(skin) | (by(name) == 'mouth')) & (np.abs(by(a)) < 80)          # nor is the edge of her drawn face hair: the sculpt has its own
     alpha[gone] = 0
     alpha *= np.clip((TALL - 4 - np.arange(TALL)[:, None]) / 30, 0, 1)
     # only what hangs together with her hair; short marks on the skin are drawing, not hair
@@ -115,7 +111,7 @@ def cut(look):
     P, px = P[keep], px[keep]
     if flip:
         P[:, 0] = 2 * CENTER - P[:, 0]
-    paint = np.where((alpha > .03)[..., None], np.where(outline[..., None], rgb, np.minimum(rgb, 105)), 0)
+    paint = np.where((alpha > .03)[..., None], np.minimum(rgb, 105), 0)
     tex = np.dstack([paint, alpha * 255]).astype(np.uint8)
     return dict(name='layer', look=float(look), V=P, F=F.reshape(-1, 3), T=np.c_[px, 0 * px[:, :1]], tex=tex)
 

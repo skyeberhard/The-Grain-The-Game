@@ -64,7 +64,8 @@ def hand(p):
     d0 = dg[near[1][:, 0]]
     s = p['name'][0]
     h = Q.HAND[s]
-    P = h['wr'] + V[:, :1] * h['W'] + V[:, 1:2] * h['t'] + V[:, 2:] * h['U']
+    G = HM.gathered(V, W0)
+    P = h['wr'] + G[:, :1] * h['W'] + G[:, 1:2] * h['t'] + G[:, 2:] * h['U']
     n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     n *= np.sign((n * (P[F].mean(1) - P.mean(0))).sum())
     N = np.zeros_like(P)
@@ -150,7 +151,7 @@ def stand(at, turns):
 
 
 def breathing(at, n=24):
-    """At rest: arms a little in from the drawing, elbows soft, fingers curled the way hands hang. All of it by eye."""
+    """At rest: arms a little in from the drawing, elbows soft, fingers closed up and curled the way hands hang, the palms to her thighs and a little back. All of it by eye."""
     X, Y, ZZ = np.eye(3)
     out = []
     for i in range(n):
@@ -161,8 +162,8 @@ def breathing(at, n=24):
             h = Q.HAND[k]
             curl = h['W'] * (1 if np.cross(h['W'], h['t']) @ h['U'] < 0 else -1)          # tips toward the palm
             inn = sx                                                 # about z, positive swings a hanging arm toward her left
-            t.update({k + 'arm': [(ZZ, inn * 2.5), (X, -.5 * s)], k + 'fore': [(ZZ, inn * 3), (X, -1 - .6 * s)], k + 'elbow': [(ZZ, inn * 1.5), (X, -.5 - .3 * s)], k + 'blade': [(ZZ, inn * 1.2)],
-                      k + 'hand': [(ZZ, inn * 3)], k + 'fingers': [(curl, 15)], k + 'mids': [(curl, 20)], k + 'tips': [(curl, 12)], k + 'thumb': [(curl, 8)], k + 'thumbtip': [(curl, 10)]})
+            t.update({k + 'arm': [(ZZ, inn * 2.5), (X, -.5 * s)], k + 'fore': [(ZZ, inn * 3), (X, -7 - .6 * s)], k + 'elbow': [(ZZ, inn * 1.5), (X, -3.5 - .3 * s)], k + 'blade': [(ZZ, inn * 1.2)],
+                      k + 'hand': [(h['t'], -inn * 22), (ZZ, inn * 3)], k + 'fingers': [(curl, 24)], k + 'mids': [(curl, 32)], k + 'tips': [(curl, 20)], k + 'thumb': [(curl, 14)], k + 'thumbtip': [(curl, 14)]})
         out.append(stand(at, t))
     return np.stack(out)
 

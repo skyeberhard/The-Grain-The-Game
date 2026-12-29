@@ -114,6 +114,23 @@ def weights(v):
     return w / w.sum(1, keepdims=True), dg
 
 
+def gathered(v, w, to=(-1.5, -4.5, -7.5, -11.5), thumb=15):
+    """The drawing holds her fingers spread. Hanging, they close up: each turned about its knuckle to the direction given (degrees, hand space)."""
+    J, out = to_hand(DIGIT), v.astype(float).copy()
+    p = v[:, :2]
+    near = np.stack([np.min([np.linalg.norm(p - (j[i] * (1 - t) + j[i + 1] * t), axis=1) for i in range(3) for t in np.linspace(0, 1, 14)], 0) for j in J], 1)
+    k = np.exp(-(near - near.min(1, keepdims=True)) / 1.2)            # in the web between two fingers, a bit of both
+    k /= k.sum(1, keepdims=True)
+    for i, j in enumerate(J):
+        a, b = j[0], j[3]
+        now = np.degrees(np.arctan2(*(b - a)))
+        q = np.radians((to[i] if i < 4 else thumb) - now) * k[:, i] * (w[:, 2:5].sum(1) if i < 4 else sm(-6, 16, (p - j[0]) @ ((j[1] - j[0]) / np.linalg.norm(j[1] - j[0]))))
+        d = p - a
+        out[:, 0] += d[:, 0] * (np.cos(q) - 1) + d[:, 1] * np.sin(q)
+        out[:, 1] += -d[:, 0] * np.sin(q) + d[:, 1] * (np.cos(q) - 1)
+    return out
+
+
 def inside(c, lo, rim):
     """The drawn skin with the outline taken off and the last color inside it carried on outward. The creases stay."""
     z = UP
