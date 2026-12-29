@@ -394,12 +394,14 @@ def locks(edge, seed=5):
     for i in range(230):
         h = 1 - 1.62 * (i + .5) / 170; c = np.sqrt(max(1 - h * h, 0)); d = unit(np.array([c * np.cos(g * i), -h, c * np.sin(g * i)]) + rng.normal(0, .05, 3)) if i < 170 else unit(top + rng.normal(0, .27, 3)); b = MID + d * edge(d[None])[0]; x, y, z = b
         if z > 34 or z > -8 and y > 102 or np.abs(x) > 26 and z > 4: continue
+        if INK and z > -12: continue          # from the front these stood on his crown like blocks; the drawn wisps are there
         away = np.degrees(np.arccos(np.clip(d @ top, -1, 1))); t = d - top * (d @ top); t = unit(t - d * (t @ d) + [0, 0, -.25 * step(40, 10, away)] + rng.normal(0, .20, 3)); low = step(118, 146, y); up = np.interp(away, [0, 22, 45, 80], [10., 9., 5., 3.6]) * rng.uniform(.55, 1.25) + low; L = np.interp(away, [0, 25, 60], [15., 17., 16.]) * rng.uniform(.8, 1.2) + 4 * low; bend = np.cross(d, t) * rng.normal(0, 2.2)
+        if INK: up *= 1.15
         path = [b - t * L * .6 - d * 2.2, b - t * L * .1 + d * .1, b + t * L * .45 + d * up * .30 + bend * .4, b + t * L + d * up + bend]
         for k in (2, 3): q = path[k] - MID; r = np.linalg.norm(q); far = edge((q / r)[None])[0]; path[k] = MID + q / r * max(min(r, far + up), far + .3 * up)
         if y > 124 and (path[0][1] > path[3][1] or path[0][2] > -40): continue          # those rooted low point up and forward, across the bare side of his neck
         if path[3][1] > 171 or np.abs(path[3][0]) > 32 and path[3][1] > 116 and path[3][2] > -36: continue          # over the collar the ends read as drips, and across his ear as cuts
-        horn(path, rng.uniform(5., 8.), .2, 6, -9)
+        horn(path, rng.uniform(5., 8.) * (.7 if INK else 1), .2, 6, -9)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
@@ -410,6 +412,7 @@ def bristles(P, F, D, seed=8):
         if all(((P[i] - P[j]) ** 2).sum() > 9. for j in pick): pick.append(i)
     V, T, src = [], [], []
     for i in pick:
+        if INK and src: continue          # the drawn beard has its own ragged edge; from the side these lay on it like scraps
         n = N[i]; way = unit(n * .34 + [0, .95, -.10] + rng.normal(0, .16, 3)); side = unit(np.cross(way, n)); L = rng.uniform(3.5, 7.5); w = rng.uniform(.45, .95); b = P[i] - n * .5; k = len(V); V += [b - side * w, b + side * w, b + n * .8, b + way * L]; T += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3), (k + 2, k, k + 3), (k, k + 2, k + 1)]; src += [i] * 4
     V, T = np.array(V), np.array(T); mid = V.reshape(-1, 4, 3).mean(1)[T[:, 0] // 4]; f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]]); bad = np.einsum('ij,ij->i', f, V[T].mean(1) - mid) < 0; T[bad] = T[bad][:, ::-1]
     return V, T, np.tile([7.5 / 8, .4], (len(V), 1)), {k: D[k][src] for k in D}, np.array(src)
@@ -481,7 +484,7 @@ def build():
         V, F, uv = teeth(Q[MOUTH], u); D_ = zero(V)
         if not u: D_['jaw'] = swing(V, np.ones(len(V)))
         parts.append(dict(name='teeth', V=V, F=F, uv=uv, D=D_))
-    for sx in (-1, 1): V, F = ear(sx); parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
+    for sx in (-1, 1): V, F = ear(sx); V = V * [1, .9, 1] + [0, 14.7 + 3.2, 0] if INK else V; parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
     V, F = shirt(); parts.append(dict(name='shirt', V=V, F=F, D=zero(V)))
     for sx in (-1, 1): V, F = collar(sx); parts.append(dict(name='collar', V=V, F=F, D=zero(V)))
     edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); W, T, tuv, WD, src = bristles(skin, tri, D); Z_ = zero(V); parts.append(dict(name='hair', V=np.r_[V, W], F=np.r_[F, T + len(V)], uv=np.r_[uv, tuv], D={k: np.r_[Z_[k], WD[k]] for k in SHAPES}, root=np.r_[np.full(len(V), -1), src]))
