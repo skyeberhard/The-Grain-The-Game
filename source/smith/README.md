@@ -93,11 +93,15 @@ Last step of `make.sh`: `python3 move.py PAGE`, after `head/wear.py`. It reads T
 - Apron, burned strips and the rag are one cloth, hung from his waist and knocked about by his legs.
 - `STIFF` in `move.py`: "they didn't all bend the whole way" [ch05]. Three fingers stay out along the handles instead of closing. Which three is a guess.
 
-Page tests pass (walk, lap:herrin, round). Moving him takes about 1.05 ms a frame on the build machine; never tried on a real phone.
+Page tests pass (walk, lap:herrin, round). Moving him takes about 1.06 ms a frame on the build machine; never tried on a real phone.
 Guesses: the pace of the blows, how long he looks, how far the tools droop when he carries them, which fingers.
 - His tools have a joint each. Before he leaves he lets go of the bar, lays the tongs flat across the anvil's table straight ahead of his left hand, and sets the hammer down, which tips over to lie "flat on the anvil's face" [ch02]; back again, he takes up the hammer, then the tongs. `put_` in `work.js` holds the timing, `tools()` in `move.py` where they lie. The tongs' place is a guess.
 - Arms (`hold_`): of every place his elbow could be, he takes the one that asks least of the wrist and keeps it low and near where it just was. A wrist bends 40 degrees at most and the palm turns 80; two extra joints down each forearm (`tools()`) share out that turn, so the wrist doesn't wring. His back, knees and shoulder do the reaching (`put_`). If a hand is asked for more than a wrist can do, move the thing, not the limit. `W.ask` in `work.js` holds what each wrist is being asked for.
 - Turning on the spot (`turn: 1` in `joints`): he looks, waits, then comes round at about 70 degrees a second. Head, then chest, then hips, and the hips only as far as his feet have come. The near foot opens first, the other lands level with it (`swing2_`, `comes_`, `looks_`, and the swaps under "turning on the spot" in `move.py`). These swaps are meant to move into `../sculpt/motion.js`, which Thomas's work owns; anyone without `turn` moves exactly as before.
+- Where he stands (`stance` in `WORK_`: left and right foot, across and ahead): close enough that his hips stay over his feet. If he starts to crouch or lunge, move his feet, not his back. `near` moves his hips with them.
+- The hammer: he turns it a third of the way over as he sets it down (`set`), and it rolls the rest by itself (`topple_`).
+- `seat()` pulls his trousers in to the drawn side view, where the back runs almost straight from belt to thigh.
+- His hair is darker behind in the drawings too. Measured against the full-body turn, the page's back is about a tenth darker than drawn.
 - `wrists()` narrows each forearm to the hand coming out of it. Before, it ended wider, like a sleeve.
 - The hot bar was part of the room. `tools()` takes its triangles out of the room's list and the page draws them on their own, so it lifts and rolls with the tongs while he looks at it.
 - Sparks: eight to a blow, eleven on the last, flat slivers with an ink edge, gone in about a third of a second. None when the visitor asked for less motion.

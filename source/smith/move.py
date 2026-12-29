@@ -41,7 +41,7 @@ def rolled(axis, deg):
     return np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
 
 
-HAMMER = dict(at=[2.856, 4.562, .804], way=[.42, 0, 1.], roll=90)          # the middle of its head in the room, the way its handle points from him in the body's x, y, z, and how far it tips onto its side when he lets go: he sets it down upright, as he holds it
+HAMMER = dict(at=[2.856, 4.562, .804], way=[.42, 0, 1.], set=34, roll=90)          # the middle of its head in the room, the way its handle points from him in the body's x, y, z, how far he turns it over as he sets it down (a wrist can't do more), and how far over it lies in the end: the rest it rolls by itself
 TONGS = dict(at=[2.665, 4.455, .797], way=[0, 0, 1.])                       # the tip of the jaws
 
 
@@ -69,7 +69,7 @@ def tools(m, raw, book, room):
     def level(M, p, way, to, roll=0):          # turned as little as it takes to lie flat along `to`
         way, to = np.array(way, float) / np.linalg.norm(way), np.array(to, float) / np.linalg.norm(to); ax = np.cross(way, to); return rolled(to, roll) @ (rolled(ax, np.degrees(np.arctan2(np.linalg.norm(ax), way @ to))) if np.linalg.norm(ax) > 1e-6 else np.eye(3))
     H = work[hand['hammer']]; p = P['hammer'] @ H[:, :3].T + H[:, 3]; far = p[p[:, 2] > p[:, 2].max() - 40]; near = p[p[:, 2] < p[:, 2].min() + 20]; way = far.mean(0) - near.mean(0); hold = {}
-    for roll, put in ((0, hold), (HAMMER['roll'], lay)):
+    for roll, put in ((HAMMER['set'], hold), (HAMMER['roll'], lay)):
         R = level(H, p, way, HAMMER['way'], roll); q = p @ R.T; head = q[q[:, 2] > q[:, 2].max() - 40]; t = body(HAMMER['at']) - np.array([(head[:, 0].min() + head[:, 0].max()) / 2, head[:, 1].max(), (head[:, 2].min() + head[:, 2].max()) / 2]); put['R'] = np.c_[R @ H[:, :3], R @ H[:, 3] + t]
     T = work[hand['tongs']]; p = P['tongs'] @ T[:, :3].T + T[:, 3]; o = np.argsort(p[:, 2]); R = level(T, p, p[o[-12:]].mean(0) - p[o[:12]].mean(0), TONGS['way']); q = p @ R.T
     t = body(TONGS['at']) - np.array([(q[:, 0].min() + q[:, 0].max()) / 2, q[:, 1].max(), q[:, 2].max()]); lay['L'] = np.c_[R @ T[:, :3], R @ T[:, 3] + t]
@@ -98,6 +98,20 @@ def wrists(m, raw):
     return v.tobytes() + raw[m['verts'] * 24:]
 
 
+SEAT = [(420, 127), (440, 121), (460, 116), (480, 113), (500, 111), (540, 111), (580, 109), (620, 104), (640, 101), (660, 94), (688, 88)]          # how far back his trousers go at each height: from the side the drawing runs almost straight down from belt to thigh
+
+
+def seat(m, raw):
+    """His seat stuck out under the vest and stopped in a step at the thigh. Pulled in to the drawn line."""
+    v = np.frombuffer(raw, VERTEX, m['verts']).copy(); idx = np.frombuffer(raw, '<u4', m['idx'], m['verts'] * 24); a, n = m['range']['trunk']; q = np.unique(idx[a:a + n]); p = v['p'][q, :3] / 16.; y = p[:, 1]
+    rows = np.arange(430, 690, 10); deep = np.array([-p[np.abs(y - r) < 9, 2].min() for r in rows]); k = np.interp(y, rows, np.minimum(1, np.interp(rows, *zip(*SEAT)) / deep)); k = np.where((y > 420) & (p[:, 2] < 0), k, 1)
+    v['p'][q, 2] = np.round(p[:, 2] * k * 16).astype('<i2')
+    for s in 'LR':          # and his thighs stay inside it
+        a, n = m['range'][s + ' leg']; q = np.unique(idx[a:a + n]); p = v['p'][q, :3] / 16.; y = p[:, 1]; rows = np.arange(540, 760, 10); deep = np.array([-p[np.abs(y - r) < 9, 2].min() for r in rows])
+        k = np.interp(y, rows, np.minimum(1, np.interp(rows, [540, 580, 620, 660, 700, 740], [70, 88, 92, 90, 90, 100]) / deep)); v['p'][q, 2] = np.round(p[:, 2] * np.where(p[:, 2] < 0, k, 1) * 16).astype('<i2')
+    return v.tobytes() + raw[m['verts'] * 24:]
+
+
 STIFF = [('R', 0, .30, .55, .8), ('L', 3, .34, .6, .8), ('L', 2, .16, .4, .6)]          # which hand, which finger (0 is the first), how much of the bend at its root, middle and end is gone
 
 
@@ -106,7 +120,7 @@ def main(out):
     loops = [np.frombuffer(raw, '<f4', c['n'] * m['bones'] * 12, c['b']).reshape(c['n'], -1, 3, 4).astype(float) for c in m['clips'].values()]
     # arm: how far his arms swing, in degrees. turn: how much of the slow turn on the spot he has. net: his apron has 53 points across, so one string in four; thick: how far from the bone his thighs and shins hold it off; palm: the middle of his free hand; wide: half the width of his walk; boot: how far ahead of and behind the ankle his stiff soles rock, and how much
     m['joints'] = dict(names=list(BONES), at=pivots(loops), net=4, thick=[72, 58], palm=[196, 606, 28], wide=52, boot=[138, 52, .72], turn=1, arm=11, work=1)
-    raw = wrists(m, grip(m, raw)); raw, room = tools(m, raw, book, (out / 'forge.bin').read_bytes()); (out / 'herrin.bin').write_bytes(raw); (out / 'forge.bin').write_bytes(room); book['size']['herrin.bin'] = len(raw)
+    raw = seat(m, wrists(m, grip(m, raw))); raw, room = tools(m, raw, book, (out / 'forge.bin').read_bytes()); (out / 'herrin.bin').write_bytes(raw); (out / 'forge.bin').write_bytes(room); book['size']['herrin.bin'] = len(raw)
     (out / 'forge.json').write_text(json.dumps(book, separators=(',', ':')))
     s = (out / 'app.js').read_text()
 
