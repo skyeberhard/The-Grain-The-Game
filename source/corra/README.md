@@ -53,7 +53,8 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 | `cut.py` | the clip and the front picture cut off the gray page |
 | `body3.py` | sizes, joints and bones; how the head sits on the body (`to_head`) |
 | `parts.py` | trunk, skirt, belt, sleeves, forearms, hands, legs, boots: rings measured at each height on the front and side drawings, with weights for the shared 33 bones |
-| `paint.py`, `hands.py` | the drawings laid on it; palm and back of the hand, the burn on her right forefinger |
+| `paint.py` | the drawings laid on it |
+| `hands.py` | the hands, made straight from the drawn palm's outline and painted with that palm and the back of the hand from drawing 118; the burn on her right forefinger |
 | `see.py`, `whole.py`, `sheets.py` | body alone (`line` draws the drawn outline over it), body with head, the sheets and the turning clip |
 
 - Carving her shape out of all the outlines at once came out lumpy. Four drawings and rings fit the drawn outline within a few units.
@@ -64,13 +65,12 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those lids come in as her own come down. Her right lid is the left one mirrored. Worry, brows up, frown and smile are made up and kept small. Her mouth can't open: no drawing shows it.
 
 ## Guesses
-The cloth under her arms and on the inside of the legs, which no drawing shows (mirrored from the cloth beside it); the soles. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
+The cloth under her arms and on the inside of the legs, which no drawing shows (whole cloth from the back of her skirt; stockings and boots take the outer side's paint); the soles; the ink strokes on her knuckles and nails. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
 
 ## Still wrong
-- Hands: a visible step at the wrist, thick flat fingers, paler ink than the drawn ones.
-- A mirrored pattern in the cloth under her right arm, and a small diamond mark in the middle of her back.
-- Boots are bulkier than drawn, with smudged paint on toe and inner side.
-- Shoulders: a smudge on her right collar where a hair lock was taken out, slivers of skin behind the collar, a dark spike off the collar from her left side.
+- Two small black nicks on her right front, where a hair lock was taken out. The edge of her collar stops short at the back corners.
+- A darker stripe down the inside of her right forearm stops halfway. Boots show a soft join at the back and between laces and side.
+- Shirt and head meet with a pale sliver behind the collar.
 - Small white gaps at brow and chin from her right three-quarter. Gray patches on the cheek between 335 and 350 degrees, where the clip has no drawings.
 - Loose hair changes from one piece to the next about every 9 degrees; halfway between two, both show.
 - Dark bits along the hem. The skirt is one stiff shape until it moves as cloth.

@@ -169,6 +169,21 @@ def cheek(f):
     return dict(name='layer', side=True, look=float(np.degrees(c[0]) % 360), V=P[keep], F=F.reshape(-1, 3), T=np.c_[px[keep], 0 * px[keep][:, :1]], tex=tex)
 
 
+BACKLINE = {59: [(604, 624), (636, 692), (691, 778), (754, 860), (784, 900)], 68: [(598, 621), (632, 715), (692, 794), (770, 923)], 77: [(590, 622), (614, 716), (661, 787), (720, 869), (753, 935)],
+            86: [(591, 624), (611, 716), (644, 787), (685, 869), (722, 935)], 96: [(597, 633), (609, 716), (627, 775), (648, 805), (680, 869), (706, 920)]}
+
+
+def scraps(q):
+    """From her left the drawn edge of her back came along with the hanging hair: traced by eye in those five drawings and taken out."""
+    line = None if q.get('side') else BACKLINE.get(round(q['look']))
+    if line:
+        m = np.zeros(q['tex'].shape[:2], np.uint8)
+        cv2.polylines(m, [np.array(line)], False, 1, 34)
+        cv2.polylines(m, [np.array(line[1:]) - [26, 0]], False, 1, 34)
+        gone = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1)
+        q['tex'][..., 3] = (q['tex'][..., 3] * (1 - gone)).astype(np.uint8)
+
+
 if __name__ == '__main__':
     cut(0)
     with Pool(4) as pool:
@@ -177,4 +192,6 @@ if __name__ == '__main__':
     with Pool(4) as pool:
         out += pool.map(cheek, [int(np.argmin(np.abs(turn - t))) + 1 for t in (29, 34, 39, 45, 51, 57, 66, 75, 85, 95, 106, 118, 130, 230, 241, 252, 262, 272, 281, 288, 295, 303, 311)])
     print(len(out), 'pieces,', sum(len(q['F']) for q in out), 'triangles, about', sum(len(q['F']) for q in out) // 24, 'seen at a time')
+    for q in out:
+        scraps(q)
     np.save(FACE / 'layers.npy', np.array(out, object), allow_pickle=True)

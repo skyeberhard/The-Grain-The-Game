@@ -6,13 +6,11 @@ from scipy import ndimage as ndi
 
 from body3 import BONES as BONES0
 from body3 import I, along, side, ss
-import hand as HM
+import hands as HM
 
 BONES = BONES0 + [s + b for s in 'LR' for b in ('fingers', 'mids', 'tips', 'thumb', 'thumbtip', 'elbow', 'kneecap', 'blade')]
 B = {b: i for i, b in enumerate(BONES)}
-_v, _f, _D = HM.make(1.75)
-MESH = (_v, _f, *HM.weights(_v, _D), HM.uv(_v))
-HAND_SIZE = .86
+MESH = HM.make()
 parts, HAND = [], {}
 EX, EZ = np.eye(3)[0], np.eye(3)[2]
 
@@ -146,7 +144,8 @@ def arm(s, n):
     add(n + ' arm', P, 'arm', w)
     # rolled cuff: wide, and lower on the inside of the arm
     q = np.r_[164, 163, 165, 170, 178, 186, 194, 201, 206, 208, 206]
-    r = np.r_[24, 33, 37, 38.5, 38, 37, 37, 36, 34.5, 31, 24.]
+    q[-1] = 203                                      # rolled in under itself until it meets her arm
+    r = np.r_[24, 33, 37, 38.5, 38, 37, 37, 36, 34.5, 30, 21.5]
     P = tube(q, r[:, None] * np.ones(nu), r[:, None] * np.ones(nu) * 1.0, '', '')
     c = P.mean(1, keepdims=True)
     tilt = (P[..., 0] - c[..., 0]) * s / 36
@@ -155,7 +154,7 @@ def arm(s, n):
     add(n + ' cuff', P, 'sleeve', weigh(P.shape[0] * nu, **{n + 'elbow': 1 - e, n + 'fore': e}))
     q = np.arange(150, 331, 4.)
     r = I(q, *ARM['fore'])[:, None] * np.ones(nu)
-    P = tube(q, r * .96 * I(q, (235, 1), (300, .74), (330, .68))[:, None], r * I(q, (290, 1), (330, 1.06))[:, None], '', '')
+    P = tube(q, r * .96 * I(q, (235, 1), (300, .74), (330, .67))[:, None], r * I(q, (270, 1), (330, .97))[:, None], '', '')
     v = P.reshape(-1, 3)
     e = along(v, el, el - sh, wr - el, 30)
     add(n + ' fore', P, 'skin', weigh(len(v), **{n + 'arm': (1 - e) ** 2, n + 'elbow': 2 * e * (1 - e), n + 'fore': e ** 2}))
@@ -165,9 +164,9 @@ FOOT = {1: 65., -1: -59.}                             # how far each foot is fro
 LEG = dict(half=[(520, 40), (600, 47), (700, 42), (800, 32), (840, 30), (880, 30.5), (910, 29), (940, 26), (970, 22.5), (985, 21.5), (996, 24), (1012, 24)],
            front=[(520, 44), (600, 48), (700, 38), (800, 20), (850, 14), (880, 13), (910, 12), (940, 8), (970, 2), (985, 0), (1000, 3), (1012, 3)],
            back=[(520, -56), (600, -58), (700, -56), (800, -56), (850, -58), (880, -60), (910, -60), (940, -57), (970, -54), (985, -52), (1000, -55), (1012, -55)])
-BOOT = dict(half=[(1002, 25.5), (1008, 26.5), (1030, 26), (1050, 27), (1065, 30), (1078, 36), (1090, 41), (1100, 43), (1107, 44), (1109, 45), (1122, 45), (1124, 43)],
-            front=[(1002, 6), (1008, 7), (1030, 13), (1043, 24), (1056, 38), (1066, 54), (1075, 74), (1084, 89), (1093, 97), (1103, 100), (1107, 100), (1109, 103), (1122, 103), (1124, 100)],
-            back=[(1002, -58), (1008, -59), (1040, -58), (1056, -60), (1082, -64), (1100, -65), (1107, -65), (1109, -67), (1122, -67), (1124, -65)])
+BOOT = dict(half=[(1002, 24.5), (1008, 25), (1030, 23.5), (1050, 24), (1065, 27), (1078, 32), (1090, 36.5), (1100, 39), (1107, 40), (1109, 41.5), (1122, 41.5), (1124, 39.5)],
+            front=[(1002, 6), (1008, 7), (1030, 13), (1043, 25), (1056, 43), (1064, 62), (1070, 78), (1077, 88), (1085, 95), (1095, 99), (1107, 100), (1109, 103), (1122, 103), (1124, 100)],
+            back=[(1002, -57), (1008, -58), (1030, -55), (1046, -55), (1060, -58), (1082, -62), (1100, -63), (1107, -63), (1109, -65), (1122, -65), (1124, -63)])
 
 
 def leg(s, n):
@@ -199,22 +198,21 @@ def leg(s, n):
 
 
 def hand(s, n):
-    """rig/hand.py's modelled hand on the end of the arm. The left one is its mirror."""
+    """The hand drawn in the full-body picture (hands.py) on the end of the arm, palm to her thigh. The left one is its mirror."""
     wr, tp = side('wr', s), side('tip', s)
     t = (tp - wr) / np.linalg.norm(tp - wr)
     W = np.array([0, 0, 1.]) - t * t[2]
     W /= np.linalg.norm(W)
     U = np.cross(t, W)
     U *= np.sign(U[0] * s)
-    q, f, w, dg, tc = MESH
-    k, o = HAND_SIZE, wr + t * 2
-    P = o + (q[:, :1] * W + q[:, 1:2] * t + q[:, 2:] * U) * k
+    q, f, w, dg = MESH
+    at = lambda v: wr + v[..., :1] * W + v[..., 1:2] * t + (v[..., 2:] if v.shape[-1] > 2 else 0) * U
     if np.linalg.det(np.stack([W, t, U])) < 0:
         f = f[:, ::-1]
     names = ('hand', 'fore', 'fingers', 'mids', 'tips', 'thumb', 'thumbtip')
-    at = lambda g, j: o + k * (W * HM.g(g['x'][j], 0)[0] + t * HM.g(0, g['y'][j])[1] + U * g['z'][j] / HM.K_)
-    HAND[n] = dict(t=t, U=U, W=W, wr=wr, k=[(at(HM.FG[1], j) + at(HM.FG[2], j)) / 2 for j in range(3)], th=[at(HM.TH, j) for j in (1, 2)], ta=at(HM.TH, 3) - at(HM.TH, 1))
-    add(n + ' hand', P[:, None], 'hand', weigh(len(P), **{n + b: w[:, i] for i, b in enumerate(names)}), F=f, dg=dg, tc=tc)
+    D = at(HM.to_hand(HM.DIGIT))
+    HAND[n] = dict(t=t, U=U, W=W, wr=wr, k=[(D[1, j] + D[2, j]) / 2 for j in range(3)], th=[D[4, 1], D[4, 2]], ta=D[4, 3] - D[4, 1])
+    add(n + ' hand', at(q)[:, None], 'hand', weigh(len(q), **{n + b: w[:, i] for i, b in enumerate(names)}), F=f, dg=dg, flat=q[:, :2])
 
 
 def build():
