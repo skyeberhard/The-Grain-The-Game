@@ -54,6 +54,9 @@ def collars(trunk):
     out = []
     for sx in (-1, 1):
         P = P0 * [sx, 1, 1]
+        if SECOND:
+            out += flap(lay(P, sx, tree, N), sx, front)
+            continue
         for _ in range(6):                               # out of the cloth it lies on
             d, i = tree.query(P[3:], k=4)
             n = N[i].mean(2)
@@ -80,11 +83,81 @@ def collars(trunk):
     return out
 
 
+# her collar in the second front drawing, from where it comes over her shoulder to its point: the fold beside her neck, and the outer edge. Her left, her right
+FOLD = {1: [(35.5, 207), (35.8, 214), (34, 224), (31.2, 235.3)], -1: [(35.5, 207), (35.5, 214), (33.5, 224), (30.5, 236.5)]}
+EDGE = {1: [(56.5, 217), (57.8, 222), (59.8, 231), (62.4, 242.2)], -1: [(56.5, 217), (58.3, 223), (60.8, 233), (64.1, 245.2)]}
+FROM = .45                                          # the share of the way round, from the middle of her back, where that drawing takes over
+
+
+def lay(P, sx, tree, N):
+    """One flap brought onto the lines of the second front drawing, and lying on the dress at an even height."""
+    P, t = P.copy(), np.linspace(0, 1, bust.NT)
+    ss = lambda a, b, v: (lambda q: q * q * (3 - 2 * q))(np.clip((v - a) / (b - a), 0, 1))
+    s, w = np.clip((t - FROM) / (1 - FROM), 0, 1), ss(FROM - .05, FROM + .25, t)[:, None]
+    fold, edge = (bust.run(q[sx], s) * [sx, 1] for q in (FOLD, EDGE))
+    k = np.linspace(0, 1, 16)[:, None, None]
+    was = P[3].copy()
+    P[3:, :, :2] += (fold * (1 - k) + edge * k - P[3:, :, :2]) * w
+    P[:3, :, :2] += (P[3] - was)[None, :, :2]
+    for _ in range(8):
+        d, i = tree.query(P[3:], k=4)
+        n = N[i].mean(2)
+        n /= np.linalg.norm(n, axis=2, keepdims=True)
+        deep = ((P[3:, :, None] - tree.data[i]) * n[:, :, None]).sum(3).mean(2)
+        off = np.linspace(2.4, 1.7, 16)[:, None] * np.interp(t, [.75, 1], [1, .15]) - deep
+        off = np.where(off > 0, off, .5 * off * w[:, 0] * np.linspace(0, 1, 16)[:, None])          # out of the cloth, and down onto it in front
+        P[3:] += n * (ndi.gaussian_filter(off * (t > .02), (1.5, 2.5), mode='nearest'))[..., None]
+        P[3:, :, :2] += (fold * (1 - k) + edge * k - P[3:, :, :2]) * w * .7
+    flat = np.interp(t, [.75, 1], [1, .15])              # flush with the dress where the opening begins
+    for _ in range(10):                                  # last of all out of the cloth, whatever that does to the lines
+        d, i = tree.query(P[3:], k=4)
+        n = N[i].mean(2)
+        n /= np.linalg.norm(n, axis=2, keepdims=True)
+        deep = ((P[3:, :, None] - tree.data[i]) * n[:, :, None]).sum(3).mean(2)
+        P[3:] += n * (ndi.gaussian_filter(np.maximum(np.linspace(2.4, 1.7, 16)[:, None] * flat - deep, 0) * (t > .02), (1, 2), mode='nearest'))[..., None]
+    P[3:, 0, 0] = 0
+    P[2, :, 2] = np.minimum(P[2, :, 2], P[3, :, 2])
+    return P
+
+
+def flap(P, sx, front):
+    """One picture for the whole flap, so there is no join in it: the front drawing as far as it shows the collar, the same cloth carried on round to the back, inked along its edge."""
+    h, w = 150, 900
+    G = cv2.resize(P[3:].astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+    k = np.linalg.inv(np.vstack([FRONT, [0, 0, 1]]))[:2]
+    x, _ = cam(G.reshape(-1, 3).astype(float), 0, KEYS[0][1])
+    uv = (np.c_[x[:, 0], G[..., 1].ravel()] @ k[:, :2].T + k[:, 2]).reshape(h, w, 2).astype(np.float32)
+    c = cv2.remap(front, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    lo, hi = int(.66 * w), int(.90 * w)
+    j = np.arange(w)
+    far = lo + (j - lo) % (2 * (hi - lo))
+    far = np.where(far > hi, 2 * hi - far, far)
+    a = np.clip((j / w - .56) / .12, 0, 1)[None, :, None]
+    c = c * a + c[:, far] * (1 - a)
+    wide = np.linalg.norm(np.diff(G, axis=0), axis=2).sum(0) / h            # units to a row
+    y = (h - 1 - np.arange(h))[:, None] * wide[None]
+    dull = np.median(c.reshape(-1, 3), 0)
+    ink = np.clip(1.5 - y, 0, 1) * (1 - a[..., 0])        # in front the drawing has its own line
+    ink = np.maximum(ink, .75 * np.clip(1.2 - np.arange(h)[:, None] * wide[None], 0, 1))[..., None]
+    c = c * (1 - ink) + dull * .22 * ink
+    W = to_head(P) + [bust.CENTER, 0, 0]
+    i = np.arange(16 * bust.NT).reshape(16, bust.NT)
+    F = np.stack([np.stack([i[:-1, :-1], i[1:, :-1], i[:-1, 1:]], -1), np.stack([i[:-1, 1:], i[1:, :-1], i[1:, 1:]], -1)], 2).reshape(-1, 3)
+    u, v = np.meshgrid(np.linspace(0, w - 1, bust.NT), np.linspace(0, h - 1, 16))
+    i = np.arange(4 * bust.NT).reshape(4, bust.NT)[:, :31]
+    F2 = np.r_[np.c_[i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[:-1, 1:].ravel()], np.c_[i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()]]
+    return [dict(name='shirt', V=W[3:].reshape(-1, 3), F=F, T=np.c_[u.ravel(), v.ravel(), 0 * u.ravel()], tex=c.clip(0, 255).astype(np.uint8)),
+            dict(name='shirt', V=W[:4].reshape(-1, 3), F=F2, T=np.tile([31., 30, 31], (4 * bust.NT, 1)))]
+
+
 def everything():
     """The sculpted head with its neck and collar, and the painted body moved into the head's units."""
     head = [q for q in look.whole(True) if q['name'] != 'shirt'] 
     painted = list(np.load(B + PAINTED, allow_pickle=True))
     head += collars(next(p for p in painted if p['name'] == 'trunk'))
+    if SECOND:
+        import throat
+        throat.wear(head, drop, FRONT, np.load(B + CLEAN), np.load(B + 'second-tone.npy'))
     for q in head:
         if q['name'] == 'throat':                        # down to the chest in front, only to the collar round the sides and back
             c = q['V'][q['F']].mean(1)

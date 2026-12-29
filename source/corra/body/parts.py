@@ -137,7 +137,8 @@ def trunk():
     share = (x - x[:, -1:]) / np.maximum(x[:, :1] - x[:, -1:], 1e-6)
     high = 200 + 21 * np.abs(2 * share - 1) ** 4         # it meets the cloth where that begins
     y1 = np.where(y0 < 262, 262 - (262 - y0) / 64 * (262 - high), y0)
-    left, right = I(y1, *OPEN['L']) + .2, -I(y1, *OPEN['R']) - .2
+    lap = 1.2 if SECOND else .2                          # how far it goes on behind the edge of the dress; at .2 the page showed through in dashes
+    left, right = I(y1, *OPEN['L']) + lap, -I(y1, *OPEN['R']) - lap
     x = np.where(y0 < 262, right + (left - right) * share, x)
     z = np.maximum(bare(x, y1) + .6, z0 - I(y1, (222, 60), (262, 9), (290, 6), (315, .3)))
     if TRY['shift']:                                     # her undershirt: close to her skin at its edge, then it bridges over to just behind the dress
@@ -262,7 +263,8 @@ BOOT = dict(half=[(1002, 24.5), (1008, 25), (1030, 23.5), (1050, 24), (1065, 27)
 if SECOND:                                           # slimmer below the knee, a neater boot
     FOOT = {1: 57., -1: -54.}
     LEG['half'] = [(520, 40), (600, 45), (700, 39), (800, 31), (860, 30.5), (900, 28), (930, 23.5), (960, 20), (985, 20), (1000, 21.5), (1012, 22)]
-    BOOT['half'] = [(1002, 23), (1008, 23.4), (1030, 21.8), (1050, 21.8), (1065, 24.5), (1078, 29), (1090, 33.5), (1100, 36), (1107, 37), (1109, 38.5), (1122, 38.5), (1124, 36.5)]
+    BOOT['half'] = [(1002, 23), (1008, 23.2), (1030, 21.6), (1050, 21.4), (1065, 23.2), (1078, 26.5), (1090, 30), (1100, 31.8), (1107, 32.3), (1109, 34), (1122, 34), (1124, 32.5)]
+    BOOT['front'] = [(1002, 6), (1008, 7), (1025, 10), (1048, 22), (1062, 32), (1071, 43), (1078, 61), (1083, 80), (1088, 93), (1097, 99), (1107, 100), (1109, 103), (1122, 103), (1124, 100)]
 
 
 def leg(s, n):

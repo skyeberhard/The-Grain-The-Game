@@ -82,6 +82,9 @@ Put `LOOK=second` in front of the body and page commands. Without it everything 
 - Same skeleton. `drop` in `body3.py` moves each height to where the new drawings have it: belt 14 higher, boot tops 18 lower. Tables under `if SECOND` in `parts.py` hold the new widths.
 - Her face, hands and hair shape are unchanged. Her hair is lightened to the new brown when the page copy is packed (`brown` in `page/head.py`), not her brows.
 - Choices, all easy to change: the face from the first close-up (the new front has streaks and dark marks under the eyes); the bun stays low and centered as in the side drawing (the front one sits to her right); the folded collar and badge from the front (the side drawing has neither like it); the hem halfway between the two.
+- Collar (`lay` and `flap` in `body/whole.py`): each flap follows the drawn fold and edge and wears one picture, so it has no join. Behind her shoulders the drawing stops; the same cloth is carried on round.
+- Neck (`body/throat.py`): from the new front down to the undershirt. The underside of her jaw faces no drawing: one flat shade with a darker one under the chin, by eye.
+- Boots: outline read off the side drawing, toe a seventh narrower than round 11, brown soles.
 - Not drawn: her back, carried over from the first set on the new shape; her head and neck, so the longer neck and fuller, tidier bun of the side drawing are not in yet.
 
 ## In the page

@@ -157,7 +157,7 @@ def main(out):
     hair = [q for q in parts if q['name'] in ('hair', 'bun', 'locks')]
     marks = [Q[list(i)] for i in (EYES[0]['ring'], EYES[1]['ring'], BROWS[0], BROWS[1])]
     spots = [np.stack([(a + 180) / 360 * W, (e + 90) / 180 * H], 1) for a, e, _ in (angles(p - MID) for p in marks)]
-    top = np.concatenate([brown(cv2.resize(cv2.imread(str(look.FACE / 'skin.png')), (W, H), interpolation=cv2.INTER_AREA), spots, 25), brown(fur_map(hair))])
+    top = np.concatenate([brown(cv2.resize(next(q['tex'] for q in parts if q['name'] == 'skin'), (W, H), interpolation=cv2.INTER_AREA), spots, 25), brown(fur_map(hair))])
     sheet = Sheet(W, 2 * H)
     # ---- the head itself: only what can be seen
     solid = [q for q in parts if q['name'] != 'layer']

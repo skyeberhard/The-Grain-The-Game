@@ -169,6 +169,9 @@ def bake(p, i, vs, names, spare=None):
             a = cv2.GaussianBlur((m & (X[..., 1] < 285)).astype(np.float32), (0, 0), 1.5)[..., None]
             bare = cv2.GaussianBlur((SKIN(c) & (np.abs(X[..., 0]) < 44) & (X[..., 1] < low_)).astype(np.float32), (0, 0), 1)[..., None]
             c = c * (1 + bare * (v['skin'] - 1))
+            if SECOND:                                # the whole neck is that drawing's now (throat.py)
+                np.save(B + 'second-tone.npy', v['skin'])
+                a = a * 0
             c = c * (1 - a) + b * a
         least = .64 if n == 'apron' else .3 if n == 'trunk' else .36 if n[2:] == 'boot' else .42 if cls == 'skin' else .12
         more = .12 if v['turn'] in (0, 180) else 0
@@ -209,10 +212,19 @@ def bake(p, i, vs, names, spare=None):
             t = np.abs(np.arange(a, b) - at[0, edge, 0]) / abs(at[0, skin, 0] - at[0, edge, 0])
             y, x = np.mgrid[:low, :b - a]
             m = col[:low, a - 14:a] if edge < skin else col[:low, b:b + 14]          # the drawn edge of the cloth has caught a line of skin
-            m[...] = np.where((m[..., 2] - m[..., 0] > 9)[..., None], m.mean(-1, keepdims=True) * [.97, .98, 1.02] * .75, m)
+            if SECOND:                                   # and of her pale undershirt
+                dull = np.median(m)
+                pale = cv2.dilate((m.mean(-1) > max(1.6 * dull, 98)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+                m[...] = np.where(pale[..., None], dull * .4, m)
+            m[...] = np.where((m[..., 2] - m[..., 0] > (24 if SECOND else 9))[..., None], m.mean(-1, keepdims=True) * [.97, .98, 1.02] * .75, m)
             q = spare[np.abs((y + 40) % (2 * spare.shape[0] - 2) - spare.shape[0] + 1), 12 + x % (spare.shape[1] - 12)].astype(np.float32)[..., :3]
             band = t[None] + .05 * np.sin(y / 23.) + .03 * np.sin(y / 9. + 1)
             col[:low, a:b], hole[:low, a:b] = q * np.where(band > .7, .4, .64)[..., None], False
+        if SECOND:                                       # beside the edge of the dress the drawing has the lit rim of the cloth: in the dress's shadow instead
+            a, b = (int(v) for v in sorted((at[0, c1, 0], at[0, c2, 0])))
+            x, y = X[:low, a - 1:b + 2, 0], X[:low, a - 1:b + 2, 1]
+            k = np.clip((2.05 - np.minimum(I_(y, Q.OPEN['L']) - x, x + I_(y, Q.OPEN['R']))) / .5, 0, 1)[..., None]
+            col[:low, a - 1:b + 2] = col[:low, a - 1:b + 2] * (1 - k) + np.array([24., 24, 27]) * k
         if TRY['shift'] and not SECOND:              # the second drawing has one
             a, b = sorted((at[0, c1, 0], at[0, c2, 0]))
             linen(col, hole, X, low, int(a), int(np.ceil(b)) + 1)
@@ -222,6 +234,12 @@ def bake(p, i, vs, names, spare=None):
         q = np.concatenate([col[:, -k:], col, col[:, :k]], 1).clip(0, 255).astype(np.uint8)
         col, hole = cv2.inpaint(q, m, 7, cv2.INPAINT_TELEA)[:, k:-k].astype(np.float32), hole & False
     col = carry(col, hole, n)
+    if SECOND and n == 'apron':                          # below the drawn hem lies the dark behind it: there the cloth just above goes on
+        k = int(9 * FINE)
+        lum = cv2.blur(col.mean(-1), (3, 3))
+        dark = cv2.dilate((lum[-k:] < .62 * np.median(lum[-3 * k:-k])).astype(np.uint8), np.ones((3, 9), np.uint8)) > 0
+        col[-k:] = np.where(dark[..., None], col[-2 * k:-k][::-1], col[-k:])
+        col[-3:] *= .45                                  # its inked edge
     if cls == 'arm' or n == 'trunk':
         col = calm(col, X, n)
     if cls == 'sleeve':                                 # the underside of the roll, in the dark
@@ -237,7 +255,7 @@ def bake(p, i, vs, names, spare=None):
     if n[2:] == 'boot':                                 # the sole: nearly black, a welt, and a tread cut into its edge
         leather = np.median(col[(X[..., 1] > 1020) & (X[..., 1] < 1100)], 0)
         sole = X[..., 1] > 1106.5
-        k = np.where((X[..., 1] > 1115) & (np.sin(np.hypot(X[..., 0], 0) * .9 + X[..., 2] * .75) > .55), .30, .56)
+        k = np.where((X[..., 1] > 1115) & (np.sin(np.hypot(X[..., 0], 0) * .9 + X[..., 2] * .75) > (.8 if SECOND else .55)), .42 if SECOND else .30, .74 if SECOND else .56)
         k = np.where((X[..., 1] < 1108.5), .16, k)
         col = np.where(sole[..., None], leather * k[..., None], col)
     return col, uv, hole
