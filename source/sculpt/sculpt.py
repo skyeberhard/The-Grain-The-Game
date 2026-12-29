@@ -91,10 +91,16 @@ def settle(P, D):
     shut = np.where(x < 0, .17, .14); return P + o + D['blink'] * shut[:, None], shut
 
 
+BROAD = np.array([[82, 0], [98, 1.4], [119, 3.5], [138, 5.4], [160, 5.8], [188, 6.4], [195, 5.2], [203, 2.8], [213, 0]], float)          # height on his head, and how far each side goes out there
+def broad(P):
+    """Skylar: his face looks a little narrow. Scaled so the eyes match, the new close-up is drawn about a tenth wider than he was from ear to ear and across the sideburns, while eyes, cheeks, mouth and chin agree. So only the sides go out, taking paint, ears and hair along."""
+    x, y, z = P.T; o = P.copy(); o[:, 0] += np.sign(x) * np.interp(y, BROAD[:, 0], BROAD[:, 1]) * step(np.interp(y, [150, 180], [27, 24]), np.interp(y, [150, 180], [45, 38]), np.abs(x)) * (.45 + .55 * step(-80, -30, z)) * (1 - .85 * step(158, 182, y) * step(-6, -24, z)); return o          # the locks at his collar stay close
+
+
 CLOSE = 610.                                # the page is walked up to: about how far off the eye is, in these units, when his face is what you look at
 def closeup(P, wide=.55, tall=.35):
     """The drawings are flat, as if seen from far off. The page's eye stands a step away, which shrinks whatever lies further back than his face: sideburns, jaw, ears and crown. Give a third of the crown's height back and half the width: all of it, on top of the hair's own additions, made his head a third taller than drawn beside his body."""
-    x, y, z = P.T; g = np.clip(44 - z, 0, 72) / CLOSE; o = P.copy(); o[:, 0] = x * (1 + wide * g * step(236, 204, y)); o[:, 1] = y - np.clip(128 - y, 0, None) * tall * g; return o
+    P = broad(P) if INK else P; x, y, z = P.T; g = np.clip(44 - z, 0, 72) / CLOSE; o = P.copy(); o[:, 0] = x * (1 + wide * g * step(236, 204, y)); o[:, 1] = y - np.clip(128 - y, 0, None) * tall * g; return o
 
 
 def spread(P):
