@@ -1,6 +1,6 @@
 #!/bin/sh
-# setup.sh MODELS: from the drawings in reference/ to measured cameras and depths, in /home/user/forge/corra. Once per machine, about five minutes. Then head/run.sh and body/run.sh.
-# Needs ffmpeg, libegl1, and python3 with numpy scipy opencv-python-headless numba mediapipe. MODELS holds face_landmarker.task and canonical_face_model.obj (Google's, Apache 2.0).
+# setup.sh MODELS: from the drawings in reference/ to measured cameras and depths, in /home/user/forge/corra. Once per machine, about five minutes. Then head/run.sh and body/run.sh, and page/ for the light copy.
+# Needs ffmpeg, libegl1, and python3 with numpy scipy opencv-python-headless numba mediapipe fast_simplification. MODELS holds face_landmarker.task and canonical_face_model.obj (Google's, Apache 2.0).
 set -e
 S=$(cd "$(dirname "$0")" && pwd); F=/home/user/forge/corra
 mkdir -p $F/up $F/fq

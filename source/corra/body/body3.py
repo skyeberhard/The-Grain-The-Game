@@ -9,6 +9,8 @@ TALL = 1100.                                        # crown to sole
 PPM = TALL / 1.68                                   # guessed: 5 ft 6, as the first Corra
 DC, YC = 2700., 560.                                # the camera of the clip
 KEYS = {0: (1, 391.), 90: (64, 392.), 180: (118, 391.5), 270: (169, 400.)}         # turn: drawing, and where her middle falls in it
+# front.jpg to clip pixels, from 376 matching points
+FRONT = np.array([[.68021, 0, .130], [0, .68049, -4.081]])
 
 
 def ss(a, b, v):

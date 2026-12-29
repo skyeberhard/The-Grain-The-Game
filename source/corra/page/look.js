@@ -1,7 +1,7 @@
-// Pictures of a page copy, for judging her: node look.js PAGE_DIR OUT_PREFIX plain|face|faces|room|walk|stride [angles or frames a second] [seconds from] [to]. Needs playwright.
+// Pictures of a page copy, for judging her: node look.js PAGE_DIR OUT_PREFIX plain|face|faces|turned|room|walk|stride [angles or frames a second] [seconds from] [to]. Needs playwright.
 // plain, face and faces are flat light on gray through a long lens, 0 is straight ahead; room and walk are the forge by firelight. walk writes numbered frames, and so does stride, which walks beside her in flat light at the angle given while she goes four paces, turns round and comes back; run several at once with different seconds.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), http = require('http');
-const [,, dir, out, mode = 'plain', arg = '', from = '0', to = '14'] = process.argv, flat = /^(plain|face|faces|stride)$/.test(mode);
+const [,, dir, out, mode = 'plain', arg = '', from = '0', to = '14'] = process.argv, flat = /^(plain|face|faces|stride|turned)$/.test(mode);
 const T = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.webp': 'image/webp' };
 const srv = http.createServer((q, r) => { const f = path.join(dir, decodeURI(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } let b = fs.readFileSync(f);
   if (f.endsWith('app.js')) { let s = b.toString(); const sw = (a, c) => { if (s.split(a).length !== 2) throw Error('no ' + a); s = s.replace(a, () => c); };
@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const f = path.join(dir, decodeURI(q.u
   r.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); r.end(b); }).listen(0);
 const FACES = [['rest', {}], ['blink', { blink: 1 }], ['worry', { worry: .7 }], ['smile', { smile: .55, browUp: .15 }], ['frown', { browDown: .5 }]];
 (async () => {
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), [w, h] = mode === 'room' || mode === 'walk' ? [960, 720] : mode === 'plain' || mode === 'stride' ? [520, 960] : [600, 700], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), [w, h] = mode === 'room' || mode === 'walk' ? [960, 720] : mode === 'plain' || mode === 'stride' ? [520, 960] : [600, 700], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: +process.env.SCALE || 1 });
   p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => /error|warn/.test(m.type()) && console.log(m.text().slice(0, 300)));
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForFunction(() => !document.getElementById('go').hidden || document.getElementById('msg').textContent, null, { polling: 200, timeout: 90000 });
@@ -19,6 +19,7 @@ const FACES = [['rest', {}], ['blink', { blink: 1 }], ['worry', { worry: .7 }], 
   const list = (d) => (arg || d).split(',').map(Number), pad = (a) => String(a).padStart(3, '0');
   if (mode === 'plain') for (const a of list('0,45,90,135,180,225,270,315')) await shot(pad(a), `window.EYE=.86; window.FOV=.275; lookAt(a, 6.6); forge.step(1/30, 1000); lookAt(a, 6.6); forge.step(0, 1000);`, a);
   if (mode === 'face') for (const a of list('0,30,60,90,140,180,220,270,300,330')) await shot(pad(a), `window.EYE=1.44; window.FOV=.062; her.held = true; lookAt(a, 6.6); forge.step(0, 1000);`, a);
+  if (mode === 'turned') for (const [a, q] of [[0, 34], [0, -34], [40, 34], [-40, -34], [40, -34]]) await shot(`${pad(a + 100)}${q}`, `window.EYE=1.42; window.FOV=.066; her.held = true; her.turn = ${q} * Math.PI / 180; lookAt(a, 6.6); forge.step(0, 1000);`, a);
   if (mode === 'faces') for (const a of list('0,40')) for (const [k, f] of FACES) await shot(`${pad(a)}-${k}`, `window.EYE=1.50; window.FOV=.05; her.held = true; her.w = ${JSON.stringify(f)}; lookAt(a, 6.6); forge.step(0, 1000);`, a);
   if (mode === 'room') { let i = 0; for (const [a, d, t] of [[12, 1.9, -.3], [-32, .95, -.06], [55, 1.1, -.08], [-110, 1.7, -.28]]) await shot('r' + i++, `lookAt(a, ${d}, ${t}); forge.step(1/30, 1000); forge.step(0, 1000);`, a); }
   if (mode === 'walk') {          // to the middle of the floor and back, watched from beside the desk; every part starts from the beginning, so parts can run side by side

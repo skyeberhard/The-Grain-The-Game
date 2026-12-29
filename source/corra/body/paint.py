@@ -11,11 +11,9 @@ from scipy import ndimage as ndi
 from see import B, cam, render
 import parts as Q
 import hands
-from body3 import KEYS, to_head
+from body3 import FRONT, KEYS, to_head
 
 FINE = 2.                                           # picture pixels to a unit
-# front.jpg to clip pixels, from 376 matching points
-FRONT = np.array([[.68021, 0, .130], [0, .68049, -4.081]])
 
 
 def views(ps):
@@ -36,7 +34,7 @@ def views(ps):
         page = cv2.dilate(np.maximum(page, cv2.morphologyEx(ground.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))), np.ones((7, 7), np.uint8)) > 0
         solid = (cv2.erode((al > 250).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~page
         at = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
-        out.append(dict(turn=t, ax=ax, k=k, rgb=rgb[at[0], at[1]], al=al, solid=solid.astype(np.float32)))
+        out.append(dict(turn=t, ax=ax, k=k, rgb=rgb[at[0], at[1]], al=al, solid=solid.astype(np.float32), deep=cv2.erode(solid.astype(np.uint8), np.ones((25, 25) if t == 0 else (17, 17), np.uint8)).astype(np.float32)))
     # a lock of hair lies on her collar in the picture. The head brings its own
     f = out[0]['rgb']
     m = np.zeros(f.shape[:2], np.uint8)
@@ -48,6 +46,13 @@ def views(ps):
     low = np.clip((np.arange(f.shape[0]) - 388) / 12, 0, 1)[:, None, None]          # lower down the badge is in the way there: the cloth beside it instead
     turned, beside = f[:, np.clip(2 * (440 + 141) - x, 0, f.shape[1] - 1)], f[:, np.clip(x + 26, 0, f.shape[1] - 1)]
     out[0]['rgb'] = f * (1 - a) + (turned * (1 - low) + beside * low) * a
+    # a thin strand is left beside her neck on both sides now: brown on gray cloth
+    f = out[0]['rgb'].clip(0, 255).astype(np.uint8)
+    y, x = np.mgrid[:f.shape[0], :f.shape[1]]
+    x, y = np.abs(x * FRONT[0, 0] + FRONT[0, 2] - KEYS[0][1]), y * FRONT[1, 1] + FRONT[1, 2]
+    d = cv2.GaussianBlur(f.astype(np.float32), (0, 0), 1)
+    m = (d[..., 2] - d[..., 0] > 9) & (x > 35) & (x < 72) & (y > 190) & (y < 240)
+    out[0]['rgb'] = cv2.inpaint(f, cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)), 5, cv2.INPAINT_TELEA).astype(np.float32)
     # the clip was lit a touch differently: bring its cloth to the picture's
     tone = lambda v: np.median(v['rgb'][(v['solid'] > 0) & (np.ptp(v['rgb'], axis=2) < 24) & (v['rgb'].max(2) > 55)], 0)
     want = tone(out[0])
@@ -118,6 +123,8 @@ def bake(p, i, vs, names, spare=None):
             see &= ~soft | throat
         if cls == 'skin':
             see &= (np.arange(h)[:, None] > 98 * FINE) & (cv2.blur(SKIN(c).astype(np.float32), (5, 5)) > .5)
+        if cls == 'arm' or n == 'trunk':                 # the inked outline of her shoulders would lie on top of them
+            see &= (look(v['deep'], at) > .5) | (X[..., 1] > 275) | (np.abs(X[..., 0]) < 58)
         if n == 'trunk' and v['turn'] in (90, 270):
             see &= ~((np.abs(X[..., 0]) > 60) & (X[..., 1] < 440))      # that is her sleeve
         if n == 'trunk' and v['turn'] == 180:         # her tail of hair hangs there in the clip; it is a bun now
@@ -165,12 +172,22 @@ def bake(p, i, vs, names, spare=None):
         low = X[..., 1] > 424                           # behind the belt
         side = hole & ~low
         col, hole = under_arms(tidy_back(col, X, spare), hole, low, X, spare)
+    if n == 'trunk':                                    # inside the opening the cloth turns in, away from the light
+        c0, c1, c2, c3 = p['keep']
+        at = uv.reshape(*p['P'].shape[:2], 2)
+        low = int(at[p['open_to'], 0, 1])
+        for a, b in ((c0, c1), (c3, c2)):
+            a, b = sorted((at[0, a, 0], at[0, b, 0]))
+            a, b = int(np.ceil(a)) + 1, int(b)
+            col[:low, a:b], hole[:low, a:b] = (30, 29, 29), False
     if n[2:] == 'boot':
         k = 60
         m = np.concatenate([hole[:, -k:], hole, hole[:, :k]], 1).astype(np.uint8)
         q = np.concatenate([col[:, -k:], col, col[:, :k]], 1).clip(0, 255).astype(np.uint8)
         col, hole = cv2.inpaint(q, m, 7, cv2.INPAINT_TELEA)[:, k:-k].astype(np.float32), hole & False
     col = carry(col, hole, n)
+    if cls == 'arm' or n == 'trunk':
+        col = calm(col, X, n)
     if cls == 'sleeve':                                 # the underside of the roll, in the dark
         k = int(17 * FINE)
         col[-k:] = np.median(col.reshape(-1, 3), 0) * np.linspace(.66, .3, k)[:, None, None]
@@ -188,6 +205,21 @@ def bake(p, i, vs, names, spare=None):
         k = np.where((X[..., 1] < 1108.5), .16, k)
         col = np.where(sole[..., None], leather * k[..., None], col)
     return col, uv, hole
+
+
+def calm(col, X, n):
+    """On top of her shoulders no drawing looks straight down: ink there is stretched into swirls. The thick ones go, the weave stays."""
+    lum = cv2.GaussianBlur(col.mean(-1), (0, 0), 2)
+    at = (X[..., 1] < 312) & ((np.abs(X[..., 0]) > 62) if n == 'trunk' else True)
+    if not at.any():
+        return col
+    mid = np.median(lum[at])
+    far = np.clip((312 - X[..., 1]) / 22, 0, 1) * (np.clip((np.abs(X[..., 0]) - 62) / 8, 0, 1) if n == 'trunk' else 1)
+    base = cv2.GaussianBlur(col, (0, 0), 22)
+    k = np.where(lum < mid, .25, .5)[..., None]           # dark strokes to a quarter of their strength
+    k = cv2.GaussianBlur(k.astype(np.float32), (0, 0), 2)[..., None]
+    want = np.median(col[at], 0) * .6 + base * .4
+    return col + far[..., None] * ((want + (col - want) * k) - col)
 
 
 def hairy(c):
@@ -328,6 +360,7 @@ def main():
     ps = Q.build()
     names = [p['name'] for p in ps]
     vs = views(ps)
+    np.save(B + 'front_clean.npy', vs[0]['rgb'].astype(np.uint8))
     for v in vs:
         _, v['own'] = render(ps, v['turn'], v['ax'])
         v['up'] = 1.5

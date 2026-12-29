@@ -143,6 +143,15 @@ def skins(arm=None):
     mid = lambda a: np.median(a[int(20 * UP):int(70 * UP), int(50 * UP):int(95 * UP)].reshape(-1, 3), 0)
     want = mid(palm) if arm is None else arm
     palm, back = palm * want / mid(palm), back * want / mid(back)
+    # at that size the gaps between her fingers ran into the fingers: from the knuckles on, and in the crook of her thumb, plain skin instead
+    y, x = np.mgrid[:h, :w].astype(np.float32)
+    plain = np.median(back[int(40 * UP):int(70 * UP), int(62 * UP):int(95 * UP)].reshape(-1, 3), 0)
+    a = sm(316, 350, y + 10 * np.sin(x / 13))
+    a = np.maximum(a, sm(1.25, .9, np.hypot((x - 128) / 40, (y - 268) / 72)))
+    a = np.maximum(a, sm(110, 88, x) * sm(120, 150, y))
+    a = np.maximum(a, sm(378, 390, x))
+    grain = cv2.GaussianBlur(np.random.default_rng(2).normal(0, 1, (h, w)).astype(np.float32), (0, 0), 1.6)
+    back = back * (1 - a[..., None]) + (plain + (grain / grain.std() * 2.5)[..., None]) * a[..., None]
     # her knuckles and nails, drawn too faintly at that size to survive: a short stroke each, where drawing 64 has them
     ink = np.zeros((h, w), np.uint8)
     for j in DIGIT[:4]:

@@ -43,7 +43,7 @@ def thin(p):
     else:
         step = 1 if n < 14 else 2
         r = np.unique(np.r_[0, 1, np.arange(0, n, step), n - 2, n - 1])
-        c = np.unique(np.r_[np.arange(0, P.shape[1], 2), P.shape[1] - 1])
+        c = np.unique(np.r_[np.arange(0, P.shape[1], 2), P.shape[1] - 1, p.get('keep', [])]).astype(int)
         P, W, N, uv = (a[np.ix_(r, c)] for a in (P, W, N, uv))
     a, b = P.shape[:2]
     q = np.arange(a * b).reshape(a, b)

@@ -1,10 +1,13 @@
 # Corra in Thomas's style (on trial)
 
-A sculpted Corra from Skylar's drawings of 28 December 2026 (`reference/Corra new style *`). **Not on the live page.** `page/` and the first Corra are untouched until Skylar says yes. So far: her head, how her face moves, and her whole body in dress, belt, stockings and boots, painted from the drawings. She stands still: no walk, not in a trial page yet.
+A sculpted Corra from Skylar's drawings of 28 December 2026 (`reference/Corra new style *`). **Not on the live page.** `page/` and the first Corra are untouched until Skylar says yes. So far: her head, how her face moves, and her whole body in dress, belt, stockings and boots, painted from the drawings, and a light copy of her that walks in a trial copy of the page.
 
     sh source/corra/setup.sh MODELS      # once per machine
     sh source/corra/head/run.sh          # shape and paint, about a minute and a half
     sh source/corra/body/run.sh FOLDER   # body, joined to the head; pictures go in FOLDER
+    cd source/corra/page                 # then the light copy, into a copy of the page folder
+    python3 body.py COPY && python3 head.py COPY && python3 try_on.py COPY
+    node look.js COPY OUT plain|face|faces|turned|room|walk|stride
     python3 source/corra/head/look.py OUT.jpg [paint] [drawing numbers]
 
 `setup.sh` was written down after the fact: each step has run, the whole file has not been run start to finish.
@@ -61,17 +64,25 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 - The front drawing looks down on her a little and the side ones don't, so the head tips 4.7 degrees with the turn (`NOD`).
 - The hanging hands face her thighs; the drawing holds the palms forward.
 
+## Neck, collar and anatomy (Skylar: "I see a neck seam. Does she seem like anatomically correct?")
+- Throat and chest are one skin set back inside the open collar. It twists between jaw and collar (`held` in `whole.py`), and where they meet both wear the front drawing. The collar is cloth of its own, laid on the shoulders (`collars`).
+- No ink from the drawn shoulders or collar is left among the loose hair; it turned with her head.
+- Changed against the drawings: jaw narrower and black only under the chin, shoulders back on the drawn line, a slight chest curve from the side, calves that taper, no smudges between the fingers. Height (about seven heads), arms and hand size already fitted.
+
+## In the page
+`page/` makes the light copy: about 104,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
+
 ## Face
 The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those lids come in as her own come down. Her right lid is the left one mirrored. Worry, brows up, frown and smile are made up and kept small. Her mouth can't open: no drawing shows it.
 
 ## Guesses
-The cloth under her arms and on the inside of the legs, which no drawing shows (whole cloth from the back of her skirt; stockings and boots take the outer side's paint); the soles; the ink strokes on her knuckles and nails. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is.
+The cloth under her arms and on the inside of the legs, which no drawing shows (whole cloth from the back of her skirt; stockings and boots take the outer side's paint); the soles; the ink strokes on her knuckles and nails. From about 330 degrees on the clip has no drawings; the loose hair there is the other side's, mirrored. The sides and back of her neck; how the bun joins her head; how strong the shadow under her jaw is. How her arms hang at rest, all the step numbers, how far her head tips (2.4 degrees on the page), the slimmed thighs, the plain skin between her fingers, the dark inside of her collar.
 
 ## Still wrong
-- Two small black nicks on her right front, where a hair lock was taken out. The edge of her collar stops short at the back corners.
-- A darker stripe down the inside of her right forearm stops halfway. Boots show a soft join at the back and between laces and side.
-- Shirt and head meet with a pale sliver behind the collar.
-- Small white gaps at brow and chin from her right three-quarter. Gray patches on the cheek between 335 and 350 degrees, where the clip has no drawings.
-- Loose hair changes from one piece to the next about every 9 degrees; halfway between two, both show.
-- Dark bits along the hem. The skirt is one stiff shape until it moves as cloth.
-- Never on a phone. The head alone is 60 pictures and about 575,000 triangles of loose hair and face; far too many until they are thinned out.
+- Her forearms swing forward with the palms open; it looks a little like she is offering something.
+- The stripes on the skirt bend into an S while she walks, and once in the turn a knee nicks the hem.
+- The inside of her collar is flat black. Small jagged joins where the collar's own cloth meets the front of the dress. The tops of her shoulders are plain and faintly rippled: no drawing looks down on them.
+- White specks at brow, nose and lip from her right three-quarter. Gray patches on that cheek, where the clip has no drawings. A small dark mark under the jaw from behind.
+- A darker stripe down the inside of her right forearm stops halfway. Soft joins at the back of the boots.
+- Loose hair changes from one piece to the next about every 9 degrees.
+- Never on a phone.

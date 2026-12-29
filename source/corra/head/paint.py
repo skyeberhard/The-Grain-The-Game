@@ -233,9 +233,9 @@ def flesh(V):
     out = color * (1 - t) + got * t
     # under her jaw it is dark, as drawn, and the shadow ends in one clean edge
     x, y = L.P[..., 0], L.P[..., 1]
-    jaw = np.array([132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361])
-    o = jaw[np.argsort(qa[jaw])]
-    line = np.interp(a, np.r_[-74, qa[o], 74], np.r_[qe[o[0]] + 4, qe[o], qe[o[-1]] + 4]) + 1. + 7 * step(22, 50, np.abs(a))          # from the side her jaw is drawn lower than the finder puts it
+    # where her jaw turns under: the finder's marks along it, made one even curve
+    line = np.interp(np.arange(0, 181), [0, 12, 24, 36, 50, 74, 180], [47, 47.6, 49.6, 51.6, 53, 51.5, 51.5])
+    line = np.interp(np.abs(a), np.arange(0, 181), gaussian_filter(line, 4, mode='nearest'))
     low = 694 - .55 * x + 5 * np.sin(x / 8)                         # the far side of her throat is lit
     deep = 42 * np.clip((54 - np.abs(a)) / 36, 0, 1) ** 1.2                          # it thins to nothing along her jaw before the ear
     m = ((e > line) & (e < line + deep) & (y < low)).astype(np.float32)
@@ -248,14 +248,18 @@ def flesh(V):
         soft = cv2.GaussianBlur(front, (0, 0), 5)
         lock = cv2.GaussianBlur(((soft[..., 2] < 1.25 * soft[..., 0]) | (soft.mean(-1) < 48)).astype(np.float32), (0, 0), 6)
         t = np.maximum(step(62, 80, a * way), step(.05, .4, lock) * step(34, 42, a * way))[..., None]          # hair hanging beside her neck is not on it
+        t = t * (1 - step(655, 750, L.P[..., 1]) * step(100, 86, a * way))[..., None]          # where neck meets chest both wear the front drawing
         neck = neck * (1 - t) + side * t
     w, _, fr = HEAD(np.array(720.))
     out_by = np.abs((L.P[..., 0] - 2) / w) ** 2.2 + np.abs((L.P[..., 2] + 45) / (fr + 45)) ** 2.2
-    below = step(1.04, 1.25, out_by) * step(20, -6, L.P[..., 1] - 640) * (L.P[..., 2] > -45)          # the underside of her jaw faces no drawing: one flat shadow
-    neck = neck * (1 - below[..., None]) + got * .66 * below[..., None]
+    below = step(1.0, 1.05, out_by) * step(26, 8, L.P[..., 1] - 640 + .3 * np.maximum(np.abs(L.P[..., 0]) - 25, 0)) * (L.P[..., 2] > -45)          # the underside of her jaw faces no drawing: one flat shadow
+    below = below * step(84, 58, np.abs(a))
+    ink = np.interp(np.abs(a), [0, 9, 13, 17, 23, 32, 46, 70], [60, 60, 22, 10, 5, 3, 2, 0]) * step(28, 52, L.P[..., 2])          # black under her chin, as drawn, thinning to a line along the jaw; the rest is shaded skin
+    neck = neck * (1 - below[..., None]) + got * (.16 + .5 * step(-.6, .6, e - line - ink))[..., None] * below[..., None]
     inside = (step(676, 700, L.P[..., 1]) * step(82, 92, np.abs(a)))[..., None]          # down inside the collar nothing is drawn
     neck = neck * (1 - inside) + got * .7 * inside
-    t = (step(0, 5, e - line - 1.5 - 4 * step(20, 40, np.abs(a))) * step(120, 100, np.abs(a)))[..., None]
+    t = (step(0, 1.5, e - line - 1.5 - 4 * step(20, 40, np.abs(a))) * step(120, 100, np.abs(a)))
+    t = t[..., None]
     out = out * (1 - t) + neck * t
     return np.clip(out, 0, 255), front, bad
 

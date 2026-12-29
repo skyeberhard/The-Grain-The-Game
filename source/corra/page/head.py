@@ -14,7 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / 'body'), str(HERE.parent / 'head')]
-from whole import everything
+from whole import everything, held
 import look
 from look import normals
 from fill import fill
@@ -146,7 +146,7 @@ def main(out):
 
     def put(name, V, F, T, N, kind, D=None):
         nonlocal n
-        hold = np.interp(V[:, 1], [690, 840], [0, 1]) if name == 'throat' else np.full(len(V), 1. * (name == 'shirt'))
+        hold = held(V, name)
         rows.append(np.c_[V, hold, T, N, np.full(len(V), kind)])
         faces.append(F + n)
         moves.append(D if D is not None else {k: np.zeros_like(V) for k in SHAPES})

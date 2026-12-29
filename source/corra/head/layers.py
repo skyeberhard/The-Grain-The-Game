@@ -74,25 +74,25 @@ def cut(look):
     inside = distance_transform_edt(mass)
     alpha = np.where(mass, dark * art[..., 3] / 255 * step(16, 4, inside), alpha)
     alpha = np.where(on_skin & (name == 'skin'), alpha * (1 - under), alpha)
-    # the last of her face and its ink outline, where the drawing goes a little past the sculpt; and the same at her collar, or a pale line shows
+    # the last of her face and its ink outline, where the drawing goes a little past the sculpt
     coat = turned > .42 and not flip
     outline = bare & (by(skin) | (by(name) == 'mouth')) & (np.abs(by(a)) < 80) & (away < 16) & (art[..., 3] > 200) & (skinny | (away < 9)) & coat
     lip = lambda q: q | (own >= 0) & (cv2.dilate(q.astype(np.uint8), np.ones((5, 5))) > 0)          # lapped over the edge
     outline = lip(outline)
     alpha = np.where(outline, art[..., 3] / 255, alpha)
-    seam = bare & (cv2.dilate(cloth, np.ones((9, 9))) > 0) & (distance_transform_edt(name != 'shirt') < 22) & (art[..., 3] > 200) & ~ahead
-    seam = lip(seam)
-    alpha = np.where(seam, art[..., 3] / 255, alpha)
-    gone &= ~seam
     alpha[gone] = 0
     alpha *= np.clip((TALL - 4 - np.arange(TALL)[:, None]) / 30, 0, 1)
     # only what hangs together with her hair; short marks on the skin are drawing, not hair
     n, lab, st, _ = cv2.connectedComponentsWithStats((alpha > .35).astype(np.uint8), connectivity=8)
     good = (st[:, 4] > 60) & (np.maximum(st[:, 2], st[:, 3]) > 26)
     by_cloth = np.bincount(lab.ravel(), (cv2.dilate(cloth, np.ones((25, 25))) > 0).ravel(), n) > .3 * st[:, 4]
-    good &= ~(by_cloth & (np.maximum(st[:, 2], st[:, 3]) < 150))      # scraps of ink from the edge of the drawn collar
+    good &= ~(by_cloth & (np.maximum(st[:, 2], st[:, 3]) < 420))      # ink from the edge of the drawn collar and shoulders: her body has its own, and this would turn with her head
     good[0] = False
     alpha *= cv2.dilate(good[lab].astype(np.uint8), np.ones((3, 3)))
+    if not 110 < look < 250:                                         # solid black wedges down there are the shade inside the drawn collar
+        blob = cv2.morphologyEx((alpha > .35).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+        blob[(np.arange(TALL)[:, None] < 670) | (distance_transform_edt(name != 'throat') > 34)] = 0
+        alpha *= 1 - cv2.dilate(blob, np.ones((9, 9)))
     # how near: on the sculpt just clear of it, elsewhere as near as the outline it hangs beside
     z = depth[near[0], near[1]]
     out = cv2.GaussianBlur(np.where(own < 0, z, 0).astype(np.float32), (0, 0), 25) / (cv2.GaussianBlur((own < 0).astype(np.float32), (0, 0), 25) + 1e-3)
@@ -152,6 +152,7 @@ def cheek(f):
     alpha = alpha * step(26, 14, distance_transform_edt(ok == 0))
     alpha = alpha * (name != 'ear')
     alpha = np.minimum(cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 3), face)
+    alpha = alpha * step(752, 700, img[..., 1])                      # down on her chest it gives way to the front drawing, which her chest wears
     z = np.where(own >= 0, depth, np.nan)
     ij = np.mgrid[0:820:4, 0:WIDE:4]
     gy, gx = ij
