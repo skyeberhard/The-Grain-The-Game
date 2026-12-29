@@ -4,6 +4,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 _s = importlib.util.spec_from_file_location('smith_cut', Path(__file__).resolve().parents[2] / 'smith/cut.py')
 smith = importlib.util.module_from_spec(_s)
