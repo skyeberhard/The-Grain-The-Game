@@ -5,7 +5,7 @@ A sculpted Corra from Skylar's drawings of 28 December 2026 (`reference/Corra ne
     sh source/corra/setup.sh MODELS      # once per machine
     sh source/corra/head/run.sh          # shape and paint, about a minute and a half
     sh source/corra/body/run.sh FOLDER   # body, joined to the head; pictures go in FOLDER
-    cd source/corra/page                 # then the light copy, into a copy of the page folder
+    cp -r page COPY; cd source/corra/page        # then the light copy, into a copy of the page folder (COPY as a full path)
     python3 body.py COPY && python3 head.py COPY && python3 try_on.py COPY
     node look.js COPY OUT plain|face|faces|turned|room|walk|stride
     python3 source/corra/head/look.py OUT.jpg [paint] [drawing numbers]
@@ -70,7 +70,7 @@ Four drawings carry it: 1 (front), 64 (her left), 118 (back), 169 (her right).
 - Changed against the drawings: jaw narrower and black only under the chin, shoulders back on the drawn line, a slight chest curve from the side, calves that taper, no smudges between the fingers. Height (about seven heads), arms and hand size already fitted.
 
 ## In the page
-`page/` makes the light copy: about 104,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
+`page/` makes the light copy: about 106,000 triangles on show, from about 700,000. She moves by the shared `motion.js`, with Herrin's turn and arm limits and a lighter, quicker step (`JOINTS` in `page/body.py`). Hidden thighs are slimmed so they stay inside the dress. The page tests in the main README pass on the copy. `SCALE=2` before `look.js` gives pictures at double size.
 
 ## Face
 The blink is drawn: drawing 42 of the close-up clip has her eyes shut, and those lids come in as her own come down. Her right lid is the left one mirrored. Worry, brows up, frown and smile are made up and kept small. Her mouth can't open: no drawing shows it.
