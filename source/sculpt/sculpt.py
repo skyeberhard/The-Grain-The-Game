@@ -369,23 +369,23 @@ def locks(edge, seed=5):
     for i, ((base, a, b, tip), w, f) in enumerate(zip(z['P'].astype(float), z['w'], z['f'])):          # each spike the drawings show against the sky, rooted back in the mass it leaves
         if base[1] > 112 and base[2] > -24: continue          # over his ear and sideburn: from the side it was a gray blade across them
         if tip[2] > 45 and abs(tip[0]) < 15 and tip[1] < 90: continue          # from the front it stood on his head like a leaf
-        if INK and base[2] > -4: continue          # there the drawn wisps do this
+        if INK and (base[2] > -4 or base[1] > 118): continue          # there the drawn wisps do this
         if base[2] > 38 and tip[1] > 78: continue          # his front, where the hand-solved clumps already are
         if base[2] < 10: g = 1.15 if tip[1] > 150 else 1.75 if 105 < f < 170 and w > 2.6 else 1.4; g *= 1 - .22 * step(112, 98, base[1]); w = w * (1.35 if g > 1.5 and tip[1] > 96 else 1); a, b, tip = (base + (q - base) * g for q in (a, b, tip))          # a shade longer than drawn: each is a thin blade here and only shows whole from one side
         top = step(108, 94, base[1]) * step(62, 48, base[2]) * np.linalg.norm(tip - base); a, b, tip = (q + np.array([0, .22, -.75]) * top * t for q, t in ((a, .15), (b, .5), (tip, 1.)))          # on the crown they lie back the way it is combed, not up like thorns
-        if i in strong: g = (21 - 5 * step(112, 98, base[1])) / max(np.linalg.norm(tip - base), 6); g = max(g, 1); a, b, tip = (base + (q - base) * g for q in (a, b, tip)); w = 7.
+        if i in strong and not INK: g = (21 - 5 * step(112, 98, base[1])) / max(np.linalg.norm(tip - base), 6); g = max(g, 1); a, b, tip = (base + (q - base) * g for q in (a, b, tip)); w = 7.
         L = np.linalg.norm(tip - base); way = (a - base) / (np.linalg.norm(a - base) + 1e-9); root = []
         for t in (1.7, .8): v = base - way * min(L, 14) * t * .7 - MID; r = np.linalg.norm(v); root.append(MID + v / r * min(r, edge((v / r)[None])[0] - (2.6 if t > 1 else .8)))
         if min(hairline(np.array(root))) < 3: v = base + [0, 0, -6] - MID; root = [base * .5 + (MID + v * (1 - 2.5 / np.linalg.norm(v))) * .5]          # never rooted in bare skin
         if base[2] < 26: a, b, tip = lie((a, b, tip), base[2])
         horn([*root, base, a, b, tip], np.clip(w * 2.3, 6., 14.), .22, 9, -9)
-    for p, w in FLICKS: horn([p[0], *lie(p[1:], p[0][2])], w, .22, 10, -9)
+    for p, w in [] if INK else FLICKS: horn([p[0], *lie(p[1:], p[0][2])], w, .22, 10, -9)
     for p, w in [] if INK else TEMPLE: horn(p, w, .22, 14, -9)
     for sx in (1, -1):
         for n, (p, w) in enumerate(STRANDS): horn(np.array(p) * [sx, 1, 1] + [0, 3 * (sx < 0) * (-1) ** n, 0], w, .22, 10)
     for row, (e0, e1, n, w) in enumerate(((58, 6, 7, 20), (34, -10, 9, 17), (16, -20, 11, 14), (6, -29, 13, 11))):          # the back, combed down from the crown in three layers of broad overlapping locks painted as one mass, the lowest flicking out over his collar
         for i in range(n):
-            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (116 - 3 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-11, 11), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, 2.6 + .9 * row]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
+            a = np.radians(180 + ((i + .5 * (row % 2)) / (n - 1 + .5 * (row % 2)) - .5) * (116 - 3 * row) + rng.uniform(-6, 6)); el = np.radians(np.linspace(e0, e1 + rng.uniform(-11, 11), 5)); a = a + np.linspace(0, 1, 5) ** 1.5 * rng.choice([-1, 1]) * rng.uniform(.12, .30); q = np.stack([np.cos(el) * np.sin(a), -np.sin(el), np.cos(el) * np.cos(a)], 1); horn(MID + q * (edge(q) + np.array([-3, .1, .6, .9, .9 if INK else 2.6 + .9 * row]))[:, None], w * rng.uniform(.8, 1.15), .10, 12, -9)
     for x, z, lean, up, back, w in [q for q in CROWN if q[1] > 5 and not INK]:          # sharp hooks that break the top of his head from every side, thrown up and back as they are drawn
         up, back = up * (1 - .55 * step(4, -16, z)), back * (1 - .35 * step(4, -16, z))
         v = unit(np.array([x, 58., z]) - MID); b = MID + v * (edge(v[None])[0] - 2.); horn([b + [-lean * .4, 5., 20], b + [-lean * .15, .5, 7], b + [lean * .3, -up * .55, -back * .5], b + [lean * .6, -up * .9, -back * 1.35]], w * 1.15, .20, 12, -8)
@@ -394,14 +394,20 @@ def locks(edge, seed=5):
     for i in range(230):
         h = 1 - 1.62 * (i + .5) / 170; c = np.sqrt(max(1 - h * h, 0)); d = unit(np.array([c * np.cos(g * i), -h, c * np.sin(g * i)]) + rng.normal(0, .05, 3)) if i < 170 else unit(top + rng.normal(0, .27, 3)); b = MID + d * edge(d[None])[0]; x, y, z = b
         if z > 34 or z > -8 and y > 102 or np.abs(x) > 26 and z > 4: continue
-        if INK and z > -12: continue          # from the front these stood on his crown like blocks; the drawn wisps are there
+        if INK and (z > -12 or y > 112): continue          # from the front these stood on his crown like blocks; the drawn wisps are there
         away = np.degrees(np.arccos(np.clip(d @ top, -1, 1))); t = d - top * (d @ top); t = unit(t - d * (t @ d) + [0, 0, -.25 * step(40, 10, away)] + rng.normal(0, .20, 3)); low = step(118, 146, y); up = np.interp(away, [0, 22, 45, 80], [10., 9., 5., 3.6]) * rng.uniform(.55, 1.25) + low; L = np.interp(away, [0, 25, 60], [15., 17., 16.]) * rng.uniform(.8, 1.2) + 4 * low; bend = np.cross(d, t) * rng.normal(0, 2.2)
-        if INK: up *= 1.15
+        if INK: up *= 1 - .7 * step(80, 112, y)
         path = [b - t * L * .6 - d * 2.2, b - t * L * .1 + d * .1, b + t * L * .45 + d * up * .30 + bend * .4, b + t * L + d * up + bend]
         for k in (2, 3): q = path[k] - MID; r = np.linalg.norm(q); far = edge((q / r)[None])[0]; path[k] = MID + q / r * max(min(r, far + up), far + .3 * up)
         if y > 124 and (path[0][1] > path[3][1] or path[0][2] > -40): continue          # those rooted low point up and forward, across the bare side of his neck
         if path[3][1] > 171 or np.abs(path[3][0]) > 32 and path[3][1] > 116 and path[3][2] > -36: continue          # over the collar the ends read as drips, and across his ear as cuts
         horn(path, rng.uniform(5., 8.) * (.7 if INK else 1), .2, 6, -9)
+    if INK:          # as drawn: hair lies over the tops of his ears, and behind them it falls close to his neck into the collar
+        for sx in (1, -1):
+            for z0, y1, w in ((-2, 139, 9), (-9, 143, 10), (-16, 142, 10), (-23, 146, 10), (-30, 152, 11)):
+                p = np.array([[sx * 40, 116, z0 + 3], [sx * 46, 124, z0 - 1], [sx * 46, 133, z0 - 6], [sx * 46, y1, z0 - 11.]]); d = unit(p[:3] - MID); p[:3] = MID + d * (edge(d) + np.array([-1.5, .4, .9]))[:, None]; p[:, 0] = sx * np.maximum(np.abs(p[:, 0]), [0, 0, 47.5, 49.5]); horn(p + np.outer([0, .3, .7, 1], [0, rng.uniform(-3, 2), rng.uniform(-3, 3)]), w * rng.uniform(.6, 1.05), .13, 10)
+            for z0, y1, w in ((-31, 172, 11), (-37, 178, 12), (-43, 180, 12), (-50, 181, 12)):
+                p = np.array([[sx * 44, 138, z0], [sx * 44, 150, z0 - 1], [sx * 43, 162, z0 + 1], [sx * 40, y1, z0 + 3.]]); d = unit(p[:3] - MID); p[:3] = MID + d * (edge(d) + np.array([-2, .3, .6]))[:, None]; p[3, 0] = sx * min(abs(p[2, 0]) - 1.5, 44); p[3, 2] = p[2, 2] + rng.uniform(-3, 4); p[3, 1] += rng.uniform(-6, 3); horn(p, w * rng.uniform(.65, 1.05), .13, 10)
     V = np.array(V); V[:, 2] += forehead(V - [0, 0, 6]); return V, np.array(F), np.array(UV)
 
 
@@ -484,7 +490,7 @@ def build():
         V, F, uv = teeth(Q[MOUTH], u); D_ = zero(V)
         if not u: D_['jaw'] = swing(V, np.ones(len(V)))
         parts.append(dict(name='teeth', V=V, F=F, uv=uv, D=D_))
-    for sx in (-1, 1): V, F = ear(sx); V = V * [1, .9, 1] + [0, 14.7 + 3.2, 0] if INK else V; parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
+    for sx in (-1, 1): V, F = ear(sx); V = np.stack([sx * (41.5 + (np.abs(V[:, 0]) - 41.5) * .58), V[:, 1] * .9 + 17.9, V[:, 2]], 1) if INK else V; parts.append(dict(name='ear', V=V, F=F, D=zero(V)))
     V, F = shirt(); parts.append(dict(name='shirt', V=V, F=F, D=zero(V)))
     for sx in (-1, 1): V, F = collar(sx); parts.append(dict(name='collar', V=V, F=F, D=zero(V)))
     edge = volume(); V, F = cap(edge); parts.append(dict(name='cap', V=V, F=F, D=zero(V))); V, F, uv = locks(edge); W, T, tuv, WD, src = bristles(skin, tri, D); Z_ = zero(V); parts.append(dict(name='hair', V=np.r_[V, W], F=np.r_[F, T + len(V)], uv=np.r_[uv, tuv], D={k: np.r_[Z_[k], WD[k]] for k in SHAPES}, root=np.r_[np.full(len(V), -1), src]))
