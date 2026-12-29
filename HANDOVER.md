@@ -3,6 +3,8 @@
 Written Dec 25, 2026 (Central), from the task that built Herrin's forge. For someone who never saw that task.
 Everything below was made in a cloud workspace. Nothing is installed on Skylar's PC.
 
+> **Update, 29 December 2026:** The game is PC only, with mouse and keyboard, on Skylar's word; ignore what's said below about phones. The page now wears the sculpted, repainted Thomas from `source/sculpt/`. His older files are in `source/sculpt/before/`.
+
 > **Update, 26 December 2026:** `source/refine/` now finishes all three people after step 10. It adds the book details that were missing, blinks, and fixes for the smears on Herrin's hips, the cut line at his neck, Corra's hair slicing across her ear and the bare patches by her neck. Sections 5, 7 and 8 below describe the page before that. It has now run in desktop Chromium on a software renderer; still not on a real phone.
 >
 > **Herrin, round 2, same day:** his chest apron is now a second layer (`bib`) with real holes and the vest drawn behind it. The right hand has its own skin on the sheet. He has three expressions (`herrin-moods.webp`, laid over the head drawings like the blinks): a squint at the anvil, hard when he stops, dry amusement at Corra's desk. The roar was tried and cut, because an open mouth drawn by script looks pasted on. It needs a drawing.
@@ -22,7 +24,7 @@ Everything below was made in a cloud workspace. Nothing is installed on Skylar's
 ## 1. What exists today
 
 A private web page, **Herrin's Forge**: https://claude.ai/artifact/7hvyhDoxoSGPimAqSGR1VB
-You walk around the forge (thumbs on a phone, WASD or arrows plus drag on a computer), and Herrin, Thomas and Corra are in it as jointed 3D bodies wearing Skylar's Grok art.
+You walk around the forge (WASD or arrows, and drag with the mouse), and Herrin, Thomas and Corra are in it as jointed 3D bodies wearing Skylar's Grok art.
 
 - **Herrin** hammers a hot bar, stops, walks to Corra, stands, walks back.
 - **Thomas** stands by the door with a hand on a spade, breathing and glancing around.
@@ -31,7 +33,7 @@ You walk around the forge (thumbs on a phone, WASD or arrows plus drag on a comp
 
 It is plain WebGL2 in one `app.js`, with no libraries and no engine. About 16 MB to load.
 
-**Never tried on a real phone or in a real browser by us.** It has only run on a software WebGL2 harness (section 6). Skylar saw stutter on phone and computer with the *flat-card* version. The 3D version should fix the cause (nothing is unpacked while you circle), but Skylar's own fps numbers are the only real proof.
+**Speed never measured on a real PC by us.** It has only run on a software WebGL2 harness (section 6). Skylar saw stutter on phone and computer with the *flat-card* version. The 3D version should fix the cause (nothing is unpacked while you circle), but Skylar's own fps numbers are the only real proof.
 
 ## 2. The art rules (Skylar's words and choices)
 
@@ -101,7 +103,7 @@ Last run, Dec 25: 0 errors; 0 times inside something; 0 jumps of 138 frames circ
 
 ## 7. Known faults, worst first
 
-1. Not proven on a real phone or computer.
+1. Speed not proven on a real PC.
 2. Faces don't move: no blink, no scowl, no speech in 3D. (Blinks and scowls exist for Herrin's head only, in the older `drawn-acting` work.)
 3. The collar and hair turn with the head, so a big head turn shows a step at the neck.
 4. A faint smudge beside Corra's badge, and a repeated crease where two drawings meet on Thomas's coat front.
@@ -111,7 +113,7 @@ Last run, Dec 25: 0 errors; 0 times inside something; 0 jumps of 138 frames circ
 
 ## 8. Next steps
 
-1. Get Skylar's fps numbers from a phone and a computer.
+1. Get Skylar's fps numbers from a PC (the fps button, top right).
 2. Give Thomas and Corra something to do in the forge (their walks are ready).
 3. Blinks for all three, from Grok's drawings.
 4. Fix the book mismatches: Thomas's fingertip, Herrin's stiff fingers, Corra's plait (needs a new Grok clip).

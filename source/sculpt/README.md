@@ -1,6 +1,6 @@
-# The sculpted head, on trial
+# The sculpted Thomas
 
-Thomas's head as real geometry with a rig, made from the drawings in `reference/`. **Not on the live page.** Skylar asked to see it beside the current head first.
+Thomas's head as real geometry with a rig, made from the drawings in `reference/`. **On the live page since 29 December 2026** (Skylar: "Use Thomas"), as built with `LOOK=ink`. `before/` holds the page's older Thomas and `app.js`; `try_on.py` starts from those, so a change to `source/walk/site/app.js` has to go into `before/app.js` too or a rebuild loses it. To put the older Thomas back, copy the four files in `before/` over `page/`.
 
     python3 try_on.py OUTDIR [PAGE]   a copy of the page where Thomas wears it; serve OUTDIR and open it
                                   window.sculpt.on = false puts the drawn head back

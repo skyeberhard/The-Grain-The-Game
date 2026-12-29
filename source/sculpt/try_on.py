@@ -1,4 +1,4 @@
-"""Make a copy of the page where Thomas can wear the sculpted head, for looking at only. The real page is not touched.
+"""Make a copy of the page where Thomas can wear the sculpted head, for looking at only. It writes to a folder of its own; `before/` holds the page's older files it starts from.
 
     python3 try_on.py OUTDIR          then open OUTDIR/index.html from a local server. window.sculpt.on switches heads; window.sculpt.w holds the weights of each move.
 """
@@ -147,8 +147,15 @@ def coat(out):
     Image.fromarray(np.clip(pic * (1 - k - navy) + lum[..., None] * np.array([.86, .755, .70]) * k + dark[..., None] * np.array([.91, .90, 1.04]) * navy, 0, 255).astype(np.uint8)).save(out / 'thomas-skin.webp', quality=92, method=4)
 
 
+def before(out):
+    """page/ has worn the sculpted Thomas since 29 December 2026. Building him again starts from the page as it was, so put his old files back first; Herrin's and Corra's stay as they are."""
+    if not (out / 'head.bin').exists(): return
+    for f in ('app.js', 'thomas.bin', 'thomas-skin.webp'): shutil.copy(HERE / 'before' / f, out / f)
+    old, book = (json.loads(f.read_text()) for f in (HERE / 'before/forge.json', out / 'forge.json')); book['bodies']['thomas'] = old['bodies']['thomas']; book['size']['thomas.bin'] = old['size']['thomas.bin']; (out / 'forge.json').write_text(json.dumps(book, separators=(',', ':')))
+
+
 def main(out, page=PAGE):
-    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); walk.build(out); paint.main(out); throat(out); lapels(out); skirt(out); trousers(out); soles(out); coat(out); s = (out / 'app.js').read_text()
+    out = Path(out); shutil.copytree(page, out, dirs_exist_ok=True); before(out); walk.build(out); paint.main(out); throat(out); lapels(out); skirt(out); trousers(out); soles(out); coat(out); s = (out / 'app.js').read_text()
     s = swap(s, '  /* his head wears the drawing made', SHADER + SHADOW + '  /* his head wears the drawing made')
     s = swap(s, '/* ---- drawing a frame ---- */', SCRIPT + (HERE / 'motion.js').read_text() + '/* ---- drawing a frame ---- */')
     # anyone whose file says where their joints are moves by motion.js; the others move as they did

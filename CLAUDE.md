@@ -13,7 +13,7 @@ Read README.md, then HANDOVER.md. For anything about a person or a place, read `
 - On hold until Skylar says: Jory, and people turning to face the visitor.
 
 ## Showing work
-Pictures and clips, not long text. Be blunt about what looks wrong. Speed counts only when it's measured on a real phone.
+Pictures and clips, not long text. Be blunt about what looks wrong. The game is PC only, mouse and keyboard; don't plan for phones. Speed counts only when it's measured on a real PC.
 
 ## Before a pull request
 Run the tests in README.md that cover what changed. Page code lives in `source/walk/site/`; keep `page/app.js` and `page/index.html` the same as it.
