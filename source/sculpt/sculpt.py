@@ -91,10 +91,13 @@ def settle(P, D):
     shut = np.where(x < 0, .17, .14); return P + o + D['blink'] * shut[:, None], shut
 
 
-BROAD = np.array([[82, 0], [98, 1.4], [119, 3.5], [138, 5.4], [160, 5.8], [188, 6.4], [195, 5.2], [203, 2.8], [213, 0]], float)          # height on his head, and how far each side goes out there
+BROAD = np.array([[82, 0], [98, 1.4], [119, 3.5], [138, 5.4], [160, 5.8], [180, 5.6], [190, 5.3], [198, 5.0], [205, 4.4], [212, 3.0], [220, 1.2], [228, 0]], float)          # height on his head, and how far each side goes out there
 def broad(P):
-    """Skylar: his face looks a little narrow. Scaled so the eyes match, the new close-up is drawn about a tenth wider than he was from ear to ear and across the sideburns, while eyes, cheeks, mouth and chin agree. So only the sides go out, taking paint, ears and hair along."""
-    x, y, z = P.T; o = P.copy(); o[:, 0] += np.sign(x) * np.interp(y, BROAD[:, 0], BROAD[:, 1]) * step(np.interp(y, [150, 180], [27, 24]), np.interp(y, [150, 180], [45, 38]), np.abs(x)) * (.45 + .55 * step(-80, -30, z)) * (1 - .85 * step(158, 182, y) * step(-6, -24, z)); return o          # the locks at his collar stay close
+    """Skylar: his face looks a little narrow. Scaled so the eyes match, the new close-up is drawn about a tenth wider than he was from ear to ear and across the sideburns, while eyes, cheeks, mouth and chin agree. So only the sides go out, taking paint, ears and hair along.
+    Then: the front of his face tapers in. The width stopped at the mouth. It runs on down the jaw now, which keeps the square jaw he had before the repaint. The front of his cheeks stays put: seen from three-quarter it already meets the turning clip, and any more reads as puffy."""
+    x, y, z = P.T; a = np.abs(x); o = P.copy(); low = 1 - step(200, 208, y) * step(8, -8, z)          # his neck stays as it is
+    o[:, 0] += np.sign(x) * np.interp(y, BROAD[:, 0], BROAD[:, 1]) * step(np.interp(y, [150, 180, 205], [27, 27, 15]), np.interp(y, [150, 180, 205], [45, 40, 32]), a) * (.45 + .55 * step(-80, -30, z)) * (1 - .85 * step(158, 182, y) * step(-6, -24, z)) * low          # the locks at his collar stay close
+    return o
 
 
 CLOSE = 610.                                # the page is walked up to: about how far off the eye is, in these units, when his face is what you look at
