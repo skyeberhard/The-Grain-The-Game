@@ -22,7 +22,7 @@ from form import MID, angles, cameras
 import rig
 from sculpt import BROWS, EYES, face_points
 from depth import project
-from body3 import SECOND
+from body3 import LIFT, SECOND, THIRD
 import fast_simplification as fs
 
 W, H = 2048, 1024                                    # a map by direction: skin above, hair under it
@@ -157,7 +157,7 @@ def main(out):
     hair = [q for q in parts if q['name'] in ('hair', 'bun', 'locks')]
     marks = [Q[list(i)] for i in (EYES[0]['ring'], EYES[1]['ring'], BROWS[0], BROWS[1])]
     spots = [np.stack([(a + 180) / 360 * W, (e + 90) / 180 * H], 1) for a, e, _ in (angles(p - MID) for p in marks)]
-    top = np.concatenate([brown(cv2.resize(next(q['tex'] for q in parts if q['name'] == 'skin').astype(np.uint8), (W, H), interpolation=cv2.INTER_AREA), spots, 25), brown(fur_map(hair))])
+    top = np.concatenate([brown(cv2.resize(next(q['tex'] for q in parts if q['name'] == 'skin').astype(np.uint8), (W, H), interpolation=cv2.INTER_AREA), spots, 25), fur_map(hair) if THIRD else brown(fur_map(hair))])
     sheet = Sheet(W, 2 * H)
     # ---- the head itself: only what can be seen
     solid = [q for q in parts if q['name'] != 'layer']
@@ -224,7 +224,7 @@ def main(out):
         near = cv2.resize(near[..., :3] / (near[..., 3:] + 1e-3), tuple(size), interpolation=cv2.INTER_AREA)
         w = small[..., 3:] / 255
         rgb = np.where(w > .02, small[..., :3] / np.maximum(w, .02), near)
-        rgb = brown(rgb.astype(np.float32), every=True)
+        rgb = rgb if THIRD else brown(rgb.astype(np.float32), every=True)
         at = pics.add(np.dstack([rgb, np.minimum(small[..., 3] * 1.15, 255)]).clip(0, 255).astype(np.uint8), 2)
         V, f, T = fewer(q['V'].astype(float), q['F'], LOOSE_T, q['T'][:, :2].astype(float))
         T = np.clip(T, lo, hi - 1)
@@ -269,7 +269,7 @@ def main(out):
     g[:, 4:6] = np.round(L[:, 3:] / loose.shape[1::-1] * 65535).clip(0, 65535).astype('<u2').view('<i2')
     blob += g.tobytes() + even(LF.astype('<u2').tobytes())
     (out / 'her.bin').write_bytes(blob)
-    json.dump(dict(verts=len(R), idx=int(F.size), solid=int(count[0]), shapes=SHAPES, moves=hit, loose=nl, looseIdx=int(LF.size), looks=looks, coats=coats, side=list(side.shape[1::-1]), dc=float(dc), yc=float(yc), mid=[float(v) for v in MID], map=[W / art.shape[1], H / art.shape[0]]), open(out / 'her.json', 'w'))
+    json.dump(dict(lift=LIFT, verts=len(R), idx=int(F.size), solid=int(count[0]), shapes=SHAPES, moves=hit, loose=nl, looseIdx=int(LF.size), looks=looks, coats=coats, side=list(side.shape[1::-1]), dc=float(dc), yc=float(yc), mid=[float(v) for v in MID], map=[W / art.shape[1], H / art.shape[0]]), open(out / 'her.json', 'w'))
     for name, img, ql in (('her', art, 90), ('her-loose', loose, 86), ('her-side', side, 88)):
         cv2.imwrite(str(out / f'{name}.webp'), img, [cv2.IMWRITE_WEBP_QUALITY, ql])
         if name != 'her-side':

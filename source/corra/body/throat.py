@@ -7,6 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from body3 import LIFT
 from form import HEAD, step
 
 spec = importlib.util.spec_from_file_location('head_paint', Path(__file__).resolve().parent.parent / 'head/paint.py')          # two files are called paint
@@ -19,6 +20,7 @@ def front(V, drop, FRONT, art, tone):
     X = V * .259 + [0, 23.7, -5.4]
     k = np.linalg.inv(np.vstack([FRONT, [0, 0, 1]]))[:2]
     t = np.radians(4.7) * np.clip((765 - V[..., 1]) / 115, 0, 1)          # drawn looking down a little, as nod() in whole.py
+    X[..., 1] -= LIFT * np.clip((765 - V[..., 1]) / 115, 0, 1)
     y, z = X[..., 1] - 205, X[..., 2] + 26
     y = 205 + y * np.cos(t) + z * np.sin(t)
     y = drop(y.ravel()).reshape(y.shape)
@@ -48,12 +50,12 @@ def wear(parts, drop, FRONT, art, tone):
             x, y, z = np.moveaxis(L.P, -1, 0)
             w, _, fr = HEAD(np.array(720.))
             out = np.abs((x - 2) / w) ** 2.2 + np.abs((z + 45) / (fr + 45)) ** 2.2          # beyond the column of her neck
-            down = cv2.GaussianBlur((step(.98, 1.12, out) * step(690, 660, y) * (z > -45)).astype(np.float32), (0, 0), 3)          # the underside of her jaw, which no drawing faces: one shade
+            down = cv2.GaussianBlur((step(0, .14, out - .98 - (4 * step(25, -45, z) ** 2 if LIFT else 0)) * step(690, 660, y) * (z > -45)).astype(np.float32), (0, 0), 3)          # the underside of her jaw, which no drawing faces: one shade
             ink = step(1.08, .96, ((x - 3) / 66) ** 2 + ((y - 630) / 29) ** 2) * down           # black close under her chin, as drawn, with a clean edge
             neck = new * near[..., None] + flat * .8 * (1 - near[..., None])
             under = flat * (.62 * (1 - ink) + .3 * ink)[..., None]
             neck = neck * (1 - down[..., None]) + under * down[..., None]
-            t = step(0, 1.4, e - line - 1.5) * step(100, 76, np.abs(a))
+            t = step(0, 1.4, e - line - 1.5) * (1 if LIFT else step(100, 76, np.abs(a)))          # no loose hair hides the sides and back of it any more
             q['tex'] = np.clip(old * (1 - t[..., None]) + neck * t[..., None], 0, 255).astype(np.uint8)
         elif q['name'] == 'throat':
             uv = front(q['V'].astype(float), drop, FRONT, art, tone)

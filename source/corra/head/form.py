@@ -58,13 +58,20 @@ HEAD = table([(66, 4, -36, 4), (72, 50, -84, 44), (84, 82, -114, 82), (100, 112,
 BUN = dict(mid=np.array([0., 448., -243.]), size=np.array([102., 108., 97.]))
 
 
+NEW = [(28, 4, -30, 0), (34, 38, -56, 30), (42, 62, -80, 56), (52, 80, -98, 88), (65, 104, -116, 118), (90, 138, -134, 154), (115, 160, -160, 188), (140, 177, -184, 212), (165, 191, -203, 230), (190, 203, -214, 242), (215, 211, -229, 250), (240, 219, -245, 256), (265, 225, -253, 259), (290, 231, -254, 260),
+       (315, 235, -250, 260), (340, 236, -243, 256), (365, 234, -234, 250), (400, 226, -222, 240), (450, 208, -205, 220), (500, 182, -185, 200), (540, 157, -166, 180), (575, 134, -152, 160), (620, 118, -143, 140)]
+if depth.THIRD:                                                      # the second full-body clip: hair drawn back smooth, a fuller bun, low and in the middle
+    HAIR = table(NEW)
+    BUN = dict(mid=np.array([0., 424., -252.]), size=np.array([124., 118., 98.]))
+
+
 def fits(P, form, power=2.2, mid=-30.):
     y = P[..., 1]
     w, b, f = form(y)
     z = P[..., 2]
     c = np.minimum(mid, f - 1)
     deep = np.where(z < c, c - b, f - c)
-    lo = 40 if form is HAIR else 66
+    lo = (28 if depth.THIRD else 40) if form is HAIR else 66
     if form is HEAD:                                                 # her jaw narrows to the chin
         power = power - .6 * step(570, 610, y) * step(652, 640, y)
     return (np.abs((P[..., 0] - 2) / np.maximum(w, 1)) ** power + np.abs((z - c) / np.maximum(deep, 1)) ** power < 1) & (y > lo)
@@ -80,7 +87,7 @@ def reach(U, form, power=2.2, far=460):
         gone = ~ins
         first = np.where(gone.any(1), gone.argmax(1), len(q) - 1)
         out[i:i + 20000] = q[first]
-    if form is HAIR:                                                 # the drawn mass, without the loose hairs over it, lies lower on top than the table read off her outline; not so over her forehead
+    if form is HAIR and not depth.THIRD:                                                 # the drawn mass, without the loose hairs over it, lies lower on top than the table read off her outline; not so over her forehead
         a, e = np.abs(np.degrees(np.arctan2(U[:, 0], U[:, 2]))), np.degrees(np.arcsin(np.clip(U[:, 1], -1, 1)))
         brow = step(62, 25, a) * step(-68, -54, e)
         out = out - 20 * step(-8, -36, e) * (1 - .85 * brow)

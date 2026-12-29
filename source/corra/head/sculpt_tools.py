@@ -11,7 +11,7 @@ _s = importlib.util.spec_from_file_location('smith_sculpt', Path(__file__).resol
 _m = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(_m)
 OVAL, MOUTH, EYES, BROWS = _m.OVAL, _m.MOUTH, _m.EYES, _m.BROWS
-loop, normals, outward, average, sphere_points, inside, tuck, ball, join, clump = _m.loop, _m.normals, _m.outward, _m.average, _m.sphere_points, _m.inside, _m.tuck, _m.ball, _m.join, _m.clump
+loop, normals, outward, average, sphere_points, inside, tuck, ball, join, clump = _m.loop, _m.normals, _m.outward, _m.average, _m.sphere_points, _m.inside, _m.tuck, _m.ball, lambda p: _m.join(p)[:2], _m.clump          # his join now says too where each point takes its paint from
 
 EAR = dict(z=-8, y=425)
 # the drawing that sees each ear squarely, and its outline there

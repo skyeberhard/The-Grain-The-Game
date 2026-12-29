@@ -1,6 +1,7 @@
 """strands.py: locks that lie on Corra's hair and wear its paint, placed by rule. Each is (path, width). What hangs loose is cut from the drawings instead (layers.py)."""
 import numpy as np
 
+from depth import THIRD
 from form import HAIR, HEAD, MID, reach
 
 
@@ -39,7 +40,7 @@ def paths(seed=5):
             aa, ee = a0 + (rng.uniform(158, 184) - a0) * q, e0 + (rng.uniform(22, 34) - e0) * q ** .9
             out.append((lie(sx * aa, ee, -1 + 4 * np.sin(np.pi * q)), rng.uniform(2.5, 6)))
     # fine hairs that lift off the mass and curl back in, combed the same way
-    for _ in range(330):
+    for _ in range(70 if THIRD else 330):
         a, e = rng.uniform(-180, 180), np.degrees(np.arcsin(rng.uniform(-.93, .3)))
         if abs(a) < 34 and e > -30 or e > line_at(a) - 26:
             continue

@@ -11,7 +11,7 @@ from scipy import ndimage as ndi
 from see import B, cam, render
 import parts as Q
 import hands
-from body3 import CLEAN, FRONT, KEYS, PAINTED, SECOND, SIDE2, TRY, drop, side, to_head
+from body3 import CLEAN, CLIP, FRONT, KEYS, PAINTED, SECOND, SIDE2, THIRD, TRY, drop, side, to_head
 
 FINE = 2.                                           # picture pixels to a unit
 
@@ -22,9 +22,13 @@ def views(ps):
     for t, (f, ax) in KEYS.items():
         q = cv2.imread(B + 'front.png' if t == 0 else f'{B}fq/{f:04d}.png', -1)
         k = np.linalg.inv(np.vstack([FRONT, [0, 0, 1]]))[:2] if t == 0 else np.array([[1., 0, 0], [0, 1, 0]])
-        new = SECOND and t != 180                      # no new drawing of her back: the first one, on the new shape
+        new = SECOND and (t != 180 or THIRD)                      # no new drawing of her back: the first one, on the new shape
         if new:
             q, k = cv2.imread(B + ('new-front.png' if t == 0 else 'new-side.png'), -1), SIDE2.get(t, k)
+            if THIRD and t in CLIP:
+                q = cv2.imread(f'{B}../turn2/fq/{CLIP[t][0]:04d}.png', -1)
+            elif THIRD and t == 0:
+                q = cv2.imread(B + '../turn2/front.png', -1)
         rgb, al = q[..., :3].astype(np.float32), q[..., 3]
         # colors at her edge come from inside it, so no page shows
         lo, hi = rgb.min(2), rgb.max(2)
@@ -131,7 +135,7 @@ def bake(p, i, vs, names, spare=None):
                 x_ = x_ - np.sign(X[..., 0].ravel()) * np.interp(y_, [476, 489, 530, 557], [9, 9, 4, 1])
             if n == 'apron':                          # the drawn hem lies on hers, wherever either is
                 own_ = drop(np.broadcast_to(X[-3:-2, :, 1], (h, w)).ravel().astype(float))
-                goal = np.interp(np.abs(X[..., 0].ravel()), [0, 68, 100, 119, 143], [854, 849, 840, 829, 816]) if v['turn'] == 0 else np.interp(X[..., 2].ravel(), [-122, -101, -44, 17, 84, 103, 124], [822, 839, 853, 858, 851, 843, 824])
+                goal = np.interp(np.abs(X[..., 0].ravel()), [0, 68, 100, 119, 143], [854, 849, 840, 829, 816]) if v['turn'] in (0, 180) else np.interp(X[..., 2].ravel(), [-122, -101, -44, 17, 84, 103, 124], [822, 839, 853, 858, 851, 843, 824])
                 y_ = np.where(y_ > 680, 680 + (y_ - 680) * (goal - 2.5 - 680) / (own_ - 680), y_)
             at = np.c_[x_, y_] @ k[:, :2].T + k[:, 2]
         else:
@@ -151,7 +155,7 @@ def bake(p, i, vs, names, spare=None):
             see &= (look(v['deep'], at) > .5) | (X[..., 1] > 275) | (np.abs(X[..., 0]) < 58)
         if n == 'trunk' and v['turn'] in (90, 270):
             see &= ~((np.abs(X[..., 0]) > 60) & (X[..., 1] < 440))      # that is her sleeve
-        if n == 'trunk' and v['turn'] == 180:         # her tail of hair hangs there in the clip; it is a bun now
+        if n == 'trunk' and v['turn'] == 180 and not THIRD:         # her tail of hair hangs there in the clip; it is a bun now
             b, at_b = close_up(150)
             a = np.clip((326 - X[..., 1]) / 24, 0, 1) * np.clip((62 - np.abs(X[..., 0])) / 10, 0, 1) * (face > .1)
             z = at_b(X.reshape(-1, 3).astype(np.float64))
@@ -170,7 +174,7 @@ def bake(p, i, vs, names, spare=None):
             bare = cv2.GaussianBlur((SKIN(c) & (np.abs(X[..., 0]) < 44) & (X[..., 1] < low_)).astype(np.float32), (0, 0), 1)[..., None]
             c = c * (1 + bare * (v['skin'] - 1))
             if SECOND:                                # the whole neck is that drawing's now (throat.py)
-                np.save(B + 'second-tone.npy', v['skin'])
+                np.save(B + CLEAN.replace('front', 'tone'), v['skin'])
                 a = a * 0
             c = c * (1 - a) + b * a
         least = .64 if n == 'apron' else .3 if n == 'trunk' else .36 if n[2:] == 'boot' else .42 if cls == 'skin' else .12
@@ -201,7 +205,7 @@ def bake(p, i, vs, names, spare=None):
     if n == 'trunk':
         low = X[..., 1] > 424                           # behind the belt
         side = hole & ~low
-        col, hole = under_arms(tidy_back(col, X, spare), hole, low, X, spare)
+        col, hole = under_arms(col if THIRD else tidy_back(col, X, spare), hole, low, X, spare)
     if n == 'trunk':                                    # inside the opening the cloth turns in, away from the light
         c0, c1, c2, c3 = p['keep']
         at = uv.reshape(*p['P'].shape[:2], 2)
@@ -235,7 +239,7 @@ def bake(p, i, vs, names, spare=None):
         col, hole = cv2.inpaint(q, m, 7, cv2.INPAINT_TELEA)[:, k:-k].astype(np.float32), hole & False
     col = carry(col, hole, n)
     if SECOND and n == 'apron':                          # below the drawn hem lies the dark behind it: there the cloth just above goes on
-        k = int(9 * FINE)
+        k = int((20 if THIRD else 9) * FINE)
         lum = cv2.blur(col.mean(-1), (3, 3))
         dark = cv2.dilate((lum[-k:] < .62 * np.median(lum[-3 * k:-k])).astype(np.uint8), np.ones((3, 9), np.uint8)) > 0
         col[-k:] = np.where(dark[..., None], col[-2 * k:-k][::-1], col[-k:])

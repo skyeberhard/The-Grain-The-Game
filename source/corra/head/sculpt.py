@@ -266,7 +266,8 @@ def bun_shape(th, ph):
 
 def bun():
     n, m = 90, 141
-    th, ph = np.meshgrid(np.linspace(.02, np.pi - .02, n), np.linspace(0, 2 * np.pi, m), indexing='ij')
+    shut = .0005 if depth.THIRD else .02                              # no pinhole where the coil ends
+    th, ph = np.meshgrid(np.linspace(shut, np.pi - shut, n), np.linspace(0, 2 * np.pi, m), indexing='ij')
     V = bun_shape(th, ph)[1].reshape(-1, 3)
     i = np.arange(n * m).reshape(n, m)
     a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel()

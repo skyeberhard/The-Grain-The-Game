@@ -74,7 +74,7 @@ def painted_lids(parts, R):
     mids = [(Q[e['ring']].min(0) + Q[e['ring']].max(0)) / 2 for e in EYES]
     wide = [np.ptp(Q[e['ring'], 0]) for e in EYES]
     main = int(np.argmax([m[0] for m in mids]))                      # her left
-    art = cv2.imread(str(FACE / f'fq/{SHUT:04d}.png'), -1)
+    art = cv2.imread(str(FACE.parent / f'fq/{SHUT:04d}.png' if FACE.name == 'third' else FACE / f'fq/{SHUT:04d}.png'), -1)
     i, j = np.mgrid[:art.shape[0], :art.shape[1]].astype(float)
     c = project(cam[SHUT - 1], mids[main][None], dc, yc)[0]
     d = np.hypot((j - c[0] - 12) / (.86 * wide[main]), (i - c[1]) / 32)

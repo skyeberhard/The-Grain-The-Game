@@ -3,6 +3,7 @@
 Same method as Herrin's (source/smith/head/depth.py), whose solver this uses. Hers is not a full circle: good drawings stop 38 degrees short of the front.
 Herrin's turn is closed by following marks from the last drawing on to the first. Here the marks the face finder puts on both ends do that job (`ties`)."""
 import importlib.util
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +19,9 @@ _s = importlib.util.spec_from_file_location('smith_depth', HERE.parents[1] / 'sm
 smith = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(smith)
 project, points = smith.project, smith.points
-FACE = smith.FACE = Path('/home/user/forge/corra')
+OLD = Path('/home/user/forge/corra')                                # the close-up clip: her face, always
+THIRD = os.environ.get('LOOK') == 'third'                            # her hair and bun from the second full-body clip (third.py)
+FACE = smith.FACE = OLD / 'third' if THIRD else OLD
 smith.round_ = lambda f: int(np.clip(f, 1, LAST))
 # marks that sit on real features: eye corners, nose, mouth, brows. The outline of the face slides as she turns, so it can't be used
 FIRM = [33, 133, 362, 263, 1, 2, 4, 5, 6, 168, 195, 197, 98, 327, 61, 291, 0, 17, 13, 14, 37, 267, 84, 314, 70, 63, 105, 66, 107, 300, 293, 334, 296, 336, 152, 199, 200, 9, 8, 49, 279, 129, 358, 78, 308, 159, 386, 145, 374]

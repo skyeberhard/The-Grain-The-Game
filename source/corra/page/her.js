@@ -1,8 +1,8 @@
 /* ---- Corra's sculpted head, on trial. try_on.py puts this into a copy of the page. window.her.on switches heads; .w holds the weight of each move, .held keeps the page from moving her face, .lead is how far her head runs ahead of a turn ---- */
 SHADERS.her = [`${V}
 layout(location=0) in vec3 p; layout(location=1) in vec4 r; layout(location=2) in vec2 t; layout(location=3) in vec4 n;
-uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; uniform vec3 eye; uniform float ppm, floor_, near_; uniform int bone, chest; out vec2 uv; out vec3 nn, rest, rn, ww; flat out float kind;
-void main(){ int j = bone * 3, k = chest * 3; float hold = r.w; vec4 v = vec4(p * .259 + vec3(0., 23.7, -5.4), 1.), a = mix(J[j], J[k], hold), b = mix(J[j + 1], J[k + 1], hold), c = mix(J[j + 2], J[k + 2], hold); vec3 q = vec3(dot(a, v), dot(b, v), dot(c, v)), e = vec3(dot(a.xyz, n.xyz), dot(b.xyz, n.xyz), dot(c.xyz, n.xyz));
+uniform mat4 vp; uniform vec4 J[JOINTS]; uniform vec3 at; uniform vec2 dir; uniform vec3 eye; uniform float ppm, floor_, near_, lift; uniform int bone, chest; out vec2 uv; out vec3 nn, rest, rn, ww; flat out float kind;
+void main(){ int j = bone * 3, k = chest * 3; float hold = r.w; vec4 v = vec4(p * .259 + vec3(0., 23.7 - lift * (1. - hold), -5.4), 1.), a = mix(J[j], J[k], hold), b = mix(J[j + 1], J[k + 1], hold), c = mix(J[j + 2], J[k + 2], hold); vec3 q = vec3(dot(a, v), dot(b, v), dot(c, v)), e = vec3(dot(a.xyz, n.xyz), dot(b.xyz, n.xyz), dot(c.xyz, n.xyz));
   vec2 l = vec2(-dir.y, dir.x); ww = at + vec3(l * q.x + dir * q.z, floor_ - q.y) / ppm; nn = vec3(l * e.x + dir * e.z, -e.y); rest = r.xyz; rn = n.xyz; uv = t; kind = floor(n.w * 127. + .5); vec3 w = ww + normalize(eye - ww) * near_; gl_Position = vp * vec4(w, 1.); }`,
 `${V}
 in vec2 uv; in vec3 nn, rest, rn, ww; flat in float kind; uniform vec3 eye, amb, fire, fdir, mid; uniform sampler2D tex, side; uniform float t, dusk, soft; uniform vec2 map, lens; uniform vec4 camA, camB, boxA, boxB, toA, toB; uniform vec2 much; uniform vec2 zoom, across; ${LIT}
@@ -52,7 +52,7 @@ function bowed(p) { const J = Float32Array.from(p.g.J), m = p.g.m, o = m.head * 
 const nearest = (list, a) => { const off = (q) => Math.abs(((a - (q.look === undefined ? q[0] : q.look) + 540) % 360) - 180); let x = null, y = null; for (const q of list) { if (!x || off(q) < off(x)) { y = x; x = q; } else if (!y || off(q) < off(y)) y = q; } return [x, y, clamp(.5 + (off(y) - off(x)) / 2, 0, 1)]; };
 const PLAIN = [0, 14, 142, 218, 325, 350].map((look) => ({ look }));          // head on, and from behind, she wears her own paint
 function drawHer(vp, eye, t, P = prog.her) {
-  const p = her.p, m = her.m, J = bowed(p), o = p.g.m.head * 12; reface(p); dress(P, p, vp, eye, t); gl.uniform4fv(P.u.J, J); gl.uniform1i(P.u.bone, p.g.m.head); gl.uniform1i(P.u.chest, 2); gl.uniform1f(P.u.near_, 0);
+  const p = her.p, m = her.m, J = bowed(p), o = p.g.m.head * 12; reface(p); dress(P, p, vp, eye, t); gl.uniform4fv(P.u.J, J); gl.uniform1i(P.u.bone, p.g.m.head); gl.uniform1i(P.u.chest, 2); gl.uniform1f(P.u.near_, 0); gl.uniform1f(P.u.lift, m.lift || 0);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, her.tex); gl.bindVertexArray(her.head.vao); if (P === prog.herShadow) { gl.drawElements(gl.TRIANGLES, m.solid, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null); return; }
   /* which way round her head we stand */
   const n = Math.hypot(...p.face), dx = p.face[0] / n, dy = p.face[1] / n, vx = eye[0] - p.at[0], vy = eye[1] - p.at[1], X = vx * -dy + vy * dx, Z = vx * dx + vy * dy, look = (Math.atan2(J[o] * X + J[o + 8] * Z, J[o + 2] * X + J[o + 10] * Z) * 180 / Math.PI + 360) % 360;

@@ -35,7 +35,8 @@ def far(V, form):
 
 
 class Laid:
-    def __init__(self, R):
+    def __init__(self, R, art=None):
+        self.art = art or FACE
         self.a, self.e, self.U = grid()
         self.P = MID.astype(np.float32) + self.U * R[..., None]
         s = self.P[::4, ::4]
@@ -47,7 +48,7 @@ class Laid:
         self.cam, self.dc, self.yc = cameras()
 
     def view(self, f, draw_in=1.):
-        im = np.dstack([cv2.imread(str(FACE / f'up/{f:04d}.png')), cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[..., 3]])
+        im = np.dstack([cv2.imread(str(self.art / f'up/{f:04d}.png')), cv2.imread(str(self.art / f'fq/{f:04d}.png'), -1)[..., 3]])
         c = self.cam[f - 1]
         uv = depth.project(c.astype(np.float32), MID.astype(np.float32) + (self.P - MID.astype(np.float32)) * np.asarray(draw_in, np.float32), self.dc, self.yc).astype(np.float32)
         tex = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
@@ -97,16 +98,25 @@ def fur(V):
     t = (step(116, 128, np.abs(a) + 7 * np.sin(np.radians(e) * 7)) * (s2 > .1))[..., None]
     color = color * (1 - t) + tex * t
     # the crown, from the picture that looks down on it
-    im = cv2.imread(str(FACE / f'up/{TOP:04d}.png')).astype(np.float32)
+    im = cv2.imread(str(depth.OLD / f'up/{TOP:04d}.png')).astype(np.float32)
     uv = above(L.P)
     top = cv2.remap(im, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     top = even(top, color, (e > -66) & (e < -48), 40)
     edge = np.interp(np.abs(a), [0, 26, 36, 48, 65, 100, 140, 180], [-69, -67, -65, -63, -62, -58, -44, -34])
     t = step(2, -5, e - edge + 3 * np.sin(np.radians(a) * 7))[..., None]
+    if depth.THIRD:                                                  # no drawing looks down on the new hair: front, sides and back run on up to the crown
+        t = t * 0
     color = color * (1 - t) + top * t
+    if depth.THIRD:                                                  # round her face the close-up stays, hair and skin together
+        old = cv2.imread(str(depth.OLD / 'fur.png')).astype(np.float32)
+        old = old * (1 + .4 * step(8, 34, old.mean(-1)) * step(70, 55, old.mean(-1)))[..., None]
+        t = (step(56, 44, np.abs(a)) * step(-17, -7, e - line_at(a)))[..., None]
+        color = color * (1 - t) + old * t
     # neck, ears and page that show through at the hem are filled with hair from just above, turned over
     q = cv2.GaussianBlur(color, (0, 0), 4)
     bad = ((q[..., 2] / (q[..., 0] + 8) > 1.22) & (q.mean(-1) > 44)) | (q.mean(-1) > 80) | (e > line_at(a) + 3) | ((q[..., 2] / (q[..., 0] + 8) > 1.12) & (q.mean(-1) > 34) & (np.abs(a) < 60) & (e > -30))
+    if depth.THIRD:
+        bad |= e < np.interp(np.abs(a), [0, 60, 120, 180], [-67, -62, -62, -67])          # the page beyond her crown
     ear = np.zeros((H, W), np.uint8)
     for sx, (f, line) in EARS.items():
         p = depth.project(L.cam[f - 1].astype(np.float32), L.P, L.dc, L.yc).astype(np.float32)
@@ -158,7 +168,7 @@ def above(P):
 
 
 def flesh(V):
-    L = Laid(far(V, HEAD))
+    L = Laid(far(V, HEAD), depth.OLD)
     a, e = L.a, L.e
     color, see = L.view(1)
     front = color.copy()
@@ -267,7 +277,7 @@ def flesh(V):
 def straight(V, f):
     """A part painted straight from the drawing that sees it squarely."""
     cam, dc, yc = cameras()
-    im = cv2.imread(str(FACE / f'up/{f:04d}.png')).astype(np.float32)
+    im = cv2.imread(str(depth.OLD / f'up/{f:04d}.png')).astype(np.float32)
     return im, np.c_[depth.project(cam[f - 1], V, dc, yc), np.zeros(len(V))]
 
 
@@ -285,9 +295,9 @@ def coil(at):
     side = np.where(U[..., :1] > 0, look[85], look[200])
     t = step(.25, .42, -U[..., 2] + .05 * np.sin(9 * ph) * np.sin(7 * th))[..., None]
     tex = np.clip(side * (1 - t) + look[150] * t, 0, 255)
-    dull = cv2.GaussianBlur(tex.astype(np.float32), (0, 0), 3).mean(-1) > 62          # page or skin at the rim
+    dull = cv2.GaussianBlur(tex.astype(np.float32), (0, 0), 3).mean(-1) > (90 if depth.THIRD else 62)          # page or skin at the rim
     tex = np.where(cv2.dilate(dull.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))[..., None] > 0, np.array([12., 13, 16]), tex)
-    return tex.astype(np.float32), np.c_[at[:, 1] / (2 * np.pi) * m - .5, at[:, 0] / np.pi * n - .5, 0 * at[:, 0]]
+    return tex.astype(np.float32), np.c_[(at[:, 1] / (2 * np.pi) * m - .5).clip(*((0, m - 1) if depth.THIRD else (-1, m))), at[:, 0] / np.pi * n - .5, 0 * at[:, 0]]
 
 
 def main():

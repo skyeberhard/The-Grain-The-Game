@@ -76,6 +76,17 @@ Three tries, each easy to leave out: put `WITHOUT=shift`, `shape` or `stance` (o
 - `stance`: feet about a quarter nearer than drawn, one a little ahead, and her hips rest over one leg, changing now and then.
 - Head to height, hand size, dress length and boot length already matched.
 
+## From the second turning clip (29 December, on trial beside the others)
+Put `LOOK=third` in front of every command. After `setup.sh`: in head/ `third.py`, `sculpt.py`, `paint.py`, `sculpt.py`, `paint.py dress`, `layers.py`; in body/ `paint.py`; then the page commands. Without it, or with `LOOK=second`, the earlier rounds build as before.
+
+- `head/third.py` brings the clip's drawings to where the close-up's cameras would see them, so hair, bun and loose hair are painted and cut with the same scripts. Her face is still the close-up's.
+- `LIFT` in `body/body3.py` is the longer neck, 7 units (about 1 cm). The page gets it from `her.json`.
+- Back, collar behind, her right side and boots come from drawings 121 and 172 of the clip.
+- Chest: the finished model sat 3 to 4 units inside the side drawing's line; `parts.py` puts it on it. No more than drawn.
+- Picks: the bun sits in the middle behind (the front drawing has it out to her right); the hands stay as they were (the clip changes them from drawing to drawing).
+- Guessed: the crown, which no new drawing looks down on, and the skin on the back of her neck.
+- Faults: locks fall over her right cheek from the side but not from the front, and change over at about 45 degrees; her hair was enlarged four times, so its strokes are softer than those of her face; the hair ends at her nape in a jagged row; loose bits at the outline can look cut off close up. Never tried on a phone.
+
 ## From the second drawings (29 December, on trial beside round 10)
 Put `LOOK=second` in front of the body and page commands. Without it everything builds as in round 10. `reference/Corra second style *`: a front and her left side; `body/cut.py` cuts them out.
 - From the new front: dress, collar, V, undershirt, badge, belt, sleeves, boots. From the new side: depth, side outline, side paint. Her right side is the left one turned over, without the knot and sash.

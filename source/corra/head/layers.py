@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
+import depth
 from depth import project
 from form import CENTER, FACE, MID, angles, cameras, step
 from look import fill, frame
@@ -28,10 +29,10 @@ def cut(look):
     parts = list(np.load(FACE / 'parts.npy', allow_pickle=True))
     parts += list(np.load(FACE / 'shirt.npy', allow_pickle=True))
     R = frame(c)
-    depth, own, img = np.full((TALL, WIDE), -1e9), np.full((TALL, WIDE), -1), np.zeros((TALL, WIDE, 3))
+    near_, own, img = np.full((TALL, WIDE), -1e9), np.full((TALL, WIDE), -1), np.zeros((TALL, WIDE, 3))
     for i, q in enumerate(parts):
         uv = project(c, q['V'], dc, yc)
-        fill(uv[:, 0], uv[:, 1], (q['V'] @ R.T)[:, 2], q['F'].astype(np.int64), q['V'], TALL, WIDE, depth, img, own, i)
+        fill(uv[:, 0], uv[:, 1], (q['V'] @ R.T)[:, 2], q['F'].astype(np.int64), q['V'], TALL, WIDE, near_, img, own, i)
     name = np.array([q['name'] for q in parts] + [''])[own]
     mass, skin, bare = np.isin(name, SOLID), name == 'skin', own < 0
     art = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[:TALL].astype(np.float32)
@@ -93,11 +94,21 @@ def cut(look):
         gone &= ~far
     alpha[gone] = 0
     alpha *= np.clip((TALL - 4 - np.arange(TALL)[:, None]) / 30, 0, 1)
+    if depth.THIRD:                                                  # tidy hair: what lifts off its outline and a few strands beside her neck. On her face lie the locks of the close-up (cheek)
+        alpha = np.where(own < 0, alpha, np.where(mass, alpha * step(15, 6, distance_transform_edt(own >= 0)), 0))
+        row = np.arange(TALL)[:, None]
+        alpha = alpha * np.where(row < 440, step(34, 20, away), step(60, 44, away)) * step(640, 600, row)
+        alpha[(own < 0) & by(np.isin(name, ('skin', 'eye', 'lid', 'mouth'))) & (np.abs(by(a)) < 64)] = 0
+        if look < 22 or look > 328:                                  # head on the clip has her bun out beside her neck. It sits in the middle behind, so from there it is hidden
+            blob = cv2.morphologyEx(((alpha > .35) & (own < 0) & (row > 440)).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19)))
+            alpha = alpha * (1 - cv2.GaussianBlur(cv2.dilate(blob, np.ones((25, 25))).astype(np.float32), (0, 0), 2) * (own < 0))
     # only what hangs together with her hair; short marks on the skin are drawing, not hair
-    n, lab, st, _ = cv2.connectedComponentsWithStats((alpha > .35).astype(np.uint8), connectivity=8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((alpha > (.55 if depth.THIRD else .35)).astype(np.uint8), connectivity=8)
     good = (st[:, 4] > 60) & (np.maximum(st[:, 2], st[:, 3]) > 26)
     by_cloth = np.bincount(lab.ravel(), (cv2.dilate(cloth, np.ones((25, 25))) > 0).ravel(), n) > .3 * st[:, 4]
     good &= ~(by_cloth & (np.maximum(st[:, 2], st[:, 3]) < 420))      # ink from the edge of the drawn collar and shoulders: her body has its own, and this would turn with her head
+    if depth.THIRD:                                                  # and it starts from her hair: no crumbs in the air
+        good &= (np.bincount(lab.ravel(), (cv2.dilate(mass.astype(np.uint8), np.ones((7, 7))) > 0).ravel(), n) > 12) & (st[:, 4] > 220)
     good[0] = False
     alpha *= cv2.dilate(good[lab].astype(np.uint8), np.ones((3, 3)))
     if not 110 < look < 250:                                         # solid black wedges down there are the shade inside the drawn collar
@@ -105,7 +116,7 @@ def cut(look):
         blob[(np.arange(TALL)[:, None] < 670) | (distance_transform_edt(name != 'throat') > 34)] = 0
         alpha *= 1 - cv2.dilate(blob, np.ones((9, 9)))
     # how near: on the sculpt just clear of it, elsewhere as near as the outline it hangs beside
-    z = depth[near[0], near[1]]
+    z = near_[near[0], near[1]]
     out = cv2.GaussianBlur(np.where(own < 0, z, 0).astype(np.float32), (0, 0), 25) / (cv2.GaussianBlur((own < 0).astype(np.float32), (0, 0), 25) + 1e-3)
     z = np.where(own < 0, out, z + 11).astype(np.float32)
     z = cv2.GaussianBlur(cv2.dilate(z, np.ones((9, 9))), (0, 0), 3)
@@ -139,18 +150,18 @@ def cheek(f):
     R = frame(c)
     up = 2
     h, w = 820 * up, WIDE * up
-    depth, own, img = np.full((h, w), -1e9), np.full((h, w), -1), np.zeros((h, w, 3))
+    near_, own, img = np.full((h, w), -1e9), np.full((h, w), -1), np.zeros((h, w, 3))
     for i, q in enumerate(parts):
         uv = project(c, q['V'], dc, yc) * up
-        fill(uv[:, 0], uv[:, 1], (q['V'] @ R.T)[:, 2], q['F'].astype(np.int64), q['V'], h, w, depth, img, own, i)
-    depth, own, img = depth[::up, ::up], own[::up, ::up], img[::up, ::up]
+        fill(uv[:, 0], uv[:, 1], (q['V'] @ R.T)[:, 2], q['F'].astype(np.int64), q['V'], h, w, near_, img, own, i)
+    near_, own, img = near_[::up, ::up], own[::up, ::up], img[::up, ::up]
     name = np.array([q['name'] for q in parts] + [''])[own]
     a, e, _ = angles(img - MID)
     a = a * np.sign(np.sin(c[0]))
-    art = cv2.imread(str(FACE / f'fq/{f:04d}.png'), -1)[:820].astype(np.float32)
+    art = cv2.imread(str(depth.OLD / f'fq/{f:04d}.png'), -1)[:820].astype(np.float32)
     face = np.isin(name, ('skin', 'eye', 'lid', 'mouth', 'hair', 'throat'))
     # how squarely it is seen: from depth alone
-    gy, gx = np.gradient(cv2.GaussianBlur(np.where(own < 0, depth[own >= 0].min(), depth).astype(np.float32), (0, 0), 2))
+    gy, gx = np.gradient(cv2.GaussianBlur(np.where(own < 0, near_[own >= 0].min(), near_).astype(np.float32), (0, 0), 2))
     square = 1 / np.sqrt(1 + gx ** 2 + gy ** 2)
     neck = step(585, 615, img[..., 1])
     alpha = face * step(.02, .1, square) * np.maximum(step(78, 58, a), neck * step(125, 100, a)) * step(-46, -34, e) * step(-70, -50, a)
@@ -164,7 +175,11 @@ def cheek(f):
     alpha = alpha * (name != 'ear')
     alpha = np.minimum(cv2.GaussianBlur(alpha.astype(np.float32), (0, 0), 3), face)
     alpha = alpha * step(752, 700, img[..., 1])                      # down on her chest it gives way to the front drawing, which her chest wears
-    z = np.where(own >= 0, depth, np.nan)
+    if depth.THIRD:                                                  # her hair was long and loose there: down her neck it stops now
+        alpha = alpha * (1 - step(556, 584, img[..., 1]) * step(46, 58, a))
+        gray = (name == 'hair') & (art[..., :3].mean(-1) > 78) & (art[..., 2] < 1.15 * art[..., 0])          # the page behind her old outline
+        alpha = alpha * (1 - cv2.GaussianBlur(cv2.dilate(gray.astype(np.float32), np.ones((9, 9))), (0, 0), 3)) * np.where(name == 'hair', step(-36, -26, e), 1)
+    z = np.where(own >= 0, near_, np.nan)
     ij = np.mgrid[0:820:4, 0:WIDE:4]
     gy, gx = ij
     good = own[gy, gx] >= 0

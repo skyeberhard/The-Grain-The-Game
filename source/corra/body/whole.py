@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 
 from see import B, cam
 import parts as Q
-from body3 import CLEAN, DC, FRONT, SECOND, KEYS, PAINTED, YC, drop, to_head
+from body3 import CLEAN, CLIP, DC, FRONT, LIFT, SECOND, SIDE2, THIRD, KEYS, PAINTED, YC, drop, to_head
 import bust
 import look
 
@@ -28,6 +28,7 @@ def held(V, name=''):
 def nod(V, deg, name=''):
     """Her head tipped forward; her neck follows it less and less down to the collar."""
     k = np.radians(deg) * (1 - held(V, name))
+    V = V - np.outer(1 - held(V, name), [0, LIFT / K, 0])          # a longer neck: it stretches between collar and jaw
     y, z = V[:, 1] - PIVOT[1], V[:, 2] - PIVOT[2]
     return np.stack([V[:, 0], PIVOT[1] + y * np.cos(k) + z * np.sin(k), PIVOT[2] - y * np.sin(k) + z * np.cos(k)], 1)
 
@@ -120,6 +121,9 @@ def lay(P, sx, tree, N):
     return P
 
 
+TONE = {}
+
+
 def flap(P, sx, front):
     """One picture for the whole flap, so there is no join in it: the front drawing as far as it shows the collar, the same cloth carried on round to the back, inked along its edge."""
     h, w = 150, 900
@@ -134,6 +138,17 @@ def flap(P, sx, front):
     far = np.where(far > hi, 2 * hi - far, far)
     a = np.clip((j / w - .56) / .12, 0, 1)[None, :, None]
     c = c * a + c[:, far] * (1 - a)
+    if THIRD:                                            # behind, the collar as the clip shows it from there, with the wisps of hair over it closed up
+        b = cv2.imread(f'{B}../turn2/raw/{CLIP[180][0]:04d}.png')
+        b = cv2.resize(cv2.morphologyEx(b, cv2.MORPH_CLOSE, np.ones((3, 7), np.uint8)), None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC).astype(np.float32)
+        x, _ = cam(G.reshape(-1, 3).astype(float), 180, KEYS[180][1])
+        uv = (np.c_[x[:, 0], G[..., 1].ravel()] @ SIDE2[180][:, :2].T + SIDE2[180][:, 2]).reshape(h, w, 2).astype(np.float32) * 3 + 1
+        uv[..., 1] = np.minimum(uv[..., 1], uv[int(.86 * h), :, 1][None])          # above the line where it ends
+        b = cv2.remap(b, uv[..., 0], uv[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        at = np.clip((.30 - j / w) / .06, 0, 1)[None, :, None]
+        TONE.setdefault('back', np.median(c[:, far[:300]].reshape(-1, 3), 0) / np.median(b[:, :200].reshape(-1, 3), 0))          # one for both flaps
+        b = b * TONE['back']
+        c = c * (1 - at) + b * at
     wide = np.linalg.norm(np.diff(G, axis=0), axis=2).sum(0) / h            # units to a row
     y = (h - 1 - np.arange(h))[:, None] * wide[None]
     dull = np.median(c.reshape(-1, 3), 0)
@@ -157,7 +172,7 @@ def everything():
     head += collars(next(p for p in painted if p['name'] == 'trunk'))
     if SECOND:
         import throat
-        throat.wear(head, drop, FRONT, np.load(B + CLEAN), np.load(B + 'second-tone.npy'))
+        throat.wear(head, drop, FRONT, np.load(B + CLEAN), np.load(B + CLEAN.replace('front', 'tone')))
     for q in head:
         if q['name'] == 'throat':                        # down to the chest in front, only to the collar round the sides and back
             c = q['V'][q['F']].mean(1)

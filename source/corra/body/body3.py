@@ -10,8 +10,11 @@ import numpy as np
 TRY = {k: k not in os.environ.get('WITHOUT', '').split(',') for k in ('shift', 'shape', 'stance')}
 # LOOK=second builds her from Skylar's two drawings of 29 December (front and left side) instead. Everything is still measured on the first set's
 # heights; `drop` then moves each height to where the second set has it: collar and belt a little higher, shorter boots
-SECOND = os.environ.get('LOOK') == 'second'
-PAINTED, CLEAN = ('second-painted.npy', 'second-front.npy') if SECOND else ('painted.npy', 'front_clean.npy')
+# LOOK=third is the same, with her back, her right side, hair and bun from the turning clip that came with them (head/third.py)
+THIRD = os.environ.get('LOOK') == 'third'
+SECOND = os.environ.get('LOOK') == 'second' or THIRD
+LIFT = 7. if THIRD else 0.                           # how much longer her neck is
+PAINTED, CLEAN = ('third-painted.npy', 'third-front.npy') if THIRD else ('second-painted.npy', 'second-front.npy') if SECOND else ('painted.npy', 'front_clean.npy')
 DROP = [(170, 170), (205, 202), (240, 231), (252, 242), (313, 311), (425, 411), (450, 434), (520, 508), (860, 856), (1002, 984), (1060, 1053), (1124, 1124)]
 DROP_ARM = [(170, 170), (240, 231), (270, 262), (420, 412), (480, 474), (574, 558), (668, 659), (700, 690)]
 
@@ -30,6 +33,11 @@ FRONT = np.array([[.68021, 0, .130], [0, .68049, -4.081]])
 if SECOND:                                           # the new front; the new side and, turned over, the same for her right
     FRONT = np.array([[.6975, 0, 391 - 577 * .6975], [0, .6975, 23.7 - 95 * .6975]])
 SIDE2 = {90: np.array([[1 / .6757, 0, 585 - 392 / .6757], [0, 1 / .6757, 62 - 23.7 / .6757]]), 270: np.array([[-1 / .6757, 0, 585 + 400 / .6757], [0, 1 / .6757, 62 - 23.7 / .6757]])}
+CLIP = {180: (121, 65, 1137, 391.), 270: (172, 65, 1131, 388.)}          # the clip's drawing of a side, her crown and soles in it, and where her middle falls
+if THIRD:
+    for t_, (f_, top_, low_, mid_) in CLIP.items():
+        k_ = (low_ - top_) / 1100
+        SIDE2[t_] = np.array([[k_, 0, mid_ - KEYS[t_][1] * k_], [0, k_, top_ - 23.7 * k_]])
 
 
 def ss(a, b, v):

@@ -5,7 +5,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from body3 import BONES as BONES0
-from body3 import SECOND, TRY, I, along, side, ss
+from body3 import SECOND, THIRD, TRY, I, along, side, ss
 import hands as HM
 
 BONES = BONES0 + [s + b for s in 'LR' for b in ('fingers', 'mids', 'tips', 'thumb', 'thumbtip', 'elbow', 'kneecap', 'blade')]
@@ -65,6 +65,8 @@ if SECOND:                                           # read off the two new draw
                  front=[(432, 73), (446, 74), (460, 79.5), (500, 89), (565, 99), (632, 106), (700, 113), (765, 120), (820, 124), (860, 126)],
                  back=[(432, -49), (446, -50), (460, -57), (500, -73), (520, -80), (560, -90), (632, -101), (700, -108), (765, -115), (820, -121), (860, -123)])
     BELT = 64, 74, -50
+if THIRD:                                            # measured on the finished model against the side drawing, her chest still sat 3 to 4 units short of its line
+    TRUNK['front'] = [(196, 14), (212, 26), (228, 35), (250, 46), (265, 56.5), (282, 67.5), (302, 79), (320, 85.5), (336, 88), (356, 87), (380, 83), (404, 78.5), (414, 76), (428, 71), (436, 68), (470, 65)]
 
 
 def hem(a):
