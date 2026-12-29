@@ -91,12 +91,13 @@ def settle(P, D):
     shut = np.where(x < 0, .17, .14); return P + o + D['blink'] * shut[:, None], shut
 
 
-BROAD = np.array([[82, 0], [98, 1.4], [119, 3.5], [138, 5.4], [160, 5.8], [180, 5.6], [190, 5.8], [198, 6.2], [205, 5.8], [212, 3.4], [220, 1.0], [228, 0]], float)          # height on his head, and how far each side goes out there
+BROAD = np.array([[66, 0], [76, 2.2], [87, 4.2], [98, 5.6], [110, 6.4], [122, 6.0], [138, 5.6], [160, 5.8], [180, 5.6], [190, 5.8], [198, 6.2], [205, 5.8], [212, 3.4], [220, 1.0], [228, 0]], float)          # height on his head, and how far each side goes out there
 def broad(P):
     """Skylar: his face looks a little narrow. Scaled so the eyes match, the new close-up is drawn about a tenth wider than he was from ear to ear and across the sideburns, while eyes, cheeks, mouth and chin agree. So only the sides go out, taking paint, ears and hair along.
-    Then: the front of his face tapers in. The width stopped at the mouth. It runs on down the jaw now, which keeps the square jaw he had before the repaint. The front of his cheeks stays put: seen from three-quarter it already meets the turning clip, and any more reads as puffy."""
+    Then: the front of his face tapers in. The width stopped at the mouth. It runs on down the jaw now, which keeps the square jaw he had before the repaint. The front of his cheeks stays put: seen from three-quarter it already meets the turning clip, and any more reads as puffy.
+    Then, on a marked-up picture: the taper is above his eyes. Drawn, and before the repaint, he is as wide at the top of his forehead as at his eyes; he lost 7% there and more toward the crown. So temples, forehead and crown go out as well."""
     x, y, z = P.T; a = np.abs(x); o = P.copy(); low = 1 - step(206, 214, y) * step(4, -10, z)          # his neck stays as it is
-    o[:, 0] += np.sign(x) * np.interp(y, BROAD[:, 0], BROAD[:, 1]) * step(np.interp(y, [150, 180, 205], [27, 27, 15]), np.interp(y, [150, 180, 205], [45, 40, 32]), a) * (.45 + .55 * step(-80, -30, z)) * (1 - .85 * step(158, 182, y) * step(-6, -24, z)) * low          # the locks at his collar stay close
+    o[:, 0] += np.sign(x) * np.interp(y, BROAD[:, 0], BROAD[:, 1]) * step(np.interp(y, [84, 104, 134, 150, 180, 205], [6, 16, 20, 27, 27, 15]), np.interp(y, [84, 104, 134, 150, 180, 205], [32, 38, 40, 45, 40, 32]), a) * (.45 + .55 * step(-80, -30, z)) * (1 - .85 * step(158, 182, y) * step(-6, -24, z)) * low          # the locks at his collar stay close
     return o
 
 
